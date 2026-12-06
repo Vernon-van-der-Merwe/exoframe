@@ -95,6 +95,8 @@ const me = {
   salvo: 0,
   salvoNext: 0,
   ads: false,
+  /** how long X has been held to eject from the suit */
+  ejectT: 0,
   thrusting: false,
   nextShot: 0,
   dead: false,
@@ -292,7 +294,9 @@ function drawHud() {
   el.energy.style.width = (suited ? me.energy : 0) + '%';
   el.charge.style.width = me.charge + '%';
   el.chargeLabel.textContent = suited
-    ? 'SUIT ACTIVE · lasts until its armor is gone'
+    ? me.ejectT > 0
+      ? 'EJECTING…'
+      : 'SUIT ACTIVE · hold X to scrap it and earn another'
     : me.charge >= 100
       ? 'SUIT READY · press 1, 2 or 3'
       : `SUIT CHARGE ${Math.floor(me.charge)}% · kills charge it fastest`;
@@ -708,6 +712,20 @@ function updateSkills(dt: number) {
   }
   altPressed = false;
   abilityPressed = false;
+
+  // Hold X to scrap the suit: you eject on foot and get back part of the charge for the armor that was left
+  if (active && me.suit !== 'marine' && keys.has('KeyX')) {
+    me.ejectT += dt;
+    if (me.ejectT >= 0.7) {
+      const left = Math.max(0, me.armor / def.armor);
+      loseSuit(true);
+      me.charge = Math.round(left * 50);
+      me.ejectT = 0;
+      toast('SUIT SCRAPPED');
+    }
+  } else {
+    me.ejectT = 0;
+  }
 }
 
 function suitFx(p: THREE.Vector3, kind: string, color: number) {
