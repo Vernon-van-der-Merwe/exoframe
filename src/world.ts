@@ -121,11 +121,19 @@ function overlaps(p: THREE.Vector3, b: Box) {
 
 const EPS = 0.001;
 
+/** Wall touched during the last moveAndCollide call: its outward normal and the height of its top. */
+export const contact = { wall: false, nx: 0, nz: 0, top: 0 };
+
 /** Moves `p` (feet position) by `v * dt`, resolving against the arena. Returns true when standing on something. */
 export function moveAndCollide(p: THREE.Vector3, v: THREE.Vector3, dt: number): boolean {
+  contact.wall = false;
   p.x += v.x * dt;
   for (const b of boxes) {
     if (overlaps(p, b)) {
+      contact.wall = true;
+      contact.nx = v.x > 0 ? -1 : 1;
+      contact.nz = 0;
+      contact.top = b.max.y;
       p.x = v.x > 0 ? b.min.x - PR - EPS : b.max.x + PR + EPS;
       v.x = 0;
     }
@@ -133,6 +141,10 @@ export function moveAndCollide(p: THREE.Vector3, v: THREE.Vector3, dt: number): 
   p.z += v.z * dt;
   for (const b of boxes) {
     if (overlaps(p, b)) {
+      contact.wall = true;
+      contact.nx = 0;
+      contact.nz = v.z > 0 ? -1 : 1;
+      contact.top = b.max.y;
       p.z = v.z > 0 ? b.min.z - PR - EPS : b.max.z + PR + EPS;
       v.z = 0;
     }

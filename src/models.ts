@@ -95,8 +95,8 @@ export function buildAvatar(suit: SuitId, tint: number): THREE.Group {
       part(g, 0.5, 0.42, 0.55, c, s * 0.68, 1.6, 0, { metal: 0.7 });
       flame(g, s * 0.24, -0.25, 0, 0xffa040, 1.3);
     }
-    part(g, 0.3, 0.3, 1.0, dark, 0.62, 2.0, -0.1, { metal: 0.8 });
-    part(g, 0.22, 0.22, 0.06, 0xffa040, 0.62, 2.0, -0.62, { emissive: 0xffa040 });
+    part(g, 0.3, 0.3, 1.0, dark, -0.62, 2.0, -0.1, { metal: 0.8 });
+    part(g, 0.22, 0.22, 0.06, 0xffa040, -0.62, 2.0, -0.62, { emissive: 0xffa040 });
     part(g, 0.5, 0.6, 0.28, dark, 0, 1.3, 0.34, { metal: 0.8 });
   } else {
     for (const s of [1, -1]) {

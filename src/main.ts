@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { insertCoin, onPlayerJoin, myPlayer, RPC, getRoomCode, type PlayerState } from 'playroomkit';
 import { SUITS, SUIT_ORDER, CALLABLE, type SuitId, type Weapon } from './suits';
-import { buildArena, moveAndCollide, rayWorld, rayBox, SPAWNS, GRAVITY } from './world';
+import { buildArena, moveAndCollide, rayWorld, rayBox, contact, SPAWNS, GRAVITY } from './world';
 import { buildAvatar, disposeAvatar, makeLabel, setFlames } from './models';
 import { Fx } from './fx';
 import './style.css';
@@ -77,10 +77,15 @@ const me = {
   hp: 100,
   armor: 0,
   energy: 100,
-  charge: 100,
+  charge: 0,
   grounded: false,
   jumps: 0,
   dashT: 0,
+  slideT: 0,
+  slideDir: new THREE.Vector3(),
+  wallT: 0,
+  wallGrace: 0,
+  wallN: new THREE.Vector3(),
   thrusting: false,
   nextShot: 0,
   dead: false,
@@ -177,6 +182,7 @@ const el = {
   hp: $('hp'),
   energy: $('energy'),
   charge: $('charge'),
+  chargeLabel: $('chargelabel'),
   suits: $('suits'),
   cards: $('cards'),
   dead: $('dead'),
@@ -257,6 +263,11 @@ function drawHud() {
   el.hp.style.width = me.hp + '%';
   el.energy.style.width = (suited ? me.energy : 0) + '%';
   el.charge.style.width = me.charge + '%';
+  el.chargeLabel.textContent = suited
+    ? 'SUIT ACTIVE · lasts until its armor is gone'
+    : me.charge >= 100
+      ? 'SUIT READY · press 1, 2 or 3'
+      : `SUIT CHARGE ${Math.floor(me.charge)}% · kills charge it fastest`;
   el.suits.classList.toggle('ready', !suited && me.charge >= 100);
   el.suits.classList.toggle('suited', suited);
   el.dead.classList.toggle('on', me.dead);
@@ -267,6 +278,7 @@ function drawHud() {
 const keys = new Set<string>();
 let jumpPressed = false;
 let dashPressed = false;
+let slidePressed = false;
 let firing = false;
 
 addEventListener('keydown', (e) => {
@@ -277,6 +289,7 @@ addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'Space') jumpPressed = true;
   if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') dashPressed = true;
+  if (e.code === 'KeyC') slidePressed = true;
   const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
   if (n >= 0 && locked) callSuit(CALLABLE[n]);
 });
@@ -454,7 +467,7 @@ function addCharge(amount: number) {
 function damagePlayer(id: string, dmg: number) {
   send('hit', { t: id, d: dmg });
   hitmarker();
-  addCharge(dmg * 0.5);
+  addCharge(dmg * 0.15);
 }
 
 function damageDrone(dr: Drone, dmg: number) {
@@ -466,7 +479,7 @@ function damageDrone(dr: Drone, dmg: number) {
     dr.mesh.visible = false;
     fx.burst(dr.pos, 0xff6b4d, 2.5);
     blip(160, 0.3, 'sawtooth', 0.06, -110);
-    addCharge(15);
+    addCharge(25);
   }
 }
 
@@ -597,6 +610,7 @@ function loseSuit(announce: boolean) {
   me.suit = 'marine';
   me.armor = 0;
   me.dashT = 0;
+  me.charge = 0;
   myAvatar = swapAvatar(myHolder, myAvatar, 'marine', me.color);
   if (announce) {
     suitFx(me.pos, 'break', color);
@@ -633,6 +647,7 @@ function onKill(killer: string, victim: string) {
   feed(killer === victim ? `${nameOf(victim)} blew themselves up` : `${nameOf(killer)} ▸ ${nameOf(victim)}`);
   if (killer === me.id && victim !== me.id) {
     me.kills++;
+    addCharge(35);
     if (online) myPlayer().setState('k', me.kills, true);
     blip(660, 0.25, 'triangle', 0.07, 500);
   }
@@ -666,6 +681,7 @@ function updateMe(dt: number) {
   flat.set(-sy, 0, -cy);
   right.set(cy, 0, -sy);
   me.thrusting = false;
+  const isMarine = me.suit === 'marine';
 
   if (me.dead) {
     if (now >= me.respawnAt) respawn();
@@ -683,6 +699,18 @@ function updateMe(dt: number) {
     me.dashT -= dt;
     me.vel.y = 0;
     me.thrusting = true;
+  } else if (me.slideT > 0) {
+    // Marine slide: a burst of speed that bleeds off; jumping out of it keeps the momentum
+    me.slideT -= dt;
+    const sp = 8 + 10 * Math.max(0, me.slideT / 0.75);
+    me.vel.x = me.slideDir.x * sp;
+    me.vel.z = me.slideDir.z * sp;
+    me.vel.y -= GRAVITY * dt;
+    if (jumpPressed && me.grounded) {
+      me.vel.y = def.jump;
+      me.jumps = 1;
+      me.slideT = 0;
+    }
   } else {
     let speed = def.speed;
     if (shift && def.sprint) {
@@ -706,7 +734,15 @@ function updateMe(dt: number) {
       if (me.grounded) {
         me.vel.y = def.jump;
         me.jumps = 1;
-      } else if (me.suit === 'wraith' && me.jumps < 2) {
+      } else if (isMarine && me.wallGrace > 0) {
+        // Wall kick: push off the wall and get the air jump back
+        me.vel.x = me.wallN.x * 8 + wish.x * 4;
+        me.vel.z = me.wallN.z * 8 + wish.z * 4;
+        me.vel.y = 9.5;
+        me.jumps = 1;
+        me.wallGrace = 0;
+        blip(520, 0.08, 'triangle', 0.04, 300);
+      } else if ((me.suit === 'wraith' || isMarine) && me.jumps < 2) {
         me.vel.y = def.jump;
         me.jumps = 2;
         fx.burst(me.pos, def.color, 1.2);
@@ -727,23 +763,47 @@ function updateMe(dt: number) {
       me.energy -= 34;
       blip(500, 0.15, 'sine', 0.05, 700);
     }
+    if (slidePressed && isMarine && me.grounded && moving) {
+      me.slideT = 0.75;
+      me.slideDir.copy(wish);
+      blip(240, 0.25, 'sawtooth', 0.03, -120);
+    }
   }
   jumpPressed = false;
   dashPressed = false;
+  slidePressed = false;
 
   me.grounded = moveAndCollide(me.pos, me.vel, dt);
-  if (me.grounded) me.jumps = 0;
+  me.wallGrace -= dt;
+  if (me.grounded) {
+    me.jumps = 0;
+    me.wallT = 1.4;
+  } else if (isMarine && contact.wall) {
+    me.wallGrace = 0.2;
+    me.wallN.set(contact.nx, 0, contact.nz);
+    const reach = contact.top - me.pos.y;
+    if (f > 0 && reach > 0 && reach < 2.4) {
+      // Mantle: pull up onto a ledge that is within reach
+      me.vel.y = Math.max(me.vel.y, 8);
+    } else if (me.wallT > 0 && me.vel.y < -1.5) {
+      // Wall run: cling for a moment instead of dropping
+      me.vel.y = -1.5;
+      me.wallT -= dt;
+    }
+  }
 
   if (!me.thrusting) me.energy += (me.grounded ? def.regen : def.regen * 0.3) * dt;
   me.energy = Math.max(0, Math.min(100, me.energy));
-  if (me.suit === 'marine') me.charge = Math.min(100, me.charge + (100 / 25) * dt);
+  if (isMarine) me.charge = Math.min(100, me.charge + (100 / 100) * dt);
 }
 
 function updateCamera() {
   pivot.copy(me.pos);
   pivot.y += 1.55;
-  tmp.copy(right).multiplyScalar(0.75).addScaledVector(fwd, -3.8);
-  tmp.y += 0.25;
+  // Sit over the right shoulder, further out for the bulky suit, so the avatar never covers the crosshair
+  const big = me.suit === 'bastion';
+  tmp.copy(right).multiplyScalar(big ? 1.6 : 1.15).addScaledVector(fwd, big ? -5 : -4.2);
+  tmp.y += big ? 0.9 : 0.6;
   const len = tmp.length();
   tmp.divideScalar(len);
   const blocked = rayWorld(pivot, tmp);
@@ -754,6 +814,7 @@ function updateCamera() {
 
   myHolder.position.copy(me.pos);
   myHolder.rotation.y = me.yaw;
+  myAvatar.rotation.x = me.slideT > 0 ? 0.6 : 0;
   myHolder.visible = !me.dead && dist > 1.2;
   setFlames(myAvatar, me.thrusting, now);
 }
@@ -856,6 +917,8 @@ function frame(t: number) {
   requestAnimationFrame(frame);
 }
 
+// Testing shortcut: add ?dev to the address to start with a full suit charge
+if (location.search.includes("dev")) me.charge = 100;
 el.go.disabled = true;
 el.start.classList.add("hidden");
 respawn();
