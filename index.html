@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>EXOFRAME</title>
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <div id="hud">
+      <div id="crosshair"></div>
+      <div id="hitmark"></div>
+      <div id="toast"></div>
+      <div id="room"></div>
+      <div id="score"></div>
+      <div id="feed"></div>
+      <div id="status">
+        <div id="suitname">MARINE</div>
+        <div class="bar armor"><i id="armor"></i></div>
+        <div class="bar hp"><i id="hp"></i></div>
+        <div class="bar energy"><i id="energy"></i></div>
+        <div id="weapon"></div>
+      </div>
+      <div id="suits">
+        <div class="bar charge"><i id="charge"></i></div>
+        <div id="cards"></div>
+      </div>
+      <div id="dead">YOU DIED<small>Redeploying…</small></div>
+    </div>
+    <div id="start">
+      <h1>EXOFRAME</h1>
+      <p class="tag">Call a suit. Lose the suit. Keep fighting on foot.</p>
+      <ul>
+        <li><b>WASD</b> move · <b>Mouse</b> aim · <b>Click</b> fire</li>
+        <li><b>1 / 2 / 3</b> call a suit when the charge bar is full</li>
+        <li><b>Space</b> jump · hold to fly (Kestrel) or hover (Bastion) · double jump (Wraith)</li>
+        <li><b>Shift</b> sprint · afterburner (Kestrel) · dash (Wraith)</li>
+      </ul>
+      <button id="go">Connecting…</button>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

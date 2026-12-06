@@ -1,0 +1,863 @@
+import * as THREE from 'three';
+import { insertCoin, onPlayerJoin, myPlayer, RPC, getRoomCode, type PlayerState } from 'playroomkit';
+import { SUITS, SUIT_ORDER, CALLABLE, type SuitId, type Weapon } from './suits';
+import { buildArena, moveAndCollide, rayWorld, rayBox, SPAWNS, GRAVITY } from './world';
+import { buildAvatar, disposeAvatar, makeLabel, setFlames } from './models';
+import { Fx } from './fx';
+import './style.css';
+
+// ---------------------------------------------------------------- scene
+
+const canvas = document.getElementById('game') as HTMLCanvasElement;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMappingExposure = 1.35;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0a0d14);
+scene.fog = new THREE.Fog(0x0a0d14, 70, 190);
+
+const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 400);
+camera.rotation.order = 'YXZ';
+
+scene.add(new THREE.HemisphereLight(0xa9c6ff, 0x2a2436, 2.4));
+const sun = new THREE.DirectionalLight(0xfff0dd, 2.8);
+sun.position.set(30, 60, 20);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = sun.shadow.camera.bottom = -60;
+sun.shadow.camera.right = sun.shadow.camera.top = 60;
+sun.shadow.camera.far = 160;
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0x8fb0ff, 1.1);
+fill.position.set(-25, 30, -35);
+scene.add(fill);
+
+buildArena(scene);
+const fx = new Fx(scene);
+
+addEventListener('resize', () => {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+});
+
+// ---------------------------------------------------------------- sound
+
+let actx: AudioContext | undefined;
+function blip(freq: number, dur: number, type: OscillatorType = 'square', vol = 0.04, slide = 0) {
+  if (!actx) return;
+  const o = actx.createOscillator();
+  const g = actx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, actx.currentTime);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), actx.currentTime + dur);
+  g.gain.setValueAtTime(vol, actx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur);
+  o.connect(g).connect(actx.destination);
+  o.start();
+  o.stop(actx.currentTime + dur);
+}
+
+// ---------------------------------------------------------------- state
+
+const me = {
+  id: 'solo',
+  name: 'You',
+  color: 0x4cc9f0,
+  pos: new THREE.Vector3(),
+  vel: new THREE.Vector3(),
+  yaw: 0,
+  pitch: 0,
+  suit: 'marine' as SuitId,
+  hp: 100,
+  armor: 0,
+  energy: 100,
+  charge: 100,
+  grounded: false,
+  jumps: 0,
+  dashT: 0,
+  thrusting: false,
+  nextShot: 0,
+  dead: false,
+  respawnAt: 0,
+  kills: 0,
+  deaths: 0,
+};
+
+interface Remote {
+  state: PlayerState;
+  name: string;
+  color: number;
+  holder: THREE.Group;
+  avatar: THREE.Group;
+  suit: SuitId;
+  pos: THREE.Vector3;
+  target: THREE.Vector3;
+  yaw: number;
+  targetYaw: number;
+  dead: boolean;
+  seen: boolean;
+}
+
+interface Drone {
+  base: THREE.Vector3;
+  pos: THREE.Vector3;
+  mesh: THREE.Mesh;
+  hp: number;
+  respawnAt: number;
+  phase: number;
+}
+
+interface Rocket {
+  mesh: THREE.Mesh;
+  pos: THREE.Vector3;
+  dir: THREE.Vector3;
+  mine: boolean;
+  ownerId: string;
+  life: number;
+}
+
+const remotes = new Map<string, Remote>();
+const rockets: Rocket[] = [];
+let online = false;
+let locked = false;
+let now = 0;
+
+const myHolder = new THREE.Group();
+let myAvatar = buildAvatar('marine', me.color);
+myHolder.add(myAvatar);
+scene.add(myHolder);
+
+function swapAvatar(holder: THREE.Group, old: THREE.Group, suit: SuitId, tint: number) {
+  holder.remove(old);
+  disposeAvatar(old);
+  const next = buildAvatar(suit, tint);
+  holder.add(next);
+  return next;
+}
+
+// Practice drones, only shown while nobody else is in the room
+const drones: Drone[] = [
+  [0, 12, 0],
+  [18, 3, 10],
+  [-18, 4, -10],
+  [10, 6, -24],
+  [-10, 2.5, 24],
+  [30, 10, -28],
+].map(([x, y, z], i) => {
+  const mesh = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(0.7, 0),
+    new THREE.MeshStandardMaterial({ color: 0x30363f, emissive: 0xff4d4d, emissiveIntensity: 0.9, flatShading: true }),
+  );
+  mesh.castShadow = true;
+  scene.add(mesh);
+  const base = new THREE.Vector3(x, y, z);
+  return { base, pos: base.clone(), mesh, hp: 50, respawnAt: 0, phase: i * 1.7 };
+});
+
+// ---------------------------------------------------------------- hud
+
+const $ = (id: string) => document.getElementById(id)!;
+const el = {
+  start: $('start'),
+  go: $('go') as HTMLButtonElement,
+  hit: $('hitmark'),
+  toast: $('toast'),
+  room: $('room'),
+  score: $('score'),
+  feed: $('feed'),
+  suitname: $('suitname'),
+  weapon: $('weapon'),
+  armor: $('armor'),
+  hp: $('hp'),
+  energy: $('energy'),
+  charge: $('charge'),
+  suits: $('suits'),
+  cards: $('cards'),
+  dead: $('dead'),
+};
+
+CALLABLE.forEach((id, i) => {
+  const def = SUITS[id];
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.style.setProperty('--c', '#' + def.color.toString(16).padStart(6, '0'));
+  const kbd = document.createElement('kbd');
+  kbd.textContent = String(i + 1);
+  const b = document.createElement('b');
+  b.textContent = def.name.toUpperCase();
+  card.append(kbd, b, document.createTextNode(def.role));
+  el.cards.append(card);
+});
+
+let toastTimer = 0;
+function toast(text: string) {
+  el.toast.textContent = text;
+  el.toast.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => el.toast.classList.remove('on'), 1800);
+}
+
+let hitTimer = 0;
+function hitmarker() {
+  el.hit.classList.add('on');
+  clearTimeout(hitTimer);
+  hitTimer = window.setTimeout(() => el.hit.classList.remove('on'), 60);
+  blip(1400, 0.05, 'triangle', 0.05);
+}
+
+function feed(text: string) {
+  const row = document.createElement('div');
+  row.textContent = text;
+  el.feed.prepend(row);
+  setTimeout(() => row.remove(), 6000);
+  while (el.feed.children.length > 5) el.feed.lastChild!.remove();
+}
+
+function nameOf(id: string) {
+  return id === me.id ? me.name : (remotes.get(id)?.name ?? 'Someone');
+}
+
+function drawScore() {
+  const rows = [{ name: me.name, k: me.kills, d: me.deaths, mine: true }];
+  for (const r of remotes.values()) {
+    rows.push({ name: r.name, k: r.state.getState('k') ?? 0, d: r.state.getState('d') ?? 0, mine: false });
+  }
+  rows.sort((a, b) => b.k - a.k);
+  el.score.replaceChildren();
+  const head = document.createElement('div');
+  head.className = 'row head';
+  head.append(span('PILOT'), span('K / D'));
+  el.score.append(head);
+  for (const r of rows) {
+    const row = document.createElement('div');
+    row.className = 'row' + (r.mine ? ' me' : '');
+    row.append(span(r.name), span(`${r.k} / ${r.d}`));
+    el.score.append(row);
+  }
+}
+function span(text: string) {
+  const s = document.createElement('span');
+  s.textContent = text;
+  return s;
+}
+
+function drawHud() {
+  const def = SUITS[me.suit];
+  const suited = me.suit !== 'marine';
+  el.suitname.textContent = def.name.toUpperCase();
+  el.suitname.style.color = suited ? '#' + def.color.toString(16).padStart(6, '0') : '';
+  el.weapon.textContent = def.weapon.name;
+  el.armor.style.width = (suited ? (me.armor / def.armor) * 100 : 0) + '%';
+  el.hp.style.width = me.hp + '%';
+  el.energy.style.width = (suited ? me.energy : 0) + '%';
+  el.charge.style.width = me.charge + '%';
+  el.suits.classList.toggle('ready', !suited && me.charge >= 100);
+  el.suits.classList.toggle('suited', suited);
+  el.dead.classList.toggle('on', me.dead);
+}
+
+// ---------------------------------------------------------------- input
+
+const keys = new Set<string>();
+let jumpPressed = false;
+let dashPressed = false;
+let firing = false;
+
+addEventListener('keydown', (e) => {
+  // Leave typing alone while the lobby or start screen is up
+  if (!locked) return;
+  if (e.code === 'Space' || e.code === 'Tab') e.preventDefault();
+  if (e.repeat) return;
+  keys.add(e.code);
+  if (e.code === 'Space') jumpPressed = true;
+  if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') dashPressed = true;
+  const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
+  if (n >= 0 && locked) callSuit(CALLABLE[n]);
+});
+addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('blur', () => {
+  keys.clear();
+  firing = false;
+});
+addEventListener('mousedown', (e) => {
+  if (e.button === 0 && locked) firing = true;
+});
+addEventListener('mouseup', (e) => {
+  if (e.button === 0) firing = false;
+});
+addEventListener('mousemove', (e) => {
+  if (!locked) return;
+  me.yaw -= e.movementX * 0.0022;
+  me.pitch = Math.max(-1.45, Math.min(1.45, me.pitch - e.movementY * 0.0022));
+});
+document.addEventListener('pointerlockchange', () => {
+  locked = document.pointerLockElement === canvas;
+  el.start.classList.toggle('hidden', locked);
+  if (!locked) {
+    firing = false;
+    keys.clear();
+  }
+});
+el.go.addEventListener('click', () => {
+  actx ??= new AudioContext();
+  canvas.requestPointerLock();
+});
+
+// ---------------------------------------------------------------- net
+
+function send(name: string, data: unknown) {
+  if (online) RPC.call(name, data, RPC.Mode.OTHERS).catch(() => {});
+}
+
+const arr = (v: THREE.Vector3) => [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)];
+const vec = (a: number[]) => new THREE.Vector3(a[0], a[1], a[2]);
+
+function addRemote(state: PlayerState) {
+  const profile = state.getProfile();
+  const color = profile.color?.hex ?? 0xff6b6b;
+  const holder = new THREE.Group();
+  const avatar = buildAvatar('marine', color);
+  holder.add(avatar);
+  holder.add(makeLabel(profile.name || 'Pilot', profile.color?.hexString ?? '#ffffff'));
+  holder.visible = false;
+  scene.add(holder);
+  remotes.set(state.id, {
+    state,
+    name: profile.name || 'Pilot',
+    color,
+    holder,
+    avatar,
+    suit: 'marine',
+    pos: new THREE.Vector3(),
+    target: new THREE.Vector3(),
+    yaw: 0,
+    targetYaw: 0,
+    dead: true,
+    seen: false,
+  });
+  state.onQuit(() => {
+    const r = remotes.get(state.id);
+    if (!r) return;
+    scene.remove(r.holder);
+    disposeAvatar(r.avatar);
+    remotes.delete(state.id);
+    feed(`${r.name} left`);
+  });
+  feed(`${profile.name || 'Pilot'} joined`);
+}
+
+async function connect() {
+  try {
+    await insertCoin({ maxPlayersPerRoom: 8 });
+    const mine = myPlayer();
+    me.id = mine.id;
+    const profile = mine.getProfile();
+    me.name = profile.name || 'You';
+    me.color = profile.color?.hex ?? me.color;
+    myAvatar = swapAvatar(myHolder, myAvatar, me.suit, me.color);
+    online = true;
+
+    onPlayerJoin((p) => {
+      if (p.id !== me.id) addRemote(p);
+    });
+
+    RPC.register('shot', async (d: { o: number[]; e: number[][]; c: number }) => {
+      const o = vec(d.o);
+      for (const e of d.e) fx.tracer(o, vec(e), d.c);
+      blip(300, 0.05, 'square', 0.012, -150);
+    });
+    RPC.register('rocket', async (d: { o: number[]; d: number[] }, sender) => {
+      spawnRocket(vec(d.o), vec(d.d), false, sender.id);
+    });
+    RPC.register('hit', async (d: { t: string; d: number }, sender) => {
+      if (d.t === me.id) applyDamage(d.d, sender.id);
+    });
+    RPC.register('kill', async (d: { k: string; v: string }) => onKill(d.k, d.v));
+    RPC.register('suitfx', async (d: { p: number[]; k: string; c: number }) => suitFx(vec(d.p), d.k, d.c));
+
+    const code = getRoomCode();
+    el.room.textContent = code ? `ROOM ${code} · share this page's link to invite` : '';
+  } catch (err) {
+    console.warn('Multiplayer unavailable, playing solo', err);
+    el.room.textContent = 'OFFLINE · solo practice';
+  }
+  el.go.textContent = "DEPLOY";
+  el.start.classList.remove("hidden");
+  el.go.disabled = false;
+}
+
+// ---------------------------------------------------------------- combat
+
+type HitKind = 'none' | 'world' | 'player' | 'drone' | 'me';
+interface Hit {
+  t: number;
+  kind: HitKind;
+  id?: string;
+  drone?: Drone;
+}
+
+function dronesActive() {
+  return remotes.size === 0;
+}
+
+/** Nearest thing along a ray: arena, other players, drones and (optionally) the local player. */
+function castRay(o: THREE.Vector3, d: THREE.Vector3, max: number, skipId?: string, includeMe = false): Hit {
+  const hit: Hit = { t: max, kind: 'none' };
+  const w = rayWorld(o, d);
+  if (w < hit.t) {
+    hit.t = w;
+    hit.kind = 'world';
+  }
+  for (const [id, r] of remotes) {
+    if (r.dead || !r.seen || id === skipId) continue;
+    const p = r.pos;
+    const t = rayBox(o, d, p.x - 0.5, p.y, p.z - 0.5, p.x + 0.5, p.y + 1.95, p.z + 0.5);
+    if (t < hit.t) {
+      hit.t = t;
+      hit.kind = 'player';
+      hit.id = id;
+    }
+  }
+  if (dronesActive()) {
+    for (const dr of drones) {
+      if (dr.respawnAt) continue;
+      const p = dr.pos;
+      const t = rayBox(o, d, p.x - 0.8, p.y - 0.8, p.z - 0.8, p.x + 0.8, p.y + 0.8, p.z + 0.8);
+      if (t < hit.t) {
+        hit.t = t;
+        hit.kind = 'drone';
+        hit.drone = dr;
+      }
+    }
+  }
+  if (includeMe && !me.dead) {
+    const p = me.pos;
+    const t = rayBox(o, d, p.x - 0.5, p.y, p.z - 0.5, p.x + 0.5, p.y + 1.95, p.z + 0.5);
+    if (t < hit.t) {
+      hit.t = t;
+      hit.kind = 'me';
+    }
+  }
+  return hit;
+}
+
+function addCharge(amount: number) {
+  if (me.suit === 'marine') me.charge = Math.min(100, me.charge + amount);
+}
+
+function damagePlayer(id: string, dmg: number) {
+  send('hit', { t: id, d: dmg });
+  hitmarker();
+  addCharge(dmg * 0.5);
+}
+
+function damageDrone(dr: Drone, dmg: number) {
+  if (dr.respawnAt) return;
+  dr.hp -= dmg;
+  hitmarker();
+  if (dr.hp <= 0) {
+    dr.respawnAt = now + 3;
+    dr.mesh.visible = false;
+    fx.burst(dr.pos, 0xff6b4d, 2.5);
+    blip(160, 0.3, 'sawtooth', 0.06, -110);
+    addCharge(15);
+  }
+}
+
+const fwd = new THREE.Vector3();
+const right = new THREE.Vector3();
+const flat = new THREE.Vector3();
+const camPos = new THREE.Vector3();
+const pivot = new THREE.Vector3();
+const aim = new THREE.Vector3();
+const muzzle = new THREE.Vector3();
+const tmp = new THREE.Vector3();
+const tmp2 = new THREE.Vector3();
+
+function fire(w: Weapon) {
+  // Where the crosshair points, ignoring anything between the camera and the player
+  const skip = Math.max(0, tmp.subVectors(pivot, camPos).dot(fwd));
+  tmp.copy(camPos).addScaledVector(fwd, skip);
+  const sight = castRay(tmp, fwd, 300);
+  aim.copy(tmp).addScaledVector(fwd, sight.t);
+
+  muzzle.copy(me.pos).addScaledVector(right, 0.35).addScaledVector(flat, 0.6);
+  muzzle.y += 1.4;
+  const base = tmp2.subVectors(aim, muzzle).normalize().clone();
+
+  if (w.rocket) {
+    spawnRocket(muzzle.clone(), base, true, me.id);
+    send('rocket', { o: arr(muzzle), d: [+base.x.toFixed(3), +base.y.toFixed(3), +base.z.toFixed(3)] });
+    blip(110, 0.35, 'sawtooth', 0.07, -60);
+    return;
+  }
+
+  const ends: number[][] = [];
+  const dealt = new Map<string, number>();
+  for (let i = 0; i < w.pellets; i++) {
+    const d = base.clone();
+    d.x += (Math.random() - 0.5) * 2 * w.spread;
+    d.y += (Math.random() - 0.5) * 2 * w.spread;
+    d.z += (Math.random() - 0.5) * 2 * w.spread;
+    d.normalize();
+    const hit = castRay(muzzle, d, w.range);
+    const end = muzzle.clone().addScaledVector(d, hit.t);
+    fx.tracer(muzzle, end, w.color);
+    ends.push(arr(end));
+    if (hit.kind === 'player') dealt.set(hit.id!, (dealt.get(hit.id!) ?? 0) + w.damage);
+    else if (hit.kind === 'drone') damageDrone(hit.drone!, w.damage);
+  }
+  for (const [id, dmg] of dealt) damagePlayer(id, dmg);
+  send('shot', { o: arr(muzzle), e: ends, c: w.color });
+  blip(w.pellets > 1 ? 150 : 420, w.pellets > 1 ? 0.16 : 0.06, 'square', 0.035, -200);
+}
+
+const rocketGeo = new THREE.CylinderGeometry(0.09, 0.14, 0.7, 8);
+function spawnRocket(pos: THREE.Vector3, dir: THREE.Vector3, mine: boolean, ownerId: string) {
+  const mesh = new THREE.Mesh(rocketGeo, new THREE.MeshBasicMaterial({ color: 0xffc27a }));
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+  mesh.position.copy(pos);
+  scene.add(mesh);
+  rockets.push({ mesh, pos, dir, mine, ownerId, life: 4 });
+}
+
+function explode(p: THREE.Vector3, mine: boolean) {
+  const w = SUITS.bastion.weapon;
+  const radius = w.splash ?? 5;
+  fx.burst(p, 0xffa040, radius);
+  blip(90, 0.45, 'sawtooth', 0.08, -55);
+  if (!mine) return;
+  const falloff = (dist: number) => Math.round(w.damage * (1 - 0.6 * (dist / radius)));
+  for (const [id, r] of remotes) {
+    if (r.dead || !r.seen) continue;
+    const dist = tmp.copy(r.pos).setY(r.pos.y + 0.9).distanceTo(p);
+    if (dist < radius) damagePlayer(id, falloff(dist));
+  }
+  if (dronesActive()) {
+    for (const dr of drones) {
+      const dist = dr.pos.distanceTo(p);
+      if (dist < radius) damageDrone(dr, falloff(dist));
+    }
+  }
+  const self = tmp.copy(me.pos).setY(me.pos.y + 0.9).distanceTo(p);
+  if (self < radius) applyDamage(Math.round(falloff(self) * 0.4), me.id);
+}
+
+function updateRockets(dt: number) {
+  for (let i = rockets.length - 1; i >= 0; i--) {
+    const r = rockets[i];
+    const step = 60 * dt;
+    const hit = castRay(r.pos, r.dir, step, r.ownerId, !r.mine);
+    r.life -= dt;
+    if (hit.kind !== 'none' || r.life <= 0) {
+      r.pos.addScaledVector(r.dir, Math.max(0, hit.t - 0.05));
+      explode(r.pos, r.mine);
+      scene.remove(r.mesh);
+      (r.mesh.material as THREE.Material).dispose();
+      rockets.splice(i, 1);
+    } else {
+      r.pos.addScaledVector(r.dir, step);
+      r.mesh.position.copy(r.pos);
+    }
+  }
+}
+
+function suitFx(p: THREE.Vector3, kind: string, color: number) {
+  if (kind === 'drop') {
+    fx.beam(p, color);
+    blip(220, 0.5, 'sine', 0.07, 600);
+  } else {
+    fx.burst(tmp.copy(p).setY(p.y + 1), color, 3.5);
+    blip(200, 0.4, 'sawtooth', 0.07, -150);
+  }
+}
+
+function callSuit(id: SuitId) {
+  if (me.dead || me.suit !== 'marine' || me.charge < 100) return;
+  const def = SUITS[id];
+  me.suit = id;
+  me.armor = def.armor;
+  me.energy = 100;
+  me.charge = 0;
+  myAvatar = swapAvatar(myHolder, myAvatar, id, me.color);
+  suitFx(me.pos, 'drop', def.color);
+  send('suitfx', { p: arr(me.pos), k: 'drop', c: def.color });
+  toast(`${def.name.toUpperCase()} ONLINE`);
+}
+
+function loseSuit(announce: boolean) {
+  if (me.suit === 'marine') return;
+  const color = SUITS[me.suit].color;
+  me.suit = 'marine';
+  me.armor = 0;
+  me.dashT = 0;
+  myAvatar = swapAvatar(myHolder, myAvatar, 'marine', me.color);
+  if (announce) {
+    suitFx(me.pos, 'break', color);
+    send('suitfx', { p: arr(me.pos), k: 'break', c: color });
+    me.vel.y = 7;
+    toast("SUIT DESTROYED — YOU'RE ON FOOT");
+  }
+}
+
+function applyDamage(dmg: number, from: string) {
+  if (me.dead) return;
+  if (me.suit !== 'marine') {
+    me.armor -= dmg;
+    if (me.armor <= 0) loseSuit(true);
+  } else {
+    me.hp -= dmg;
+    if (me.hp <= 0) die(from);
+  }
+}
+
+function die(from: string) {
+  me.dead = true;
+  me.hp = 0;
+  me.deaths++;
+  me.respawnAt = now + 3;
+  loseSuit(false);
+  fx.burst(tmp.copy(me.pos).setY(me.pos.y + 1), 0xff4d4d, 2.5);
+  if (online) myPlayer().setState('d', me.deaths, true);
+  send('kill', { k: from, v: me.id });
+  onKill(from, me.id);
+}
+
+function onKill(killer: string, victim: string) {
+  feed(killer === victim ? `${nameOf(victim)} blew themselves up` : `${nameOf(killer)} ▸ ${nameOf(victim)}`);
+  if (killer === me.id && victim !== me.id) {
+    me.kills++;
+    if (online) myPlayer().setState('k', me.kills, true);
+    blip(660, 0.25, 'triangle', 0.07, 500);
+  }
+}
+
+function respawn() {
+  const [x, z] = SPAWNS[Math.floor(Math.random() * SPAWNS.length)];
+  me.pos.set(x, 0, z);
+  me.vel.set(0, 0, 0);
+  me.yaw = Math.atan2(x, z);
+  me.pitch = 0;
+  me.hp = 100;
+  me.dead = false;
+}
+
+// ---------------------------------------------------------------- update
+
+function moveToward(cur: number, target: number, maxDelta: number) {
+  const d = target - cur;
+  return Math.abs(d) <= maxDelta ? target : cur + Math.sign(d) * maxDelta;
+}
+
+const wish = new THREE.Vector3();
+
+function updateMe(dt: number) {
+  const def = SUITS[me.suit];
+  const sy = Math.sin(me.yaw);
+  const cy = Math.cos(me.yaw);
+  const cp = Math.cos(me.pitch);
+  fwd.set(-sy * cp, Math.sin(me.pitch), -cy * cp);
+  flat.set(-sy, 0, -cy);
+  right.set(cy, 0, -sy);
+  me.thrusting = false;
+
+  if (me.dead) {
+    if (now >= me.respawnAt) respawn();
+    return;
+  }
+
+  const f = locked ? (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0) : 0;
+  const s = locked ? (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0) : 0;
+  wish.set(0, 0, 0).addScaledVector(flat, f).addScaledVector(right, s);
+  if (wish.lengthSq() > 0) wish.normalize();
+  const shift = keys.has('ShiftLeft') || keys.has('ShiftRight');
+  const space = keys.has('Space');
+
+  if (me.dashT > 0) {
+    me.dashT -= dt;
+    me.vel.y = 0;
+    me.thrusting = true;
+  } else {
+    let speed = def.speed;
+    if (shift && def.sprint) {
+      if (me.suit === 'kestrel' && !me.grounded) {
+        if (me.energy > 0) {
+          speed *= def.sprint;
+          me.energy -= 16 * dt;
+          me.thrusting = true;
+        }
+      } else if (me.grounded) {
+        speed *= def.sprint;
+      }
+    }
+    const moving = wish.lengthSq() > 0;
+    const accel = me.grounded ? 70 : moving ? def.airAccel : def.airAccel * 0.25;
+    me.vel.x = moveToward(me.vel.x, wish.x * speed, accel * dt);
+    me.vel.z = moveToward(me.vel.z, wish.z * speed, accel * dt);
+
+    me.vel.y -= GRAVITY * dt;
+    if (jumpPressed) {
+      if (me.grounded) {
+        me.vel.y = def.jump;
+        me.jumps = 1;
+      } else if (me.suit === 'wraith' && me.jumps < 2) {
+        me.vel.y = def.jump;
+        me.jumps = 2;
+        fx.burst(me.pos, def.color, 1.2);
+      }
+    }
+    if (space && def.lift && !me.grounded && me.energy > 0) {
+      if (me.vel.y < def.liftMax) me.vel.y = Math.min(def.liftMax, me.vel.y + def.lift * dt);
+      me.energy -= def.liftCost * dt;
+      me.thrusting = true;
+    }
+    // Suits with thrusters fall gently
+    if (def.lift && me.vel.y < -9) me.vel.y = -9;
+
+    if (dashPressed && me.suit === 'wraith' && me.energy >= 34) {
+      const dir = moving ? wish : flat;
+      me.vel.set(dir.x * 30, 0, dir.z * 30);
+      me.dashT = 0.18;
+      me.energy -= 34;
+      blip(500, 0.15, 'sine', 0.05, 700);
+    }
+  }
+  jumpPressed = false;
+  dashPressed = false;
+
+  me.grounded = moveAndCollide(me.pos, me.vel, dt);
+  if (me.grounded) me.jumps = 0;
+
+  if (!me.thrusting) me.energy += (me.grounded ? def.regen : def.regen * 0.3) * dt;
+  me.energy = Math.max(0, Math.min(100, me.energy));
+  if (me.suit === 'marine') me.charge = Math.min(100, me.charge + (100 / 25) * dt);
+}
+
+function updateCamera() {
+  pivot.copy(me.pos);
+  pivot.y += 1.55;
+  tmp.copy(right).multiplyScalar(0.75).addScaledVector(fwd, -3.8);
+  tmp.y += 0.25;
+  const len = tmp.length();
+  tmp.divideScalar(len);
+  const blocked = rayWorld(pivot, tmp);
+  const dist = Math.max(0.4, Math.min(len, blocked - 0.25));
+  camPos.copy(pivot).addScaledVector(tmp, dist);
+  camera.position.copy(camPos);
+  camera.rotation.set(me.pitch, me.yaw, 0);
+
+  myHolder.position.copy(me.pos);
+  myHolder.rotation.y = me.yaw;
+  myHolder.visible = !me.dead && dist > 1.2;
+  setFlames(myAvatar, me.thrusting, now);
+}
+
+function updateRemotes(dt: number) {
+  const k = 1 - Math.exp(-16 * dt);
+  for (const r of remotes.values()) {
+    const s = r.state.getState('s') as number[] | undefined;
+    if (!s) {
+      r.holder.visible = false;
+      continue;
+    }
+    r.target.set(s[0], s[1], s[2]);
+    r.targetYaw = s[3];
+    const suit = SUIT_ORDER[s[5]] ?? 'marine';
+    if (suit !== r.suit) {
+      r.suit = suit;
+      r.avatar = swapAvatar(r.holder, r.avatar, suit, r.color);
+    }
+    const wasDead = r.dead;
+    r.dead = (s[6] & 1) === 1;
+    if (!r.seen || (wasDead && !r.dead) || r.pos.distanceToSquared(r.target) > 400) {
+      r.pos.copy(r.target);
+      r.yaw = r.targetYaw;
+      r.seen = true;
+    } else {
+      r.pos.lerp(r.target, k);
+      const dy = Math.atan2(Math.sin(r.targetYaw - r.yaw), Math.cos(r.targetYaw - r.yaw));
+      r.yaw += dy * k;
+    }
+    if (!wasDead && r.dead) fx.burst(tmp.copy(r.pos).setY(r.pos.y + 1), 0xff4d4d, 2.5);
+    r.holder.visible = !r.dead;
+    r.holder.position.copy(r.pos);
+    r.avatar.rotation.y = r.yaw;
+    setFlames(r.avatar, (s[6] & 2) === 2, now);
+  }
+}
+
+function updateDrones() {
+  const active = dronesActive();
+  for (const dr of drones) {
+    if (dr.respawnAt && now >= dr.respawnAt) {
+      dr.respawnAt = 0;
+      dr.hp = 50;
+    }
+    dr.pos.set(
+      dr.base.x + Math.sin(now * 0.7 + dr.phase) * 3,
+      dr.base.y + Math.sin(now * 1.3 + dr.phase) * 1,
+      dr.base.z + Math.cos(now * 0.5 + dr.phase) * 3,
+    );
+    dr.mesh.position.copy(dr.pos);
+    dr.mesh.rotation.y = now;
+    dr.mesh.visible = active && !dr.respawnAt;
+  }
+}
+
+let lastSend = 0;
+let lastScore = 0;
+function sync() {
+  if (now - lastScore > 0.5) {
+    lastScore = now;
+    drawScore();
+  }
+  if (!online || now - lastSend < 0.05) return;
+  lastSend = now;
+  myPlayer().setState(
+    's',
+    [
+      ...arr(me.pos),
+      +me.yaw.toFixed(2),
+      +me.pitch.toFixed(2),
+      SUIT_ORDER.indexOf(me.suit),
+      (me.dead ? 1 : 0) | (me.thrusting ? 2 : 0),
+    ],
+    false,
+  );
+}
+
+let last = performance.now();
+function frame(t: number) {
+  const dt = Math.min((t - last) / 1000, 1 / 30);
+  last = t;
+  now = t / 1000;
+
+  updateMe(dt);
+  updateCamera();
+  if (firing && locked && !me.dead && now >= me.nextShot) {
+    const w = SUITS[me.suit].weapon;
+    me.nextShot = now + 1 / w.rate;
+    fire(w);
+  }
+  updateRemotes(dt);
+  updateDrones();
+  updateRockets(dt);
+  fx.update(dt);
+  sync();
+  drawHud();
+
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+el.go.disabled = true;
+el.start.classList.add("hidden");
+respawn();
+requestAnimationFrame(frame);
+connect();
