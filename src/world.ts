@@ -26,6 +26,44 @@ function add(cx: number, cz: number, w: number, d: number, y0: number, h: number
   });
 }
 
+/** Hollow hideout: thin walls, a roof, and doorways on the two sides facing the arena centre. */
+function building(cx: number, cz: number, w: number, d: number, h: number, sx: number, sz: number) {
+  const t = 0.5;
+  const door = 1.8;
+  const dh = 2.2;
+  const col = 0x2d3547;
+  const glow = 0xb06bff;
+  add(cx, cz, w, d, h, 0.4, col, glow);
+  for (const s of [1, -1]) {
+    const z = cz + s * (d / 2 - t / 2);
+    if (s === -sz) {
+      const seg = (w - door) / 2;
+      add(cx - (door + seg) / 2, z, seg, t, 0, h, col, glow);
+      add(cx + (door + seg) / 2, z, seg, t, 0, h, col, glow);
+      add(cx, z, door, t, dh, h - dh, col, glow);
+    } else {
+      add(cx, z, w, t, 0, h, col, glow);
+    }
+    const x = cx + s * (w / 2 - t / 2);
+    const len = d - 2 * t;
+    if (s === -sx) {
+      const seg = (len - door) / 2;
+      add(x, cz - (door + seg) / 2, t, seg, 0, h, col, glow);
+      add(x, cz + (door + seg) / 2, t, seg, 0, h, col, glow);
+      add(x, cz, t, door, dh, h - dh, col, glow);
+    } else {
+      add(x, cz, t, len, 0, h, col, glow);
+    }
+  }
+}
+
+/** Open-ended covered passage running along z. */
+function container(cx: number, cz: number, len: number) {
+  add(cx - 1.5, cz, 0.3, len, 0, 2.4, 0x34403a, 0x3ddc84);
+  add(cx + 1.5, cz, 0.3, len, 0, 2.4, 0x34403a, 0x3ddc84);
+  add(cx, cz, 3.3, len, 2.4, 0.3, 0x34403a, 0x3ddc84);
+}
+
 // Outer walls
 const W = ARENA * 2 + 4;
 add(0, ARENA + 1, W, 2, 0, 14, 0x1b2130, 0x22304a);
@@ -34,7 +72,10 @@ add(ARENA + 1, 0, 2, W, 0, 14, 0x1b2130, 0x22304a);
 add(-ARENA - 1, 0, 2, W, 0, 14, 0x1b2130, 0x22304a);
 
 // Central tower with stairs on two sides
-add(0, 0, 10, 10, 0, 5, 0x323a4d, 0xff8a3d);
+// The base is split in two with a lintel on top, leaving a tunnel through the middle
+add(0, 3, 10, 4, 0, 5, 0x323a4d, 0xff8a3d);
+add(0, -3, 10, 4, 0, 5, 0x323a4d, 0xff8a3d);
+add(0, 0, 10, 2, 2.4, 2.6, 0x323a4d, 0xff8a3d);
 add(0, 0, 4, 4, 5, 4, 0x3b4459, 0xff8a3d);
 for (const s of [1, -1]) {
   add(0, s * 6, 4, 2, 0, 4, 0x2c3344);
@@ -46,9 +87,8 @@ for (const s of [1, -1]) {
 // Corner bunkers with step-ups, pillars and floating pads above
 for (const sx of [1, -1]) {
   for (const sz of [1, -1]) {
-    add(sx * 26, sz * 26, 8, 8, 0, 3, 0x2d3547, 0xb06bff);
-    add(sx * 20.5, sz * 26, 3, 4, 0, 2, 0x283042, 0xb06bff);
-    add(sx * 17.5, sz * 26, 3, 4, 0, 1, 0x283042, 0xb06bff);
+    building(sx * 26, sz * 26, 10, 10, 3, sx, sz);
+    add(sx * 28, sz * 28, 1.6, 1.6, 0, 1.2, 0x3a3f33, 0xffe08a);
     add(sx * 13, sz * 13, 2.5, 2.5, 0, 16, 0x252c3b, 0x35b8ff);
     add(sx * 19, sz * 19, 6, 6, 9, 0.6, 0x39445c, 0x35b8ff);
   }
@@ -65,6 +105,9 @@ for (const s of [1, -1]) {
   // High platforms only suits can reach
   add(0, s * 32, 10, 6, 13, 0.6, 0x39445c, 0x35b8ff);
   add(s * 35, 0, 6, 6, 17, 0.6, 0x39445c, 0x35b8ff);
+  // Covered passages to slip through on foot
+  container(s * 30, s * -14, 8);
+  container(s * -24, s * -3, 7);
 }
 
 export const SPAWNS: [number, number][] = [

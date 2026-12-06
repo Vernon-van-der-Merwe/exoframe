@@ -9,8 +9,12 @@ export interface Weapon {
   pellets: number;
   range: number;
   color: number;
-  rocket?: boolean;
-  splash?: number;
+}
+
+export interface Skill {
+  name: string;
+  /** cooldown in seconds */
+  cd: number;
 }
 
 export interface SuitDef {
@@ -34,6 +38,10 @@ export interface SuitDef {
   /** energy per second regained on the ground */
   regen: number;
   weapon: Weapon;
+  /** right mouse button; cd 0 means it is a hold action with no cooldown */
+  secondary: Skill;
+  /** E key */
+  ability: Skill;
 }
 
 export const SUIT_ORDER: SuitId[] = ['marine', 'kestrel', 'bastion', 'wraith'];
@@ -55,6 +63,8 @@ export const SUITS: Record<SuitId, SuitDef> = {
     liftCost: 0,
     regen: 0,
     weapon: { name: 'Carbine', damage: 6, rate: 8, spread: 0.014, pellets: 1, range: 160, color: 0xffe08a },
+    secondary: { name: 'Aim', cd: 0 },
+    ability: { name: 'Frag grenade', cd: 8 },
   },
   kestrel: {
     id: 'kestrel',
@@ -70,7 +80,9 @@ export const SUITS: Record<SuitId, SuitDef> = {
     liftMax: 10,
     liftCost: 13,
     regen: 40,
-    weapon: { name: 'Pulse repeater', damage: 8, rate: 12, spread: 0.016, pellets: 1, range: 180, color: 0x7fe3ff },
+    weapon: { name: 'Pulse repeater', damage: 7, rate: 11, spread: 0.016, pellets: 1, range: 180, color: 0x7fe3ff },
+    secondary: { name: 'Missile salvo', cd: 7 },
+    ability: { name: 'Overdrive', cd: 14 },
   },
   bastion: {
     id: 'bastion',
@@ -86,24 +98,16 @@ export const SUITS: Record<SuitId, SuitDef> = {
     liftMax: 4,
     liftCost: 38,
     regen: 30,
-    weapon: {
-      name: 'Siege launcher',
-      damage: 60,
-      rate: 1.1,
-      spread: 0,
-      pellets: 1,
-      range: 200,
-      color: 0xffa040,
-      rocket: true,
-      splash: 5.5,
-    },
+    weapon: { name: 'Autocannon', damage: 13, rate: 5.5, spread: 0.02, pellets: 1, range: 150, color: 0xffa040 },
+    secondary: { name: 'Siege rocket', cd: 5 },
+    ability: { name: 'Fortify', cd: 12 },
   },
   wraith: {
     id: 'wraith',
     name: 'Wraith',
     role: 'Dash striker',
     color: 0xb06bff,
-    armor: 90,
+    armor: 110,
     speed: 11,
     sprint: 0,
     jump: 9.5,
@@ -113,5 +117,7 @@ export const SUITS: Record<SuitId, SuitDef> = {
     liftCost: 0,
     regen: 28,
     weapon: { name: 'Scattergun', damage: 7, rate: 1.4, spread: 0.055, pellets: 9, range: 45, color: 0xd9a8ff },
+    secondary: { name: 'Slug shot', cd: 3.5 },
+    ability: { name: 'Cloak', cd: 14 },
   },
 };

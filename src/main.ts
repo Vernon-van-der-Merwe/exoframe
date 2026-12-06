@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { insertCoin, onPlayerJoin, myPlayer, RPC, getRoomCode, type PlayerState } from 'playroomkit';
 import { SUITS, SUIT_ORDER, CALLABLE, type SuitId, type Weapon } from './suits';
 import { buildArena, moveAndCollide, rayWorld, rayBox, contact, SPAWNS, GRAVITY } from './world';
-import { buildAvatar, disposeAvatar, makeLabel, setFlames } from './models';
+import { buildAvatar, disposeAvatar, setFlames, setGhost, makeShield, makeViewGun } from './models';
 import { Fx } from './fx';
 import './style.css';
 
@@ -86,6 +86,15 @@ const me = {
   wallT: 0,
   wallGrace: 0,
   wallN: new THREE.Vector3(),
+  /** cooldowns for the secondary (right mouse) and the ability (E) */
+  cd2: 0,
+  cdE: 0,
+  fortT: 0,
+  cloakT: 0,
+  overT: 0,
+  salvo: 0,
+  salvoNext: 0,
+  ads: false,
   thrusting: false,
   nextShot: 0,
   dead: false,
@@ -100,6 +109,7 @@ interface Remote {
   color: number;
   holder: THREE.Group;
   avatar: THREE.Group;
+  shield: THREE.Mesh;
   suit: SuitId;
   pos: THREE.Vector3;
   target: THREE.Vector3;
@@ -121,10 +131,12 @@ interface Drone {
 interface Rocket {
   mesh: THREE.Mesh;
   pos: THREE.Vector3;
+  vel: THREE.Vector3;
   dir: THREE.Vector3;
   mine: boolean;
   ownerId: string;
   life: number;
+  kind: number;
 }
 
 const remotes = new Map<string, Remote>();
@@ -137,6 +149,14 @@ const myHolder = new THREE.Group();
 let myAvatar = buildAvatar('marine', me.color);
 myHolder.add(myAvatar);
 scene.add(myHolder);
+const myShield = makeShield();
+myHolder.add(myShield);
+
+// First-person weapon, shown while on foot
+const viewGun = makeViewGun();
+camera.add(viewGun);
+scene.add(camera);
+let gunKick = 0;
 
 function swapAvatar(holder: THREE.Group, old: THREE.Group, suit: SuitId, tint: number) {
   holder.remove(old);
@@ -183,6 +203,8 @@ const el = {
   energy: $('energy'),
   charge: $('charge'),
   chargeLabel: $('chargelabel'),
+  sk2: $('sk2'),
+  skE: $('skE'),
   suits: $('suits'),
   cards: $('cards'),
   dead: $('dead'),
@@ -259,6 +281,12 @@ function drawHud() {
   el.suitname.textContent = def.name.toUpperCase();
   el.suitname.style.color = suited ? '#' + def.color.toString(16).padStart(6, '0') : '';
   el.weapon.textContent = def.weapon.name;
+  const skill = (node: HTMLElement, name: string, cd: number) => {
+    node.textContent = cd > 0 ? `${name} ${Math.ceil(cd)}s` : name;
+    node.parentElement!.classList.toggle('cool', cd > 0);
+  };
+  skill(el.sk2, def.secondary.name, me.cd2);
+  skill(el.skE, def.ability.name, me.cdE);
   el.armor.style.width = (suited ? (me.armor / def.armor) * 100 : 0) + '%';
   el.hp.style.width = me.hp + '%';
   el.energy.style.width = (suited ? me.energy : 0) + '%';
@@ -279,6 +307,9 @@ const keys = new Set<string>();
 let jumpPressed = false;
 let dashPressed = false;
 let slidePressed = false;
+let altHeld = false;
+let altPressed = false;
+let abilityPressed = false;
 let firing = false;
 
 addEventListener('keydown', (e) => {
@@ -290,6 +321,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Space') jumpPressed = true;
   if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') dashPressed = true;
   if (e.code === 'KeyC') slidePressed = true;
+  if (e.code === 'KeyE') abilityPressed = true;
   const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
   if (n >= 0 && locked) callSuit(CALLABLE[n]);
 });
@@ -300,20 +332,28 @@ addEventListener('blur', () => {
 });
 addEventListener('mousedown', (e) => {
   if (e.button === 0 && locked) firing = true;
+  if (e.button === 2 && locked) {
+    altHeld = true;
+    altPressed = true;
+  }
 });
 addEventListener('mouseup', (e) => {
   if (e.button === 0) firing = false;
+  if (e.button === 2) altHeld = false;
 });
+addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('mousemove', (e) => {
   if (!locked) return;
-  me.yaw -= e.movementX * 0.0022;
-  me.pitch = Math.max(-1.45, Math.min(1.45, me.pitch - e.movementY * 0.0022));
+  const sens = me.ads ? 0.0012 : 0.0022;
+  me.yaw -= e.movementX * sens;
+  me.pitch = Math.max(-1.45, Math.min(1.45, me.pitch - e.movementY * sens));
 });
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas;
   el.start.classList.toggle('hidden', locked);
   if (!locked) {
     firing = false;
+    altHeld = false;
     keys.clear();
   }
 });
@@ -337,7 +377,8 @@ function addRemote(state: PlayerState) {
   const holder = new THREE.Group();
   const avatar = buildAvatar('marine', color);
   holder.add(avatar);
-  holder.add(makeLabel(profile.name || 'Pilot', profile.color?.hexString ?? '#ffffff'));
+  const shield = makeShield();
+  holder.add(shield);
   holder.visible = false;
   scene.add(holder);
   remotes.set(state.id, {
@@ -346,6 +387,7 @@ function addRemote(state: PlayerState) {
     color,
     holder,
     avatar,
+    shield,
     suit: 'marine',
     pos: new THREE.Vector3(),
     target: new THREE.Vector3(),
@@ -385,8 +427,8 @@ async function connect() {
       for (const e of d.e) fx.tracer(o, vec(e), d.c);
       blip(300, 0.05, 'square', 0.012, -150);
     });
-    RPC.register('rocket', async (d: { o: number[]; d: number[] }, sender) => {
-      spawnRocket(vec(d.o), vec(d.d), false, sender.id);
+    RPC.register('rocket', async (d: { o: number[]; d: number[]; k?: number }, sender) => {
+      spawnRocket(vec(d.o), vec(d.d), false, sender.id, d.k ?? 0);
     });
     RPC.register('hit', async (d: { t: string; d: number }, sender) => {
       if (d.t === me.id) applyDamage(d.d, sender.id);
@@ -493,31 +535,46 @@ const muzzle = new THREE.Vector3();
 const tmp = new THREE.Vector3();
 const tmp2 = new THREE.Vector3();
 
-function fire(w: Weapon) {
-  // Where the crosshair points, ignoring anything between the camera and the player
-  const skip = Math.max(0, tmp.subVectors(pivot, camPos).dot(fwd));
-  tmp.copy(camPos).addScaledVector(fwd, skip);
-  const sight = castRay(tmp, fwd, 300);
-  aim.copy(tmp).addScaledVector(fwd, sight.t);
+const SLUG: Weapon = { name: 'Slug', damage: 45, rate: 1, spread: 0, pellets: 1, range: 220, color: 0xffffff };
 
-  muzzle.copy(me.pos).addScaledVector(right, 0.35).addScaledVector(flat, 0.6);
-  muzzle.y += 1.4;
-  const base = tmp2.subVectors(aim, muzzle).normalize().clone();
+/** Explosive projectiles, by kind: 0 siege rocket, 1 micro missile, 2 frag grenade. */
+const PROJ = [
+  { speed: 60, gravity: 0, damage: 60, splash: 5.5, size: 1 },
+  { speed: 75, gravity: 0, damage: 22, splash: 2.8, size: 0.55 },
+  { speed: 27, gravity: 20, damage: 45, splash: 4.5, size: 0.7 },
+];
 
-  if (w.rocket) {
-    spawnRocket(muzzle.clone(), base, true, me.id);
-    send('rocket', { o: arr(muzzle), d: [+base.x.toFixed(3), +base.y.toFixed(3), +base.z.toFixed(3)] });
-    blip(110, 0.35, 'sawtooth', 0.07, -60);
-    return;
+/** Works out where the crosshair points (`aim`) and where shots leave from (`muzzle`). Returns the shot direction. */
+function takeAim(): THREE.Vector3 {
+  if (me.suit === 'marine') {
+    // First person: the camera is the eye
+    const sight = castRay(camPos, fwd, 300);
+    aim.copy(camPos).addScaledVector(fwd, sight.t);
+    muzzle.copy(camPos).addScaledVector(right, 0.2).addScaledVector(fwd, 0.5);
+    muzzle.y -= 0.16;
+    if (sight.t < 1.2) return fwd.clone();
+  } else {
+    // Third person: ignore anything between the camera and the suit
+    const skip = Math.max(0, tmp.subVectors(pivot, camPos).dot(fwd));
+    tmp.copy(camPos).addScaledVector(fwd, skip);
+    const sight = castRay(tmp, fwd, 300);
+    aim.copy(tmp).addScaledVector(fwd, sight.t);
+    muzzle.copy(me.pos).addScaledVector(right, 0.35).addScaledVector(flat, 0.6);
+    muzzle.y += 1.4;
   }
+  return tmp2.subVectors(aim, muzzle).normalize().clone();
+}
 
+function fire(w: Weapon, spreadMul = 1) {
+  const base = takeAim();
+  const spread = w.spread * spreadMul;
   const ends: number[][] = [];
   const dealt = new Map<string, number>();
   for (let i = 0; i < w.pellets; i++) {
     const d = base.clone();
-    d.x += (Math.random() - 0.5) * 2 * w.spread;
-    d.y += (Math.random() - 0.5) * 2 * w.spread;
-    d.z += (Math.random() - 0.5) * 2 * w.spread;
+    d.x += (Math.random() - 0.5) * 2 * spread;
+    d.y += (Math.random() - 0.5) * 2 * spread;
+    d.z += (Math.random() - 0.5) * 2 * spread;
     d.normalize();
     const hit = castRay(muzzle, d, w.range);
     const end = muzzle.clone().addScaledVector(d, hit.t);
@@ -528,25 +585,45 @@ function fire(w: Weapon) {
   }
   for (const [id, dmg] of dealt) damagePlayer(id, dmg);
   send('shot', { o: arr(muzzle), e: ends, c: w.color });
+  gunKick = 0.08;
   blip(w.pellets > 1 ? 150 : 420, w.pellets > 1 ? 0.16 : 0.06, 'square', 0.035, -200);
 }
 
-const rocketGeo = new THREE.CylinderGeometry(0.09, 0.14, 0.7, 8);
-function spawnRocket(pos: THREE.Vector3, dir: THREE.Vector3, mine: boolean, ownerId: string) {
-  const mesh = new THREE.Mesh(rocketGeo, new THREE.MeshBasicMaterial({ color: 0xffc27a }));
-  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
-  mesh.position.copy(pos);
-  scene.add(mesh);
-  rockets.push({ mesh, pos, dir, mine, ownerId, life: 4 });
+/** Fires an explosive projectile of the given kind at the crosshair. */
+function launch(kind: number, spread = 0) {
+  const d = takeAim();
+  if (spread) {
+    d.x += (Math.random() - 0.5) * 2 * spread;
+    d.y += (Math.random() - 0.5) * 2 * spread;
+    d.z += (Math.random() - 0.5) * 2 * spread;
+    d.normalize();
+  }
+  if (kind === 2) d.setY(d.y + 0.18).normalize();
+  spawnRocket(muzzle.clone(), d, true, me.id, kind);
+  send('rocket', { o: arr(muzzle), d: [+d.x.toFixed(3), +d.y.toFixed(3), +d.z.toFixed(3)], k: kind });
+  gunKick = 0.12;
+  blip(kind === 0 ? 110 : 190, kind === 0 ? 0.35 : 0.18, 'sawtooth', 0.06, -60);
 }
 
-function explode(p: THREE.Vector3, mine: boolean) {
-  const w = SUITS.bastion.weapon;
-  const radius = w.splash ?? 5;
+const UPV = new THREE.Vector3(0, 1, 0);
+const rocketGeo = new THREE.CylinderGeometry(0.09, 0.14, 0.7, 8);
+function spawnRocket(pos: THREE.Vector3, dir: THREE.Vector3, mine: boolean, ownerId: string, kind: number) {
+  const P = PROJ[kind] ?? PROJ[0];
+  const mesh = new THREE.Mesh(rocketGeo, new THREE.MeshBasicMaterial({ color: 0xffc27a }));
+  mesh.scale.setScalar(P.size);
+  mesh.quaternion.setFromUnitVectors(UPV, dir);
+  mesh.position.copy(pos);
+  scene.add(mesh);
+  rockets.push({ mesh, pos, vel: dir.clone().multiplyScalar(P.speed), dir: dir.clone(), mine, ownerId, life: 4, kind });
+}
+
+function explode(p: THREE.Vector3, mine: boolean, kind: number) {
+  const P = PROJ[kind] ?? PROJ[0];
+  const radius = P.splash;
   fx.burst(p, 0xffa040, radius);
-  blip(90, 0.45, 'sawtooth', 0.08, -55);
+  blip(90, 0.3 + radius * 0.03, 'sawtooth', 0.07, -55);
   if (!mine) return;
-  const falloff = (dist: number) => Math.round(w.damage * (1 - 0.6 * (dist / radius)));
+  const falloff = (dist: number) => Math.round(P.damage * (1 - 0.6 * (dist / radius)));
   for (const [id, r] of remotes) {
     if (r.dead || !r.seen) continue;
     const dist = tmp.copy(r.pos).setY(r.pos.y + 0.9).distanceTo(p);
@@ -565,20 +642,72 @@ function explode(p: THREE.Vector3, mine: boolean) {
 function updateRockets(dt: number) {
   for (let i = rockets.length - 1; i >= 0; i--) {
     const r = rockets[i];
-    const step = 60 * dt;
+    r.vel.y -= PROJ[r.kind].gravity * dt;
+    const speed = r.vel.length();
+    r.dir.copy(r.vel).divideScalar(speed);
+    const step = speed * dt;
     const hit = castRay(r.pos, r.dir, step, r.ownerId, !r.mine);
     r.life -= dt;
     if (hit.kind !== 'none' || r.life <= 0) {
       r.pos.addScaledVector(r.dir, Math.max(0, hit.t - 0.05));
-      explode(r.pos, r.mine);
+      explode(r.pos, r.mine, r.kind);
       scene.remove(r.mesh);
       (r.mesh.material as THREE.Material).dispose();
       rockets.splice(i, 1);
     } else {
       r.pos.addScaledVector(r.dir, step);
       r.mesh.position.copy(r.pos);
+      r.mesh.quaternion.setFromUnitVectors(UPV, r.dir);
     }
   }
+}
+
+/** Secondary fire (right mouse) and ability (E), per suit. */
+function updateSkills(dt: number) {
+  me.cd2 -= dt;
+  me.cdE -= dt;
+  me.fortT -= dt;
+  me.cloakT -= dt;
+  me.overT -= dt;
+  const def = SUITS[me.suit];
+  const active = locked && !me.dead;
+  me.ads = active && me.suit === 'marine' && altHeld;
+
+  if (active && altPressed && me.cd2 <= 0 && def.secondary.cd > 0) {
+    me.cd2 = def.secondary.cd;
+    if (me.suit === 'kestrel') {
+      me.salvo = 4;
+      me.salvoNext = now;
+    } else if (me.suit === 'bastion') {
+      launch(0);
+    } else if (me.suit === 'wraith') {
+      me.cloakT = 0;
+      fire(SLUG);
+    }
+  }
+  if (active && abilityPressed && me.cdE <= 0) {
+    me.cdE = def.ability.cd;
+    if (me.suit === 'marine') {
+      launch(2);
+    } else if (me.suit === 'kestrel') {
+      me.overT = 4;
+      me.energy = 100;
+      blip(300, 0.4, 'sine', 0.06, 900);
+    } else if (me.suit === 'bastion') {
+      me.fortT = 4;
+      blip(140, 0.4, 'square', 0.05, 80);
+    } else {
+      me.cloakT = 5;
+      blip(900, 0.3, 'sine', 0.04, -700);
+    }
+  }
+  if (me.salvo > 0 && now >= me.salvoNext) {
+    if (active && me.suit === 'kestrel') launch(1, 0.035);
+    me.salvo--;
+    me.salvoNext = now + 0.11;
+  }
+  altPressed = false;
+  abilityPressed = false;
 }
 
 function suitFx(p: THREE.Vector3, kind: string, color: number) {
@@ -598,7 +727,10 @@ function callSuit(id: SuitId) {
   me.armor = def.armor;
   me.energy = 100;
   me.charge = 0;
+  me.cd2 = 0;
+  me.cdE = 0;
   myAvatar = swapAvatar(myHolder, myAvatar, id, me.color);
+  ghost = false;
   suitFx(me.pos, 'drop', def.color);
   send('suitfx', { p: arr(me.pos), k: 'drop', c: def.color });
   toast(`${def.name.toUpperCase()} ONLINE`);
@@ -611,7 +743,11 @@ function loseSuit(announce: boolean) {
   me.armor = 0;
   me.dashT = 0;
   me.charge = 0;
+  me.fortT = me.cloakT = me.overT = me.salvo = 0;
+  me.cd2 = 0;
+  me.cdE = Math.max(me.cdE, 0);
   myAvatar = swapAvatar(myHolder, myAvatar, 'marine', me.color);
+  ghost = false;
   if (announce) {
     suitFx(me.pos, 'break', color);
     send('suitfx', { p: arr(me.pos), k: 'break', c: color });
@@ -622,6 +758,7 @@ function loseSuit(announce: boolean) {
 
 function applyDamage(dmg: number, from: string) {
   if (me.dead) return;
+  if (me.fortT > 0) dmg = Math.round(dmg * 0.4);
   if (me.suit !== 'marine') {
     me.armor -= dmg;
     if (me.armor <= 0) loseSuit(true);
@@ -712,7 +849,7 @@ function updateMe(dt: number) {
       me.slideT = 0;
     }
   } else {
-    let speed = def.speed;
+    let speed = def.speed * (me.overT > 0 ? 1.3 : 1);
     if (shift && def.sprint) {
       if (me.suit === 'kestrel' && !me.grounded) {
         if (me.energy > 0) {
@@ -793,30 +930,58 @@ function updateMe(dt: number) {
   }
 
   if (!me.thrusting) me.energy += (me.grounded ? def.regen : def.regen * 0.3) * dt;
-  me.energy = Math.max(0, Math.min(100, me.energy));
+  me.energy = me.overT > 0 ? 100 : Math.max(0, Math.min(100, me.energy));
   if (isMarine) me.charge = Math.min(100, me.charge + (100 / 100) * dt);
 }
 
+let eye = 1.62;
+let ghost = false;
+
 function updateCamera() {
-  pivot.copy(me.pos);
-  pivot.y += 1.55;
-  // Sit over the right shoulder, further out for the bulky suit, so the avatar never covers the crosshair
-  const big = me.suit === 'bastion';
-  tmp.copy(right).multiplyScalar(big ? 1.6 : 1.15).addScaledVector(fwd, big ? -5 : -4.2);
-  tmp.y += big ? 0.9 : 0.6;
-  const len = tmp.length();
-  tmp.divideScalar(len);
-  const blocked = rayWorld(pivot, tmp);
-  const dist = Math.max(0.4, Math.min(len, blocked - 0.25));
-  camPos.copy(pivot).addScaledVector(tmp, dist);
+  const fp = me.suit === 'marine';
+  const fov = fp ? (me.ads ? 46 : 82) : 72;
+  if (Math.abs(camera.fov - fov) > 0.1) {
+    camera.fov += (fov - camera.fov) * 0.25;
+    camera.updateProjectionMatrix();
+  }
+
+  let dist = 0;
+  if (fp) {
+    // On foot: first person, eye drops while sliding
+    eye += ((me.slideT > 0 ? 0.95 : 1.62) - eye) * 0.3;
+    camPos.copy(me.pos);
+    camPos.y += eye;
+    pivot.copy(camPos);
+  } else {
+    // In a suit: over the right shoulder, further out for the bulky suit, so it never covers the crosshair
+    pivot.copy(me.pos);
+    pivot.y += 1.55;
+    const big = me.suit === 'bastion';
+    tmp.copy(right).multiplyScalar(big ? 1.6 : 1.15).addScaledVector(fwd, big ? -5 : -4.2);
+    tmp.y += big ? 0.9 : 0.6;
+    const len = tmp.length();
+    tmp.divideScalar(len);
+    const blocked = rayWorld(pivot, tmp);
+    dist = Math.max(0.4, Math.min(len, blocked - 0.25));
+    camPos.copy(pivot).addScaledVector(tmp, dist);
+  }
   camera.position.copy(camPos);
   camera.rotation.set(me.pitch, me.yaw, 0);
 
   myHolder.position.copy(me.pos);
   myHolder.rotation.y = me.yaw;
-  myAvatar.rotation.x = me.slideT > 0 ? 0.6 : 0;
-  myHolder.visible = !me.dead && dist > 1.2;
+  myHolder.visible = !fp && !me.dead && dist > 1.2;
+  myShield.visible = me.fortT > 0;
   setFlames(myAvatar, me.thrusting, now);
+  const cloaked = me.cloakT > 0;
+  if (cloaked !== ghost) {
+    ghost = cloaked;
+    setGhost(myAvatar, cloaked);
+  }
+
+  gunKick *= 0.8;
+  viewGun.visible = fp && !me.dead;
+  viewGun.position.set(me.ads ? 0 : 0.2, me.ads ? -0.1 : -0.17, -0.42 + gunKick);
 }
 
 function updateRemotes(dt: number) {
@@ -846,7 +1011,9 @@ function updateRemotes(dt: number) {
       r.yaw += dy * k;
     }
     if (!wasDead && r.dead) fx.burst(tmp.copy(r.pos).setY(r.pos.y + 1), 0xff4d4d, 2.5);
-    r.holder.visible = !r.dead;
+    // Cloaked players (flag 8) are not drawn at all
+    r.holder.visible = !r.dead && (s[6] & 8) === 0;
+    r.shield.visible = (s[6] & 4) === 4;
     r.holder.position.copy(r.pos);
     r.avatar.rotation.y = r.yaw;
     setFlames(r.avatar, (s[6] & 2) === 2, now);
@@ -887,7 +1054,7 @@ function sync() {
       +me.yaw.toFixed(2),
       +me.pitch.toFixed(2),
       SUIT_ORDER.indexOf(me.suit),
-      (me.dead ? 1 : 0) | (me.thrusting ? 2 : 0),
+      (me.dead ? 1 : 0) | (me.thrusting ? 2 : 0) | (me.fortT > 0 ? 4 : 0) | (me.cloakT > 0 ? 8 : 0),
     ],
     false,
   );
@@ -904,8 +1071,10 @@ function frame(t: number) {
   if (firing && locked && !me.dead && now >= me.nextShot) {
     const w = SUITS[me.suit].weapon;
     me.nextShot = now + 1 / w.rate;
-    fire(w);
+    me.cloakT = 0;
+    fire(w, me.ads ? 0.3 : 1);
   }
+  updateSkills(dt);
   updateRemotes(dt);
   updateDrones();
   updateRockets(dt);
