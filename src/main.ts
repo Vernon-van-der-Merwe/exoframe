@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { insertCoin, onPlayerJoin, myPlayer, RPC, getRoomCode, type PlayerState } from 'playroomkit';
-import { SUITS, SUIT_ORDER, CALLABLE, type SuitId, type Weapon } from './suits';
+import { SUITS, SUIT_ORDER, CALLABLE, KIT_INFO, type SuitId, type Weapon } from './suits';
 import { buildArena, moveAndCollide, rayWorld, rayBox, contact, SPAWNS, GRAVITY } from './world';
 import { buildAvatar, disposeAvatar, setFlames, setGhost, makeShield, makeViewGun } from './models';
 import { Fx } from './fx';
@@ -207,6 +207,8 @@ const el = {
   chargeLabel: $('chargelabel'),
   sk2: $('sk2'),
   skE: $('skE'),
+  info: $('info'),
+  cross: $('crosshair'),
   suits: $('suits'),
   cards: $('cards'),
   dead: $('dead'),
@@ -224,6 +226,37 @@ CALLABLE.forEach((id, i) => {
   card.append(kbd, b, document.createTextNode(def.role));
   el.cards.append(card);
 });
+
+/** Info panel (hold F1): the current character's weapons and abilities with a line on each. */
+function showInfo(on: boolean) {
+  el.info.classList.toggle('on', on);
+  if (!on) return;
+  const def = SUITS[me.suit];
+  const title = document.createElement('h2');
+  title.textContent = def.name.toUpperCase();
+  title.style.color = '#' + def.color.toString(16).padStart(6, '0');
+  const role = document.createElement('div');
+  role.className = 'role';
+  role.textContent = def.armor ? def.role + ' · ' + def.armor + ' armor' : def.role + ' · 100 health, no armor';
+  el.info.replaceChildren(title, role);
+  for (const k of KIT_INFO[me.suit]) {
+    const row = document.createElement('div');
+    row.className = 'entry';
+    const key = document.createElement('kbd');
+    key.textContent = k.key;
+    const body = document.createElement('div');
+    const name = document.createElement('b');
+    name.textContent = k.name;
+    body.append(name, span(k.desc));
+    row.append(key, body);
+    el.info.append(row);
+  }
+}
+
+/** Flying suits cannot use weapons while their thrusters are firing; drifting or falling in the air is fine. */
+function weaponsLocked() {
+  return SUITS[me.suit].lift > 0 && me.thrusting;
+}
 
 let toastTimer = 0;
 function toast(text: string) {
@@ -303,6 +336,7 @@ function drawHud() {
   el.suits.classList.toggle('ready', !suited && me.charge >= 100);
   el.suits.classList.toggle('suited', suited);
   el.dead.classList.toggle('on', me.dead);
+  el.cross.classList.toggle('locked', weaponsLocked());
 }
 
 // ---------------------------------------------------------------- input
@@ -319,17 +353,21 @@ let firing = false;
 addEventListener('keydown', (e) => {
   // Leave typing alone while the lobby or start screen is up
   if (!locked) return;
-  if (e.code === 'Space' || e.code === 'Tab') e.preventDefault();
+  if (e.code === 'Space' || e.code === 'Tab' || e.code === 'F1') e.preventDefault();
   if (e.repeat) return;
   keys.add(e.code);
   if (e.code === 'Space') jumpPressed = true;
   if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') dashPressed = true;
   if (e.code === 'KeyC') slidePressed = true;
   if (e.code === 'KeyE') abilityPressed = true;
+  if (e.code === 'F1') showInfo(true);
   const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
   if (n >= 0 && locked) callSuit(CALLABLE[n]);
 });
-addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('keyup', (e) => {
+  keys.delete(e.code);
+  if (e.code === 'F1') showInfo(false);
+});
 addEventListener('blur', () => {
   keys.clear();
   firing = false;
@@ -356,6 +394,7 @@ document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas;
   el.start.classList.toggle('hidden', locked);
   if (!locked) {
+    showInfo(false);
     firing = false;
     altHeld = false;
     keys.clear();
@@ -677,7 +716,7 @@ function updateSkills(dt: number) {
   const active = locked && !me.dead;
   me.ads = active && me.suit === 'marine' && altHeld;
 
-  if (active && altPressed && me.cd2 <= 0 && def.secondary.cd > 0) {
+  if (active && altPressed && me.cd2 <= 0 && def.secondary.cd > 0 && !weaponsLocked()) {
     me.cd2 = def.secondary.cd;
     if (me.suit === 'kestrel') {
       me.salvo = 4;
@@ -706,7 +745,7 @@ function updateSkills(dt: number) {
     }
   }
   if (me.salvo > 0 && now >= me.salvoNext) {
-    if (active && me.suit === 'kestrel') launch(1, 0.035);
+    if (active && me.suit === 'kestrel' && !weaponsLocked()) launch(1, 0.035);
     me.salvo--;
     me.salvoNext = now + 0.11;
   }
@@ -908,6 +947,7 @@ function updateMe(dt: number) {
       me.energy -= def.liftCost * dt;
       me.thrusting = true;
     }
+    if (me.suit === 'kestrel' && firing && !me.grounded && !me.thrusting && me.vel.y < -1.5) me.vel.y = -1.5;
     // Suits with thrusters fall gently
     if (def.lift && me.vel.y < -9) me.vel.y = -9;
 
@@ -1086,7 +1126,7 @@ function frame(t: number) {
 
   updateMe(dt);
   updateCamera();
-  if (firing && locked && !me.dead && now >= me.nextShot) {
+  if (firing && locked && !me.dead && !weaponsLocked() && now >= me.nextShot) {
     const w = SUITS[me.suit].weapon;
     me.nextShot = now + 1 / w.rate;
     me.cloakT = 0;

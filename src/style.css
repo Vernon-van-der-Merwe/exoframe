@@ -65,3 +65,14 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0d14; col
 .skill { font-size: 12px; padding: 5px 8px; border-radius: 6px; background: rgba(10,14,22,.65); border: 1px solid rgba(255,255,255,.25); letter-spacing: .04em; }
 .skill kbd { font: inherit; font-weight: 700; margin-right: 6px; color: #7fe3ff; }
 .skill.cool { opacity: .4; }
+#info { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(620px, 92vw); display: none;
+  background: rgba(8,12,20,.9); border: 1px solid rgba(127,227,255,.35); border-radius: 12px; padding: 18px 22px; }
+#info.on { display: block; }
+#info h2 { margin: 0; font-size: 26px; letter-spacing: .16em; }
+#info .role { opacity: .7; font-size: 13px; margin: 2px 0 12px; letter-spacing: .06em; }
+#info .entry { display: grid; grid-template-columns: 96px 1fr; gap: 12px; padding: 8px 0; border-top: 1px solid rgba(255,255,255,.1); }
+#info .entry kbd { font: inherit; font-size: 12px; font-weight: 700; color: #7fe3ff; align-self: start; padding-top: 2px; }
+#info .entry b { display: block; font-size: 15px; letter-spacing: .05em; }
+#info .entry span { font-size: 13px; opacity: .8; line-height: 1.45; }
+#hint { font-size: 11px; opacity: .6; margin-top: 6px; letter-spacing: .08em; }
+#crosshair.locked { background: #ff5a5a; opacity: .45; }

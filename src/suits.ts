@@ -121,3 +121,44 @@ export const SUITS: Record<SuitId, SuitDef> = {
     ability: { name: 'Cloak', cd: 14 },
   },
 };
+
+export interface KitEntry {
+  key: string;
+  name: string;
+  desc: string;
+}
+
+/** What the info panel (hold F1) shows for each character. */
+export const KIT_INFO: Record<SuitId, KitEntry[]> = {
+  marine: [
+    { key: 'Left click', name: 'Carbine', desc: 'Light automatic rifle. Weak against suits, so pick your fights.' },
+    { key: 'Right click', name: 'Aim', desc: 'Hold to zoom in and tighten your spread.' },
+    { key: 'E', name: 'Frag grenade', desc: 'Lobbed explosive that goes off on impact. 8s cooldown.' },
+    { key: 'Space', name: 'Parkour', desc: 'Double jump, kick off walls, and climb any ledge you run at.' },
+    { key: 'Shift / C', name: 'Sprint and slide', desc: 'Sprint, then slide for a burst of speed. Jump out of a slide to keep it.' },
+    { key: '1 / 2 / 3', name: 'Call a suit', desc: 'Available when the charge bar is full. Kills fill it fastest.' },
+  ],
+  kestrel: [
+    { key: 'Left click', name: 'Pulse repeater', desc: 'Fast, accurate energy rifle. Cannot fire while flying; shooting in the air makes you hover.' },
+    { key: 'Right click', name: 'Missile salvo', desc: 'Four unguided missiles with splash damage. Cannot fire while flying. 7s cooldown.' },
+    { key: 'E', name: 'Overdrive', desc: 'Unlimited flight energy and extra speed for 4s. 14s cooldown.' },
+    { key: 'Space', name: 'Flight', desc: 'Hold in the air to climb. Drains energy, which refills on the ground. Weapons are locked while you fly.' },
+    { key: 'Shift', name: 'Afterburner', desc: 'Hold while airborne for a big speed boost at an energy cost.' },
+    { key: 'Hold X', name: 'Scrap suit', desc: 'Eject on foot and get back up to half the charge, based on armor left.' },
+  ],
+  bastion: [
+    { key: 'Left click', name: 'Autocannon', desc: 'Heavy automatic cannon. Hits hard, slightly inaccurate.' },
+    { key: 'Right click', name: 'Siege rocket', desc: 'Big rocket with a wide blast. Hurts you too if you are close. 5s cooldown.' },
+    { key: 'E', name: 'Fortify', desc: 'Energy bubble that cuts all damage you take by 60% for 4s. 12s cooldown.' },
+    { key: 'Space', name: 'Hover', desc: 'Hold in the air for a slow, short climb. Burns energy quickly. Weapons are locked while you hold it.' },
+    { key: 'Hold X', name: 'Scrap suit', desc: 'Eject on foot and get back up to half the charge, based on armor left.' },
+  ],
+  wraith: [
+    { key: 'Left click', name: 'Scattergun', desc: 'Nine-pellet shotgun. Deadly up close, useless at range.' },
+    { key: 'Right click', name: 'Slug shot', desc: 'One precise long-range round. Breaks your cloak. 3.5s cooldown.' },
+    { key: 'E', name: 'Cloak', desc: 'Invisible to other players for 5s or until you fire. 14s cooldown.' },
+    { key: 'Shift', name: 'Dash', desc: 'Instant burst in the direction you are moving. Costs a third of your energy.' },
+    { key: 'Space', name: 'Double jump', desc: 'Jump again in mid-air.' },
+    { key: 'Hold X', name: 'Scrap suit', desc: 'Eject on foot and get back up to half the charge, based on armor left.' },
+  ],
+};
