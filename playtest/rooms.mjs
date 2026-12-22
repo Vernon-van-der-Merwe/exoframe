@@ -1,24 +1,52 @@
 /**
- * A stand-in for Playroom's room service, so tests open no real rooms: the real one allows few players a day on the live
- * site. It answers the page's WebSocket inside this process and behaves as the real service was seen to on 22 December 2026:
- * everything sent comes back to everyone about 0.3 s later, and the host's full copy of the room is also kept for people
- * who join. The real one is slower at times, and sometimes leaves a guest out of those copies; this one never does.
+ * A room server inside the test, so tests need no other program: the same room as the real one (server/room.ts), behind
+ * the page's WebSocket. It can also make the way to the server and between the players slow, uneven and lossy.
  */
-const DELAY = 150;
+import { createSocket } from 'node:dgram';
+import { REFUSED, Room } from '../server/room.ts';
 
-/** What the service does. Tests change `mode`: 'up', 'down' (turns everyone away), 'silent' (never answers) or 'quota' (allowance used up). */
-export const service = { mode: 'up', opened: 0 };
+/**
+ * What the server does. Tests change `mode`: 'up', 'down' (turns everyone away), 'silent' (never answers) or 'spent' (the
+ * day's allowance is used up). `net` is the way to the server and `direct` the one between two players, each one way:
+ * milliseconds, how much more at worst, and the share that gets lost. Without `direct` nothing is in between, and with
+ * 'none' players cannot reach each other. `apart` says so for two players by their ids.
+ */
+export const service = { mode: 'up', opened: 0, messages: 0, bytes: 0, net: { delay: 20, jitter: 0, loss: 0 }, direct: undefined, apart: () => false };
 
 const rooms = new Map();
+/** open connections by the player's id */
+const open = new Map();
+setInterval(() => {
+  for (const [code, room] of rooms) if ((room.tick(), !room.people.size)) rooms.delete(code);
+}, 1000).unref();
 
-/** Cuts everyone off, as when the service restarts. Playroom connects again after a second. */
+const cut = (c) => (c.lost(false), c.ws.close({ code: 1011 }));
+
+/** Forgets every room and cuts everyone off, as when the server starts anew. */
 export function dropAll() {
-  for (const room of rooms.values()) {
-    for (const { ws, gone } of [...room.people.values()]) {
-      gone();
-      ws.close({ code: 1011 });
-    }
-  }
+  rooms.clear();
+  for (const c of [...open.values()]) cut(c);
+}
+
+/** Cuts one person off from the server, by their id in the game. */
+export function drop(id) {
+  const c = open.get(id);
+  if (c) cut(c);
+}
+
+const late = ({ delay, jitter }) => delay + Math.random() * jitter;
+
+/** One direction of a connection to the server. Like the real thing it keeps the order, so one lost packet holds up all behind it. */
+function line(deliver) {
+  const mail = [];
+  let free = 0;
+  return (text) => {
+    const { net } = service;
+    const now = performance.now();
+    free = Math.max(free, now + late(net) + (Math.random() < net.loss ? 200 + 2 * net.delay : 0));
+    mail.push(text);
+    setTimeout(() => deliver(mail.shift()), free - now);
+  };
 }
 
 /** Cuts one person off, by their id in the game. They come back by themselves after a second or two. */
@@ -34,72 +62,84 @@ export function drop(id) {
 /** Answers every room connection this page makes. */
 export async function standIn(page) {
   // Playwright does not say that a socket is gone when its page is closed or loads again
-  const open = new Set();
+  const mine = new Set();
   const leave = () => {
-    for (const gone of open) gone();
-    open.clear();
+    for (const c of mine) c.lost(true);
+    mine.clear();
   };
   page.on('close', leave);
   page.on('request', (r) => r.isNavigationRequest() && r.frame() === page.mainFrame() && leave());
   page.on('domcontentloaded', () => page.url() === 'about:blank' && leave());
-  await page.routeWebSocket(/^wss:\/\/ws\.joinplayroom\.com\/api\/room\//, (ws) => {
-    const gone = connect(ws);
-    if (gone) open.add(gone);
+  await page.routeWebSocket(/:8787\/room\//, (ws) => {
+    const c = connect(ws);
+    if (c) mine.add(c);
   });
 }
 
-/** Lets a connection into its room, and gives back what to do when it is gone. */
 function connect(ws) {
   const url = new URL(ws.url());
-  const [, , , code, , id] = url.pathname.split('/');
+  const code = url.pathname.split('/')[2];
+  const id = url.searchParams.get('id');
   service.opened++;
-  const refuse = (code, reason) => void ws.close({ code, reason });
   if (service.mode === 'silent') return;
-  if (service.mode === 'down') return refuse(1011);
-  if (service.mode === 'quota') return refuse(4997, 'QUOTA_EXCEEDED');
-  if (!rooms.has(code)) rooms.set(code, { people: new Map(), host: '', sync: undefined, since: Date.now() });
-  const room = rooms.get(code);
-  if (!room.people.has(id) && room.people.size >= Number(url.searchParams.get('maxPlayersPerRoom') ?? Infinity)) return refuse(4444, 'ROOM_LIMIT_EXCEEDED');
-
-  const profile = Object.fromEntries([...url.searchParams].filter(([k]) => k.startsWith('profile_')).map(([k, v]) => [k.slice(8), v]));
-  const later = (to, message) => setTimeout(() => room.people.get(to.id) === to && to.ws.send(JSON.stringify(message)), DELAY);
-  const everyone = (message) => [...room.people.values()].forEach((to) => later(to, { ...message, t: Date.now() }));
-  const me = { id, ws };
-  room.people.set(id, me);
-
-  later(me, { spectators: {} });
-  later(me, { newId: id, profile, bootDate: room.since });
-  if (room.sync) {
-    room.sync.sync.__players[id] ??= { profile };
-    later(me, room.sync);
-  }
-  everyone({ joined: id, profile });
-  if (!room.host) everyone({ hostUpdate: (room.host = id) });
-
-  ws.onMessage((text) => {
-    // On its way to the service
-    setTimeout(() => {
-      if (room.people.get(id) !== me) return;
-      const message = JSON.parse(text);
-      if (message.sync) {
-        if (id !== room.host) return;
-        room.sync = structuredClone(message);
-        everyone({ ...message, id });
-      } else if (message.beat) {
-        if (message.syncO && room.sync && message.syncO !== room.sync.o) later(me, room.sync);
-      } else everyone({ ...message, id });
-    }, DELAY);
+  if (service.mode === 'down') return void ws.close({ code: 1011 });
+  if (service.mode === 'spent') return void ws.close({ code: REFUSED, reason: 'spent' });
+  if (!rooms.has(code)) rooms.set(code, new Room());
+  const out = line((text) => {
+    service.bytes += text.length;
+    ws.send(text);
   });
+  const visit = rooms.get(code).enter({ send: out, close: (code, reason) => ws.close({ code, reason }) }, id, url.searchParams.get('key'), url.searchParams.has('new'));
+  if (!visit) return;
+  const c = { ws, lost: (left) => (open.get(id) === c && open.delete(id), visit.lost(left)) };
+  open.set(id, c);
+  const up = line(async (text) => visit.hear(text));
+  ws.onMessage((text) => {
+    service.messages++;
+    service.bytes += text.length;
+    up(text.includes('candidate') ? JSON.stringify(detour(id, JSON.parse(text))) : text);
+  });
+  ws.onClose((code) => c.lost(code === 1000 || code === 1001));
+  return c;
+}
 
-  const gone = () => {
-    if (room.people.get(id) !== me) return;
-    room.people.delete(id);
-    if (room.sync) delete room.sync.sync.__players[id];
-    if (!room.people.size) return rooms.delete(code);
-    if (room.host === id) everyone({ hostUpdate: (room.host = room.people.keys().next().value) });
-    everyone({ quit: id });
-  };
-  me.gone = gone;
-  ws.onClose(gone);
-  return gone;
+// ---- the way between two players
+
+const CANDIDATE = /(candidate:\S+ \d+ (?:udp|tcp) \d+ )(\S+) (\d+)( typ host)/gi;
+
+/** Changes the addresses browsers tell each other, so that what they send passes through here. */
+function detour(from, message) {
+  for (const part of message.say) part[1] = JSON.parse(change(JSON.stringify(part[1]), service.apart(from, part[0][0]) ? 'none' : service.direct));
+  return message;
+}
+
+function change(text, direct) {
+  if (!direct) return text;
+  return text.replace(CANDIDATE, (_, start, ip, port, end) => {
+    // Port 9 answers nobody
+    const via = direct !== 'none' && / udp /i.test(start) && /^[\d.]+$/.test(ip) ? stand(ip, Number(port)) : 9;
+    return `${start}${ip} ${via}${end}`;
+  });
+}
+
+/** For every browser address one of ours, which takes what is meant for it. It arrives from the address that stands for the sender. */
+const stands = new Map();
+let nextPort = 42000 + Math.floor(Math.random() * 15000);
+function stand(ip, port) {
+  const key = `${ip}:${port}`;
+  if (stands.has(key)) return stands.get(key).port;
+  const socket = createSocket('udp4');
+  const s = { port: nextPort++, socket };
+  stands.set(key, s);
+  socket.on('error', () => {});
+  socket.bind(s.port);
+  socket.unref();
+  socket.on('message', (data, from) => {
+    const { direct } = service;
+    stand(from.address, from.port);
+    const sender = stands.get(`${from.address}:${from.port}`);
+    if (direct === 'none' || Math.random() < direct.loss) return;
+    setTimeout(() => sender.socket.send(data, port, ip), late(direct));
+  });
+  return s.port;
 }
