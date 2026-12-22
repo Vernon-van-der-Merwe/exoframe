@@ -51,6 +51,17 @@ const TEXT: Record<Tip, () => [key: string, text: string]> = {
   },
 };
 
+/** Whether what each tip is about is still going on. */
+const fits = (name: Tip) => {
+  if (name === 'back') return true;
+  if (name === 'fly' || name === 'skills') return me.suit !== 'marine';
+  if (me.suit !== 'marine') return false;
+  if (name === 'earn') return me.charge < 100;
+  if (name === 'piercer') return !me.held;
+  if (name === 'outside') return me.charge >= 100 && !mechOutside(me.pos);
+  return mechOutside(me.pos);
+};
+
 let now: Tip | '' = '';
 let hideAt = 0;
 let restUntil = 0;
@@ -83,7 +94,7 @@ let hoverAt = 0;
 
 /** Once a frame: what is going on that a tip would help with. */
 export function updateTips() {
-  if (now && (S.now >= hideAt || me.dead || S.match.phase === 'end')) {
+  if (now && (S.now >= hideAt || !fits(now) || me.dead || S.match.phase === 'end')) {
     now = '';
     restUntil = S.now + 1.5;
     el.tip.classList.remove('on');

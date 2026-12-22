@@ -321,6 +321,7 @@ export const KIT_INFO: Record<SuitId, KitEntry[]> = {
     ...FLIGHT,
     dash('A quick burst any way.'),
     { key: 'Passive', name: 'Long wings', desc: 'The fastest and longest flyer, best in dives and turns.' },
+    { key: 'Passive', name: 'Sharp eyes', desc: 'You see cloaked suits within 12 m.' },
     BACK,
     SCRAP,
   ],
@@ -337,7 +338,7 @@ export const KIT_INFO: Record<SuitId, KitEntry[]> = {
   wraith: [
     { key: 'Left click', name: 'Scattergun', desc: 'Nine-pellet shotgun. Deadly up close, useless at range.' },
     { key: 'Right click', name: 'Slug shot', desc: 'One precise long-range round. Breaks your cloak. 3.5s cooldown.' },
-    { key: 'E', name: 'Cloak', desc: 'Invisible to other players for 5s or until you fire. 14s cooldown.' },
+    { key: 'E', name: 'Cloak', desc: 'Invisible for 5s or until you fire, except to a Kestrel within 12 m. 14s cooldown.' },
     ...FLIGHT,
     dash('Sharp, and ready again almost at once. Next to a wall it costs a third.'),
     { key: 'Passive', name: 'Wall kick', desc: 'Out of flight, jump at a wall to kick off it. Quiet in the air.' },

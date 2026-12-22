@@ -14,7 +14,7 @@ export function turnPace() {
   let k = 1;
   if (!settings.aimHelp || me.dead) return k;
   for (const r of remotes.values()) {
-    if (r.dead || !r.seen || r.cloaked || r.protected) continue;
+    if (r.dead || !r.seen || (r.cloaked && !r.spotted) || r.protected) continue;
     const { height } = SIZES[r.suit];
     to.copy(r.pos).setY(r.pos.y + height * 0.55).sub(camPos);
     const far = to.length();

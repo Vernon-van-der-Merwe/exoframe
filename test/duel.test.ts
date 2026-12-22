@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { blast, CHARGE, chargeRate, INDOORS, isBehind, isHead, reward, scrapped, sheltered, shotHarm, soak, WEAK } from '../src/rules.ts';
+import { blast, CHARGE, chargeRate, INDOORS, isBehind, isHead, reward, scrapped, sheltered, shotHarm, soak, SPOT, WEAK } from '../src/rules.ts';
 import { PIERCER, PROJ, SIZES, SUITS, SUIT_ORDER, type SuitId } from '../src/suits.ts';
 import { mechFits, mechOutside } from '../src/nav.ts';
 import { MAPS } from '../src/maps/index.ts';
@@ -155,6 +155,22 @@ test('a bot on its way to the core keeps going while it reloads, and only hides 
     });
     assert.equal(hid > 0, hp < 60, `${hp} health: hid for ${hid} frames`);
   }
+});
+
+test('a cloak hides a suit from everyone but a Kestrel close by', () => {
+  const seen = (suit: SuitId, far: number) => {
+    let found = false;
+    meet({ suit: 'wraith', cloaked: true, pos: v(42, 0, 8 - far) }, 0.3, ({ list: [b] }) => {
+      Object.assign(b, { suit, suitT: 1, armor: SUITS[suit].armor });
+      b.pos.set(42, 0, 8);
+      b.vel.set(0, 0, 0);
+      found ||= b.target === 'x';
+    });
+    return found;
+  };
+  assert.ok(seen('kestrel', SPOT - 2));
+  assert.ok(!seen('kestrel', SPOT + 3));
+  for (const suit of ['marine', 'bastion', 'wraith', 'gyre'] as const) assert.ok(!seen(suit, SPOT - 2), suit);
 });
 
 test('a Bastion bot keeps Fortify for when its suit is on', () => {

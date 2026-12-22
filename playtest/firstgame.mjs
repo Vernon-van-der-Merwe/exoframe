@@ -55,6 +55,9 @@ try {
   await p.evaluate(() => (exo.me.charge = 0));
   check(await until(async () => (await tip()).includes('core')), 'first it says how to earn a suit');
   await shot('earn');
+  await p.evaluate(() => (exo.me.charge = 100));
+  check(await until(async () => !(await tip()).includes('core'), 400), 'and stops saying so once it is earned');
+  await p.evaluate(() => (exo.me.charge = 0));
   await until(async () => !(await tip()));
   await wait(1600);
 
