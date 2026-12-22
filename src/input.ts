@@ -1,4 +1,4 @@
-/** Keyboard and mouse while playing, and which key does what. */
+/** Keyboard and mouse while playing, and which key does what. Fingers are in touch.ts and feed the same things. */
 import { CALLABLE } from './suits.ts';
 import { settings, me, saveSettings, S } from './state.ts';
 import { canvas } from './scene.ts';
@@ -20,6 +20,9 @@ export const input = {
   firePressed: false,
   reloadPressed: false,
   swapPressed: false,
+  /** the touch stick: right and forward, from -1 to 1 */
+  moveX: 0,
+  moveY: 0,
 };
 
 /** Held keys, by their usual code: with jump moved to F, holding F puts 'Space' in here. */
@@ -72,6 +75,8 @@ function meaning(code: string) {
 addEventListener('keydown', (e) => {
   // Leave typing alone while a menu is up
   if (!S.locked) return;
+  // With the mouse captured, the browser itself takes Escape
+  if (e.code === 'Escape' && !captured()) return control(false);
   const code = meaning(e.code);
   if (e.code === 'Tab' || (ACTIONS.some(([a]) => a === code) && !e.ctrlKey && !e.metaKey)) e.preventDefault();
   if (e.repeat) return;
@@ -102,8 +107,11 @@ addEventListener('blur', () => {
 });
 
 addEventListener('mousedown', (e) => {
-  if (e.button === 0 && S.locked) input.firing = input.firePressed = true;
-  if (e.button === 2 && S.locked) {
+  if (!S.locked) return;
+  // A click while playing by touch: the player has picked up the mouse
+  if (!captured()) return void takeMouse();
+  if (e.button === 0) input.firing = input.firePressed = true;
+  if (e.button === 2) {
     input.altHeld = true;
     input.altPressed = true;
   }
@@ -117,21 +125,26 @@ addEventListener('mouseup', (e) => {
 addEventListener('contextmenu', (e) => e.preventDefault());
 
 addEventListener('mousemove', (e) => {
-  if (!S.locked) return;
+  if (!S.locked || !captured()) return;
   const sens = (me.ads ? 0.0012 * settings.aimSens : 0.0022) * settings.sens;
   me.yaw -= e.movementX * sens;
   me.pitch = Math.max(-1.45, Math.min(1.45, me.pitch - e.movementY * sens * (settings.invertY ? -1 : 1)));
 });
 
-document.addEventListener('pointerlockchange', () => {
-  S.locked = document.pointerLockElement === canvas;
-  if (S.locked) return enterArena();
+export const captured = () => document.pointerLockElement === canvas;
+
+/** Gives the player control, or takes it away, which opens the pause menu. */
+export function control(on: boolean) {
+  S.locked = on;
+  if (on) return enterArena();
   showInfo(false);
   input.firing = false;
   input.altHeld = false;
   keys.clear();
   openPause();
-});
+}
+
+document.addEventListener('pointerlockchange', () => control(captured()));
 
 /**
  * Ask for the mouse's own movement, without the speed-up the system adds for pointing. Not every system can,
@@ -145,7 +158,7 @@ function askForMouse() {
       document.removeEventListener('pointerlockchange', settle);
       document.removeEventListener('pointerlockerror', settle);
       clearTimeout(timer);
-      done(document.pointerLockElement === canvas);
+      done(captured());
     };
     const timer = setTimeout(settle, 1000);
     document.addEventListener('pointerlockchange', settle);
@@ -160,6 +173,8 @@ function askForMouse() {
 
 /** Captures the mouse. Browsers refuse for about a second after Escape gave it back, so this keeps asking. */
 export async function takeMouse() {
+  // Phones and tablets have no such thing, even with a mouse connected
+  if (!canvas.requestPointerLock) return false;
   for (const until = performance.now() + 3000; performance.now() < until; ) {
     if (await askForMouse()) return true;
     await new Promise((r) => setTimeout(r, 120));

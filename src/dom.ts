@@ -49,6 +49,9 @@ export const el = {
   continueWhat: $('continuewhat'),
   record: $('record'),
   nocard: $('nocard'),
+  install: button('install'),
+  installHint: $('installhint'),
+  paste: button('paste'),
   joinForm: $('joinform') as HTMLFormElement,
   code: input('code'),
   busyTitle: $('busytitle'),
@@ -71,6 +74,7 @@ export const el = {
   pauseTitle: $('pausetitle'),
   pauseText: $('pausetext'),
   pauseInvite: button('pauseinvite'),
+  roomInvite: button('roominvite'),
   leave: button('leave'),
   suitKeys: $('suitkeys'),
   goal: $('goal'),
@@ -79,6 +83,8 @@ export const el = {
 
   // settings
   sens: input('sens'),
+  touchSens: input('touchSens'),
+  aimHelp: input('aimHelp'),
   aimSens: input('aimSens'),
   invertY: input('invertY'),
   vol: input('vol'),

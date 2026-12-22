@@ -57,7 +57,8 @@ export function start(ctx: BaseAudioContext, seed?: number) {
   heat = checked = 0;
 }
 
-for (const e of ['pointerdown', 'keydown'] as const) addEventListener(e, unlockAudio, { capture: true, passive: true });
+// iPhones only count the finger being lifted, and stop the sound for a call until the next one
+for (const e of ['pointerdown', 'keydown', 'touchend'] as const) addEventListener(e, unlockAudio, { capture: true, passive: true });
 // A hidden page draws no frames, so nothing would update the sound: pause it instead
 document.addEventListener('visibilitychange', () => {
   const ctx = mixer?.ctx;

@@ -11,6 +11,8 @@ import { current } from './world.ts';
 import { applyQuality, noCard } from './scene.ts';
 import { profileLine, watchProfile } from './profile.ts';
 import { play, unlockAudio } from './sound.ts';
+import { install, offer, outdated } from './install.ts';
+import { startTouch } from './touch.ts';
 
 type Screen = 'main' | 'friends' | 'busy' | 'setup' | 'settings' | 'help' | 'pause';
 
@@ -60,16 +62,17 @@ let entering = false;
 /** Start, Enter the arena and Resume all end here: the game goes on once the mouse is captured. */
 async function enter() {
   if (entering) return;
-  entering = true;
   unlockAudio();
+  if (S.touch) return startTouch();
+  entering = true;
   const slow = setTimeout(() => say('Taking the mouse back…'), 250);
   const ok = await takeMouse();
   clearTimeout(slow);
   entering = false;
-  if (!ok) say('The browser did not hand over the mouse. Click the button again.');
+  if (!ok) say('requestPointerLock' in document.body ? 'The browser did not hand over the mouse. Click the button again.' : 'This browser cannot use a mouse here. Tap the button with a finger.');
 }
 
-/** The mouse has been captured, so the player is in control. */
+/** The mouse has been captured, or touch play has begun: the player is in control. */
 export function enterArena() {
   S.paused = false;
   show();
@@ -82,7 +85,7 @@ export function enterArena() {
   share();
 }
 
-/** The mouse was let go, by Escape or in any other way. */
+/** The player let go of the game, by Escape, the pause button or in any other way. */
 export function openPause() {
   if (!me.deployed || trail.length) return;
   S.paused = !S.online;
@@ -104,11 +107,14 @@ async function openRoom(code?: string) {
   setWho(settings.name || `Pilot ${10 + Math.floor(Math.random() * 90)}`, COLORS[settings.color] ?? COLORS[0]);
   try {
     if (!navigator.onLine) throw new Error('offline');
+    // Everyone in a room should have the same version
+    if (await outdated()) return leaveTo(code ?? 'new');
     note(TRYING, code ?? 'new');
     roomCode = await connect(code);
     note(TRYING, '');
     show('main', 'setup');
-    if (!settings.name) el.name.select();
+    // On a phone that would put the keyboard over the room
+    if (!settings.name && !S.touch) el.name.select();
   } catch (err) {
     note(TRYING, '');
     roomFailed(code, (err as Error).message === 'ROOM_LIMIT_EXCEEDED');
@@ -190,8 +196,19 @@ export function startMenu() {
   else if (join) openRoom(join === 'new' ? undefined : join);
   // ?dev&offline opens on the solo setup, for quick tests
   else if (dev && query.has('offline')) show('main', 'setup');
-  else show('main');
+  else {
+    show('main');
+    renew();
+  }
 }
+
+/** Loads the page again when a newer version is live. Only on the main menu, where nothing is lost by it. */
+async function renew() {
+  const idle = () => trail.length && !S.session && !trail.includes('busy');
+  if (idle() && (await outdated()) && idle()) toMainMenu();
+}
+// An installed app can sit in the background for days
+document.addEventListener('visibilitychange', () => !document.hidden && renew());
 
 // An invite link pasted into the address bar of an open game only changes the part after #
 addEventListener('hashchange', () => {
@@ -221,13 +238,17 @@ function refresh() {
         : `Room ${last}`;
     el.record.textContent = profileLine();
     el.nocard.hidden = !noCard();
+    el.install.hidden = offer() !== 'ask';
+    el.installHint.hidden = offer() !== 'hint' || !settings.installHint;
   }
   if (screen === 'pause') {
     el.pauseTitle.textContent = S.online ? 'Menu' : 'Paused';
     el.pauseText.textContent = S.online ? 'The match carries on, and you can still be hit.' : 'The round waits until you are back.';
     el.pauseInvite.hidden = !S.online;
   }
+  if (screen === 'friends') el.paste.hidden = !S.touch || !navigator.clipboard?.readText;
   if (screen === 'setup') drawSetup();
+  el.pauseInvite.textContent = el.roomInvite.textContent = sharing() ? 'Send invite link' : 'Copy invite link';
 }
 
 function drawSetup() {
@@ -300,7 +321,16 @@ const confirmLeave = () => {
   }, 3000);
 };
 
+/** Phones have a share sheet of their own, with friends in it. */
+const sharing = () => S.touch && !!navigator.share;
+
 async function copyInvite() {
+  try {
+    if (sharing()) return await navigator.share({ title: 'EXOFRAME', text: `Join my room: ${roomCode}`, url: location.href });
+  } catch (e) {
+    // Closed without sending it
+    if ((e as Error).name === 'AbortError') return;
+  }
   try {
     await navigator.clipboard.writeText(location.href);
     say('Invite link copied. Send it to a friend.', 4);
@@ -309,7 +339,24 @@ async function copyInvite() {
   }
 }
 
+/** Takes a code or a whole invite link from the clipboard, and goes straight in. */
+async function paste() {
+  try {
+    el.code.value = (await navigator.clipboard.readText()).trim().slice(0, 300);
+    join();
+  } catch {
+    say('Hold a finger on the box to paste.', 4);
+  }
+}
+
 const DO: Record<string, () => void> = {
+  paste,
+  install,
+  nohint: () => {
+    settings.installHint = false;
+    saveSettings();
+    refresh();
+  },
   continue: () => (settings.last === 'solo' ? startSolo() : openRoom(settings.last)),
   solo: () => show(...trail, 'setup'),
   friends: () => show(...trail, 'friends'),
@@ -337,10 +384,14 @@ el.go.addEventListener('click', () => (S.online ? enter() : startSolo()));
 
 el.joinForm.addEventListener('submit', (e) => {
   e.preventDefault();
+  join();
+});
+
+function join() {
   const code = readCode(el.code.value);
   if (code.length === 4) openRoom(code);
   else say('A room code has 4 letters or numbers.');
-});
+}
 
 el.name.addEventListener('input', () => {
   settings.name = el.name.value.trim();
@@ -425,10 +476,10 @@ function showTab(name: string) {
 
 for (const t of el.menu.querySelectorAll<HTMLElement>('[data-tab]')) t.addEventListener('click', () => showTab(t.dataset.tab!));
 
-const SLIDERS = ['sens', 'aimSens', 'vol', 'music', 'fov', 'motion'] as const;
+const SLIDERS = ['sens', 'touchSens', 'aimSens', 'vol', 'music', 'fov', 'motion'] as const;
 
 const TABS: Record<string, (keyof typeof DEFAULTS)[]> = {
-  controls: ['sens', 'aimSens', 'invertY', 'keys'],
+  controls: ['sens', 'touchSens', 'aimSens', 'invertY', 'aimHelp', 'keys'],
   sound: ['vol', 'music'],
   video: ['fov', 'motion', 'graphics'],
 };
@@ -440,6 +491,7 @@ function drawSettings() {
     out.textContent = key === 'fov' ? `${settings.fov}°` : key === 'vol' || key === 'music' || key === 'motion' ? `${Math.round(settings[key] * 100)}%` : settings[key].toFixed(2);
   }
   el.invertY.checked = settings.invertY;
+  el.aimHelp.checked = settings.aimHelp;
   el.graphics.value = settings.graphics;
   el.keys.replaceChildren(
     ...ACTIONS.map(([action, label]) => {
@@ -461,10 +513,12 @@ for (const key of SLIDERS) {
 // A click at the new volume, so it can be judged
 el.vol.addEventListener('change', () => play('click'));
 
-el.invertY.addEventListener('change', () => {
-  settings.invertY = el.invertY.checked;
-  saveSettings();
-});
+for (const key of ['invertY', 'aimHelp'] as const) {
+  el[key].addEventListener('change', () => {
+    settings[key] = el[key].checked;
+    saveSettings();
+  });
+}
 
 el.graphics.addEventListener('change', () => {
   settings.graphics = el.graphics.value as typeof settings.graphics;
@@ -502,7 +556,7 @@ function stopRebinding() {
 
 function drawHelp() {
   const names = CALLABLE.map((_, i) => i + 1);
-  el.suitKeys.textContent = `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
+  el.suitKeys.replaceChildren(...(S.touch ? ['tap its button'] : ['press ', row('b', `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`)]));
   el.goal.textContent = `First to ${rules.kills} kills wins the round.`;
   el.suitList.replaceChildren(
     ...CALLABLE.map((id) => {
@@ -512,7 +566,19 @@ function drawHelp() {
     }),
   );
   const k = (code: string) => keyName(keyFor(code));
-  const list: [string, string][] = [
+  const fingers: [string, string][] = [
+    ['Left thumb', 'Move. Push all the way to sprint'],
+    ['Right thumb', 'Look. You can also drag from any button'],
+    ['Fire', 'Hold it, and drag to keep aiming'],
+    ['Aim', 'Tap for on, tap again for off'],
+    ['Jump', 'Jump twice, kick off walls. In a suit: take off, hold to rise'],
+    ['Slide, Dash', 'Slide on foot, dash in a suit'],
+    ['Flying', 'Stick forward all the way: fly fast where you look. Fire slows you down to shoot'],
+    ['Suits', 'The buttons show up at full charge'],
+    ['Scrap', 'Hold it to leave your suit for some charge'],
+    ['?', 'What your weapons do'],
+  ];
+  const list: [string, string][] = S.touch ? fingers : [
     [['KeyW', 'KeyA', 'KeyS', 'KeyD'].map(k).join(' '), 'Move'],
     ['Left click', 'Fire'],
     ['Right click', 'Aim, or second weapon'],
@@ -528,3 +594,17 @@ function drawHelp() {
   ];
   el.keyList.replaceChildren(...list.flatMap(([key, what]) => [row('dt', row('kbd', key)), row('dd', what)]));
 }
+
+// ---- phones: the keyboard covers half the screen, so the menu shrinks to what is left and keeps the box being typed in there
+
+const seen = window.visualViewport;
+function makeRoom() {
+  const typing = document.activeElement?.matches('input[type=text]') && !!seen && seen.height < innerHeight - 80;
+  el.menu.classList.toggle('typing', !!typing);
+  el.menu.style.height = typing ? `${seen!.height}px` : '';
+  el.menu.style.top = typing ? `${seen!.offsetTop}px` : '';
+  if (typing) document.activeElement!.scrollIntoView({ block: 'center' });
+}
+for (const type of ['resize', 'scroll']) seen?.addEventListener(type, makeRoom);
+el.menu.addEventListener('focusin', makeRoom);
+el.menu.addEventListener('focusout', makeRoom);

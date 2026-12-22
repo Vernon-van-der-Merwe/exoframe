@@ -11,6 +11,9 @@ export const DEFAULTS = {
   sens: 1,
   aimSens: 1,
   invertY: false,
+  /** the same for turning by touch, and slower turning near an enemy, also only by touch */
+  touchSens: 1,
+  aimHelp: true,
   /** rebound keys: the action's usual key code, and the one the player chose */
   keys: {} as Record<string, string>,
   vol: 1,
@@ -18,8 +21,8 @@ export const DEFAULTS = {
   /** field of view on foot; suits sit a little tighter */
   fov: 82,
   graphics: 'auto' as 'auto' | 'low' | 'high',
-  /** what automatic graphics came down to, see pace.ts */
-  tier: 0,
+  /** what automatic graphics came down to, see pace.ts; below 0 before the first visit */
+  tier: -1,
   bots: 3,
   level: 1,
   map: 'tower',
@@ -30,7 +33,12 @@ export const DEFAULTS = {
   motion: 1,
   /** what Continue goes back to: '' before the first game, 'solo', or a room code */
   last: '',
+  /** show how to install it on an iPhone, until told to stop */
+  installHint: true,
 };
+
+/** Probably a phone or tablet. Only decides how much to draw at first, and what the menu looks like before anything is touched. */
+export const handheld = matchMedia('(hover: none) and (pointer: coarse)').matches;
 
 export const settings = { ...DEFAULTS, keys: {} as Record<string, string> };
 
@@ -216,8 +224,10 @@ export const S = {
   online: false,
   /** true once connecting has finished, online or not */
   session: false,
-  /** the mouse is captured, so the player is in control */
+  /** the player is in control: the mouse is captured, or they are playing by touch */
   locked: false,
+  /** touch was used last, not the mouse or keyboard */
+  touch: false,
   /** the solo game is standing still behind the pause menu */
   paused: false,
 };

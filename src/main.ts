@@ -13,6 +13,7 @@ import { updatePads } from './pads.ts';
 import { updateMe } from './movement.ts';
 import { updateCamera } from './view.ts';
 import { updateSound } from './sound.ts';
+import { updateTouch } from './touch.ts';
 import './style.css';
 
 let lastScore = 0;
@@ -39,6 +40,7 @@ function frame(t: number) {
   // Below zero for one frame after the page was hidden, see unseen()
   const gone = Math.max(0, t - last) / 1000;
   const dt = Math.min(gone, 1 / 30);
+  updateTouch();
   if (!S.paused) {
     S.now += gone;
     step(dt);
