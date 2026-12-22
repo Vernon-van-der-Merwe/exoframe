@@ -1,9 +1,9 @@
 /** First person: what the carbine and the player's own hands do, and a suit closing around them. */
 import * as THREE from 'three';
-import type { Gun, Hand } from './gun.ts';
+import { suitIn, type Gun, type Hand } from './gun.ts';
 import type { Move } from './moves.ts';
 import { me, S } from './state.ts';
-import { GAUNTLETS, SUITS } from './suits.ts';
+import { GAUNTLETS, SUITS, type SuitId } from './suits.ts';
 import { mix, ramp } from './legs.ts';
 import { reloading, SWAPPED, swapping, type Reloading } from './reloads.ts';
 
@@ -57,8 +57,8 @@ export const muzzleOf = (gun: Gun) => (heavyNow() ? gun.lance.muzzle : gun.muzzl
 export const spentOf = (gun: Gun) => (heavyNow() ? gun.lance.dart : gun.mag.children[0]);
 
 /** Where the left hand goes in a reload, in the gun's space: the magazine, the bolt or breech, and the elbow behind it. */
-const CARBINE = { mag: [-0.004, -0.2, -0.045] as V3, bolt: [-0.055, 0.03, 0.0] as V3 };
-const LANCE = { mag: [-0.01, 0.0, 0.2] as V3, bolt: [-0.05, 0.07, 0.24] as V3 };
+const CARBINE = { mag: [-0.004, -0.2, -0.045] as V3, bolt: [-0.05, 0.03, -0.02] as V3 };
+const LANCE = { mag: [-0.01, 0.0, 0.2] as V3, bolt: [-0.062, -0.04, 0.12] as V3 };
 /** How both hands hold the lance. */
 const HOLD: [V3, V3] = [[0.026, -0.098, 0.12], [0, -0.1, -0.24]];
 
@@ -69,6 +69,7 @@ const elbow = new THREE.Vector3();
 const p = new THREE.Vector3();
 const q = new THREE.Quaternion();
 const q2 = new THREE.Quaternion();
+const spot = new THREE.Vector3();
 const e = new THREE.Euler();
 
 /** Moves the carbine aside for what the body is doing, then puts both hands where they belong. `scale` is how small it is all drawn. */
@@ -152,6 +153,14 @@ export function poseHands(gun: Gun, holder: THREE.Object3D, scale: number, visib
     add(LEFT.throw1!, throwing * k * 4);
   }
   place(gun, 1, holder, scale, free, roll, away);
+  // A magazine or dart on its way up travels in the hand that brings it
+  if (load.shown && load.pouch > 0 && me.reloadT > 0.4) {
+    const part = heavy ? gun.lance.dart : gun.mag;
+    const kit = heavy ? LANCE : CARBINE;
+    p.copy(gun.hands[1].group.position).sub(holder.position).applyQuaternion(q.copy(holder.quaternion).invert()).divideScalar(scale).sub(spot.set(...kit.mag));
+    if (heavy) p.add(DART);
+    part.position.copy(p);
+  }
   hand.set(0, 0, 0);
   elbow.set(0, 0, 0);
   place(gun, 0, holder, scale, 0, 0, away);
@@ -208,8 +217,9 @@ function place(gun: Gun, i: 0 | 1, holder: THREE.Object3D, scale: number, free: 
     if (heavy) p.sub(DART);
     target.lerp(p, load.mag);
     p.set(...kit.bolt);
-    p.z += load.pull * 0.07;
-    if (heavy) p.y += load.open * 0.12;
+    // The lance's is a lever on the breech, which swings shut with the hand on it
+    if (heavy) p.applyQuaternion(gun.lance.breech.quaternion).add(gun.lance.breech.position);
+    else p.z += load.pull * 0.065;
     target.lerp(p, load.bolt);
   }
   group.position.copy(target).multiplyScalar(scale).applyQuaternion(holder.quaternion).add(holder.position);
@@ -222,6 +232,8 @@ function place(gun: Gun, i: 0 | 1, holder: THREE.Object3D, scale: number, free: 
     aim(h, elbowAt, 0.5);
     hand.copy(save);
     group.quaternion.slerp(q2, Math.min(1, at));
+    // It is the fingers that go to the handle, not the middle of the hand
+    group.position.addScaledVector(p.copy(h.held).applyQuaternion(group.quaternion), -scale * load.bolt);
   }
   group.scale.setScalar(scale);
   if (free > 0.001) {
@@ -243,8 +255,11 @@ function place(gun: Gun, i: 0 | 1, holder: THREE.Object3D, scale: number, free: 
     group.quaternion.slerp(q2, away);
   }
   const open = (free > 0.45 && !(i && load.busy)) || away > 0.3;
-  h.open.visible = open && !h.glove.visible;
-  h.shut.visible = !open && !h.glove.visible;
+  // Curled round the bolt, or round the grenade until it lets go
+  const grab = !!i && !away && (load.bolt > 0.35 || S.now - thrown < 0.1);
+  h.grab.visible = grab && !h.glove.visible;
+  h.open.visible = open && !grab && !h.glove.visible;
+  h.shut.visible = !open && !grab && !h.glove.visible;
 }
 
 const DART = new THREE.Vector3(0, 0.008, 0.12);
@@ -273,6 +288,7 @@ function gauntlets(gun: Gun, k: number) {
       m.rotation.set(up * gap * 1.4, 0, s * gap * 1.8);
       m.scale.setScalar(t >= 1 ? 1 + 0.12 * (1 - ramp(k, 0.4 + late, 0.47 + late)) : 1);
     });
+    h.worn.visible = k < 0.38 + late;
     const t = ramp(k, 0.4 + late, GAUNTLETS - 0.05 + late);
     h.glove.visible = t > 0;
     h.glove.position.copy(h.out).multiplyScalar(-(1 - t) * 0.35);
@@ -282,16 +298,33 @@ function gauntlets(gun: Gun, k: number) {
 
 // ---- the helmet
 
-const SHAPES: [number, number][][] = [
-  // Brow, chin, and a cheek on each side; in halves of the screen's height, from its edge inwards
-  [[-2.4, 1.5], [2.4, 1.5], [2.4, 0.78], [1.15, 0.8], [0.5, 0.7], [0, 0.66], [-0.5, 0.7], [-1.15, 0.8], [-2.4, 0.78]],
-  [[-2.4, -1.5], [-2.4, -0.7], [-1.1, -0.8], [-0.42, -0.74], [-0.3, -0.68], [0.3, -0.68], [0.42, -0.74], [1.1, -0.8], [2.4, -0.7], [2.4, -1.5]],
-  [[0.32, -1.3], [0.32, 1.3], [-0.05, 0.95], [-0.16, 0.5], [-0.06, 0.1], [-0.13, -0.4], [0, -0.95]],
-];
+type P2 = [number, number];
+interface Face {
+  /** edge of the view above and below, from the middle to the right; and on the right side, from top to bottom. In halves of the screen's height */
+  brow: P2[];
+  chin: P2[];
+  cheek: P2[];
+  /** plate, lining */
+  color: number;
+  deep: number;
+}
+/** A curve through the view's edge, for the round one. */
+const bend = (n: number, f: (k: number) => P2) => Array.from({ length: n + 1 }, (_, i) => f(i / n));
+const FACES: Record<Exclude<SuitId, 'marine'>, Face> = {
+  // Swept back like its wings
+  kestrel: { brow: [[0, 0.66], [0.34, 0.77], [1.25, 0.86], [2.4, 0.72]], chin: [[0, -0.84], [0.45, -0.87], [1.2, -0.8], [2.4, -0.62]], cheek: [[0.02, 1.3], [-0.13, 0.42], [-0.05, -0.05], [-0.11, -0.5], [0.02, -1.3]], color: 0x175a96, deep: 0x0d2440 },
+  // A slot in thick plate
+  bastion: { brow: [[0, 0.7], [0.62, 0.7], [0.74, 0.78], [2.4, 0.78]], chin: [[0, -0.7], [0.5, -0.7], [0.62, -0.79], [2.4, -0.79]], cheek: [[-0.07, 1.3], [-0.07, 0.36], [-0.17, 0.26], [-0.17, -0.26], [-0.07, -0.36], [-0.07, -1.3]], color: 0x9a4216, deep: 0x2a1a1c },
+  // Fangs
+  wraith: { brow: [[0, 0.82], [0.2, 0.7], [0.33, 0.8], [1.3, 0.87], [2.4, 0.6]], chin: [[0, -0.76], [0.24, -0.86], [1.2, -0.87], [2.4, -0.55]], cheek: [[0.03, 1.3], [-0.19, 0.16], [-0.04, -0.06], [-0.13, -0.55], [0.03, -1.3]], color: 0x47267e, deep: 0x17102c },
+  // A round window
+  gyre: { brow: bend(10, (k) => [k * 2.4, 0.86 - (k * 2.4) ** 3 * 0.05]), chin: bend(10, (k) => [k * 2.4, -0.86 + (k * 2.4) ** 3 * 0.05]), cheek: bend(12, (k) => [-0.03 - 0.2 * (k * 2 - 1) ** 2, 1.3 - k * 2.6]), color: 0x4f7016, deep: 0x141c1c },
+};
 
 export interface Visor {
   group: THREE.Group;
   pose: (k: number, out: number, camera: THREE.PerspectiveCamera) => void;
+  /** the visor of the suit in this colour */
   paint: (color: number, seam: number) => void;
 }
 
@@ -299,33 +332,52 @@ export interface Visor {
 export function makeVisor(): Visor {
   const group = new THREE.Group();
   group.visible = false;
-  const inner = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.4, side: THREE.DoubleSide });
   const edge = new THREE.MeshBasicMaterial({ toneMapped: false });
-  const plates = [0, 1, 2, 2].map((n, i) => {
-    const pts = SHAPES[n].map(([x, y]) => new THREE.Vector2(i === 3 ? -x : x, y));
-    if (i === 3) pts.reverse();
-    const m = new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape(pts), { depth: 0.1, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 1 }), inner);
-    const g = new THREE.Group();
-    g.add(m);
-    // A lit line just inside the rim
-    const rim = n === 0 ? pts.slice(2) : n === 1 ? pts.slice(1, -1) : i === 3 ? pts.slice(0, 5) : pts.slice(2);
-    for (let j = 0; j + 1 < rim.length; j++) {
-      const [a, b] = [rim[j], rim[j + 1]];
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(a.distanceTo(b), 0.012, 0.01), edge);
-      bar.position.set((a.x + b.x) / 2, (a.y + b.y) / 2, 0.14);
-      bar.rotation.z = Math.atan2(b.y - a.y, b.x - a.x);
-      bar.position.y += n === 0 ? 0.045 : n === 1 ? -0.045 : 0;
-      bar.position.x += n === 2 ? (i === 3 ? -0.045 : 0.045) : 0;
-      g.add(bar);
-    }
-    group.add(g);
-    return g;
-  });
+  // Brow, chin, right cheek, left cheek
+  const plates = [0, 1, 2, 3].map(() => new THREE.Group());
+  group.add(...plates);
+  /** Three layers from the rim outwards: a dark lining, a lit line, and the plate itself, which is nearest. */
+  const build = (suit: Exclude<SuitId, 'marine'>) => {
+    const face = FACES[suit];
+    const plate = new THREE.MeshStandardMaterial({ color: face.color, roughness: 0.75, metalness: 0.2, side: THREE.DoubleSide });
+    const lining = new THREE.MeshStandardMaterial({ color: face.deep, roughness: 1, metalness: 0.4, side: THREE.DoubleSide });
+    plates.forEach((to, i) => {
+      const set = new THREE.Group();
+      set.name = suit;
+      const flip = i === 3 ? -1 : 1;
+      const side = i > 1;
+      const half = i === 0 ? face.brow : face.chin;
+      const rim: P2[] = side ? face.cheek.map(([x, y]) => [x * flip, y]) : [...half.slice(1).reverse().map(([x, y]): P2 => [-x, y]), ...half];
+      const away: P2 = side ? [flip, 0] : [0, i ? -1 : 1];
+      const moved = (by: number) => rim.map(([x, y]): P2 => [x + away[0] * by, y + away[1] * by]);
+      const slab = (from: number, to_: number, mat: THREE.Material, z: number, deep: number) => {
+        const pts = [...moved(from), ...moved(to_).reverse()].map((p) => new THREE.Vector2(...p));
+        const m = new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape(pts), { depth: deep, bevelSize: 0.008, bevelThickness: 0.012, bevelSegments: 1 }), mat);
+        m.position.z = z;
+        set.add(m);
+      };
+      slab(0, 0.09, lining, 0, 0.03);
+      slab(0.03, 0.037, edge, 0.035, 0.008);
+      slab(0.062, 0.75, plate, 0.035, 0.05);
+      // Clamps that hold the plate to the lining
+      for (const n of side ? [0.62, -0.62] : [-1.05, 1.05]) {
+        const at = side ? 0.075 * flip - (suit === 'gyre' ? 0.1 * flip : 0.07 * flip) : 0;
+        const m = new THREE.Mesh(side ? new THREE.BoxGeometry(0.07, 0.13, 0.05) : new THREE.BoxGeometry(0.16, 0.06, 0.05), lining);
+        m.position.set(side ? at : n, side ? n : (i ? -1 : 1) * 0.92, 0.1);
+        set.add(m);
+      }
+      to.add(set);
+    });
+  };
   return {
     group,
     paint(color, seam) {
-      inner.color.set(color).multiplyScalar(0.45);
-      edge.color.set(seam).multiplyScalar(1.5);
+      const suit = suitIn(color);
+      if (!suit) return;
+      edge.color.set(seam).multiplyScalar(1.1);
+      // Made the first time a suit is called
+      if (!plates[0].getObjectByName(suit)) build(suit);
+      for (const p of plates) for (const set of p.children) set.visible = set.name === suit;
     },
     pose(k, out, camera) {
       group.visible = k > 0.54 && out < 0.5;
