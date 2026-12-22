@@ -857,7 +857,8 @@ export class Bots {
       return;
     }
     // On the way to the core or holding it: keep at it while shooting, or nobody would ever get there
-    if (b.suit === 'marine' && b.charge < 100 && this.now < b.goalUntil && inCore(b.goal)) return;
+    // Nor would a full charge be used by someone chasing people through a building
+    if (b.suit === 'marine' && this.now < b.goalUntil && (b.charge < 100 ? inCore(b.goal) : mechFits(b.goal))) return;
     if (target || this.now < b.huntUntil) {
       b.goal.copy(target && target.suit !== 'marine' ? this.behind(target, RANGE[b.suit] * 0.6) : target ? target.pos : b.lastSeen);
       b.goalUntil = 0;

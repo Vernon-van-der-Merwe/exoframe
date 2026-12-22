@@ -153,6 +153,24 @@ test('a Bastion bot keeps Fortify for when its suit is on', () => {
     });
 });
 
+test('a bot with a full charge leaves a building to call its suit, even while it is after someone', () => {
+  let late = 0;
+  for (let i = 0; i < 6; i++) {
+    let at = 0;
+    let t = 0;
+    // The enemy is on the other side of the wall
+    meet({ pos: v(65, 0, 24) }, 25, ({ list: [b] }) => {
+      if (!t++) b.pos.set(65, 7, 0);
+      if (b.suit === 'marine') b.charge = 100;
+      else at ||= t / 60;
+      b.lastSeen.set(74, 7, 9);
+      b.huntUntil = 1e9;
+    });
+    if (!at || at > 15) late++;
+  }
+  assert.ok(late < 2, `${late} of 6 took over 15 s`);
+});
+
 test('bots take the piercer to a suit and the carbine to people, and get out of sight to reload', () => {
   const held = { bastion: 0, marine: 0 };
   let hid = 0;
