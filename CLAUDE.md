@@ -33,6 +33,7 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - Modules import each other in circles. That is fine inside functions, but top-level code may only use `dom.ts`, `state.ts`, `scene.ts` and data files, or the game fails to start. Type-checking does not catch this; a playtest does.
 - `world`, `nav`, `bots`, `match`, `suits`, `rules` and `maps` also run in Node for the tests: no page access, and relative imports end in `.ts`.
 - Two clients must agree: anything others need to see goes through `net.ts` or the position packet in `sync()`.
+- Playroom lets 10 new players a day into rooms on the live address (live game and test links together), then refuses with `QUOTA_EXCEEDED`. Do not open rooms there to test.
 - Playroom sends nothing when a shared value is the same as before, so a repeat needs something that changes, such as the time.
 - Everything is original. No names, characters, looks, music or levels from existing games or films. No downloaded assets: models, textures and sound are made in code.
 - Text on screen is short and plain.
@@ -52,7 +53,8 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `node playtest/lag.mjs [url]` measures how far the picture trails the mouse at growing loads
 - `node playtest/models.mjs <folder>` takes pictures of every character in every pose
 - `node playtest/balance.mjs [runs] [bots] [difficulty]` compares the suits over many bot matches
-- Open test browsers only through `playtest/lib.mjs`. It fakes pointer lock; without that, tests capture the real mouse.
+- Open test browsers only through `playtest/lib.mjs`. It fakes pointer lock; without that, tests capture the real mouse. It also answers for the room service (`playtest/rooms.mjs`), so tests open no real rooms.
+- `node playtest/real.mjs` opens one real room from localhost and shows how the service answered. Rarely needed: after changing how the game connects, or when friends cannot get in
 
 ## Test links
 
