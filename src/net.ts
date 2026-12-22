@@ -9,7 +9,7 @@ import { hosting, bots } from './session.ts';
 import { removeFighter, addFighter } from './fighters.ts';
 import { spawnRocket, applyDamage, onKill, showSlam } from './combat.ts';
 import { suitFx, dropField } from './skills.ts';
-import { recoil } from './animate.ts';
+import { shotBy } from './bodies.ts';
 import { showMySuit } from './view.ts';
 import { play } from './sound.ts';
 
@@ -113,8 +113,7 @@ export async function connect(roomCode?: string) {
     const o = vec(d.o);
     fx.shot(o, d.e.map(vec), d.c, weaponNamed(d.w)?.casing);
     play('shot', { kind: d.w, at: o });
-    const by = remotes.get(d.by ?? sender.id);
-    if (by) recoil(by.avatar);
+    shotBy(d.by ?? sender.id, o, d.e.map(vec), d.w);
   });
   RPC.register('rocket', async (d: { o: number[]; d: number[]; k?: number; by?: string }, sender) => {
     const o = vec(d.o);

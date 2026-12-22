@@ -1,15 +1,18 @@
 /** Jointed bodies: armour shapes made in code, merged into one skinned mesh per character. */
 import * as THREE from 'three';
+import { MOVES } from './moves.ts';
 
 export type V3 = [number, number, number];
 
-/** Joints every character has. Some add their own, such as wings. */
+/** Everything a body can be blended towards: the shared moves, and what animate.ts works out by itself. */
+export const POSES = [...MOVES, 'slide', 'fly', 'carry', 'fort', 'over', 'salvo', 'siege', 'throw', 'slug', 'lob', 'field', 'suitUp'] as const;
+export type Pose = (typeof POSES)[number];
+
+/** Joints every character has. Suits add armour pieces, and some add wings, tails or a ring. */
 export interface Dims {
   hip: V3;
   /** thigh, shin, and height of the ankle */
   leg: V3;
-  /** 1 bends the knee forwards, -1 backwards like a bird */
-  bend: 1 | -1;
   chest: number;
   neck: number;
   shoulder: V3;
@@ -28,11 +31,63 @@ export interface Style {
   stance: number;
   /** knees bent at rest, in metres */
   crouch: number;
+  /** how much lower it goes while moving */
+  prowl: number;
   /** forward hunch, in radians */
   hunch: number;
   bob: number;
-  /** how far it leans into flight */
-  fly: number;
+  /** how far the hips swing over the foot that is down, in metres */
+  rock: number;
+  /** how far each footfall shakes the body, in metres */
+  thud: number;
+  /** how far it leans into starts, stops and turns */
+  lean: number;
+  /** how much the shoulders turn against the hips */
+  swagger: number;
+  /** seconds a landing takes to reach its lowest point */
+  heft: number;
+  /** slow rise and fall, as if weightless, in metres */
+  drift: number;
+  /** how far it lies down in fast flight, in radians */
+  prone: number;
+}
+
+/** One part of a suit that comes and goes by itself. */
+export interface Piece {
+  name: string;
+  bone: THREE.Bone;
+  index: number;
+  rest: THREE.Vector3;
+  /** when it locks on, from 0 to 1 through suiting up */
+  lock: number;
+  /** it comes off when armour falls to this share */
+  breakAt: number;
+  /** where it flies in from, seen from the body */
+  from: THREE.Vector3;
+  /** closed over the pilot; false before it locks and after it broke off */
+  on: boolean;
+  /** 1 as it locks on, then fades */
+  flash: number;
+  /** joints that move with it, such as the flaps on a wing */
+  parts: string[];
+}
+
+export type JetKind = 'hand' | 'foot' | 'back';
+
+/** One foot, in the world. */
+export interface Foot {
+  p: THREE.Vector3;
+  yaw: number;
+  /** planted, and not moving until its next step */
+  down: boolean;
+  /** where the step under way started, and how far it has come */
+  from: THREE.Vector3;
+  fromYaw: number;
+  k: number;
+  k0: number;
+  /** height of the ground it is heading for */
+  floor: number;
+  tip: number;
 }
 
 /** What animate.ts keeps between frames. */
@@ -43,23 +98,54 @@ export interface Rig {
   style: Style;
   skeleton: THREE.Skeleton;
   hull: THREE.BufferGeometry;
+  pieces: Piece[];
+  /** light of the seams and heat of the plates, by bone */
+  plates: Float32Array;
+  jets: { bone: THREE.Bone; kind: JetKind; size: number; index: number }[];
+  /** the same for everyone in this suit: what `shed` needs to turn a piece into scrap */
+  body: Body;
+  baked: Baked;
   /** moves wings, rings and other extras */
   extra?: (r: Rig, dt: number) => void;
   last?: THREE.Vector3;
   at: number;
-  /** smoothed speed as the character sees it: right, up, forwards */
+  /** smoothed speed as the character sees it: right, up, forwards; `slow` trails behind it, so the gap is acceleration */
   vel: THREE.Vector3;
+  slow: THREE.Vector3;
   phase: number;
+  feet: [Foot, Foot];
   airT: number;
   air: number;
-  fly: number;
-  slide: number;
+  fallen: number;
   landT: number;
   landed: number;
   recoil: number;
   /** seconds since the last shot */
   calm: number;
-  carry: number;
+  /** eased share of each pose, by name */
+  w: Record<string, number>;
+  /** springs, as position and speed */
+  dip: [number, number];
+  hitX: [number, number];
+  hitZ: [number, number];
+  turnLag: [number, number];
+  turn: number;
+  yaw: number;
+  /** height lost to steps underfoot, catching up */
+  step: number;
+  /** one-off actions such as a throw: how long ago each began */
+  acts: Partial<Record<Pose, number>>;
+  suitT: number;
+  /** the person inside, while they can be seen */
+  pilot?: THREE.Group;
+  /** nothing has been drawn yet, so missing plates went missing earlier */
+  fresh: boolean;
+  /** how hard each kind of thruster works */
+  jet: Record<JetKind, number>;
+  /** how much of the body has dissolved, 0 to 1 */
+  gone: { value: number };
+  /** odds and ends the extras remember */
+  aux: Record<string, number>;
 }
 
 // ---- shapes
@@ -133,17 +219,36 @@ interface Part {
 
 const sideName = (s: number) => (s > 0 ? 'R' : 'L');
 
-/** Collects parts, placed as the character stands at rest: feet on the ground, limbs straight, facing -Z. */
+/** The most bones a character may have; the shaders below size their lists by it. */
+const BONES = 72;
+
+interface Joint {
+  name: string;
+  parent: string;
+  at: V3;
+  tilt?: number;
+  /** armour, which can come off as scrap */
+  loose?: boolean;
+}
+
+/**
+ * Collects parts, placed as the person stands at rest: feet on the ground, limbs straight, facing -Z. Every suit is
+ * drawn in the coordinates of the person wearing it, then made `size` times bigger and raised by the soles' `lift`.
+ */
 export class Body {
   parts: Part[] = [];
-  flames: { joint: string; at: V3; size: number; color: number; tilt: number }[] = [];
-  joints: { name: string; parent: string; at: V3 }[] = [];
+  jets: { kind: JetKind; size: number; color: number }[] = [];
+  joints: Joint[] = [];
+  pieces: { name: string; lock: number; breakAt: number; from: V3 }[] = [];
   extra?: Rig['extra'];
   dims: Dims;
   style: Style;
+  private size: number;
+  private lift: number;
 
-  constructor(dims: Dims, style: Style) {
-    this.dims = dims;
+  constructor(dims: Dims, style: Style, size = 1, lift = 0) {
+    this.size = size;
+    this.lift = lift;
     this.style = style;
     const { hip, leg, chest, neck, shoulder, arm } = dims;
     this.joint('hips', '', [0, hip[1], hip[2]]);
@@ -158,15 +263,41 @@ export class Body {
       this.joint('shin' + n, 'leg' + n, [s * hip[0], hip[1] - leg[0], hip[2]]);
       this.joint('foot' + n, 'shin' + n, [s * hip[0], hip[1] - leg[0] - leg[1], hip[2]]);
     }
+    const put = (v: V3): V3 => this.put(v);
+    const y = (n: number) => put([0, n, 0])[1];
+    this.dims = {
+      hip: put(hip), leg: [leg[0] * size, leg[1] * size, y(leg[2])], chest: y(chest), neck: y(neck),
+      shoulder: put(shoulder), arm: [arm[0] * size, arm[1] * size], hands: [put(dims.hands[0]), put(dims.hands[1])],
+    };
   }
 
-  joint(name: string, parent: string, at: V3) {
-    this.joints.push({ name, parent, at });
+  private put([x, y, z]: V3): V3 {
+    return [x * this.size, y * this.size + this.lift, z * this.size];
+  }
+
+  joint(name: string, parent: string, at: V3, more: Partial<Joint> = {}) {
+    this.joints.push({ name, parent, at: this.put(at), ...more });
+  }
+
+  /**
+   * An armour piece on its own joint. `lock` is when it closes during suiting up, `breakAt` the share of armour at
+   * which it comes off, and `from` which way it flies in. Names ending in * make one for each side, the left a little later.
+   */
+  piece(name: string, joint: string, at: V3, lock: number, breakAt = 0, from: V3 = [0.6, 0.5, 0.9]) {
+    if (!name.endsWith('*')) {
+      this.joint(name, joint, at, { loose: true });
+      this.pieces.push({ name, lock, breakAt, from });
+      return;
+    }
+    for (const s of [1, -1]) {
+      const [n, side] = [name.replace('*', sideName(s)), joint.replace('*', sideName(s))];
+      this.piece(n, side, [s * at[0], at[1], at[2]], lock + (s < 0 ? 0.045 : 0), breakAt && breakAt - (s < 0 ? 0.24 : 0), [s * from[0], from[1], from[2]]);
+    }
   }
 
   add(joint: string, geo: THREE.BufferGeometry, color: number, at: V3, rot: V3 = [0, 0, 0], glow = false) {
     if (rot.some(Boolean)) geo.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...rot)));
-    geo.translate(...at);
+    geo.scale(this.size, this.size, this.size).translate(...this.put(at));
     this.parts.push({ joint, geo, color, glow });
   }
 
@@ -177,8 +308,21 @@ export class Body {
     }
   }
 
-  flame(joint: string, at: V3, size: number, color: number, tilt = 0) {
-    this.flames.push({ joint, at, size, color, tilt });
+  /** A thruster. Its flame points down at rest, tipped back by `tilt`, and grows with how hard that kind is working. */
+  jet(kind: JetKind, joint: string, at: V3, size: number, color: number, tilt = 0) {
+    for (const s of joint.endsWith('*') ? [1, -1] : [1]) {
+      this.joint('jet' + this.jets.length, joint.replace('*', sideName(s)), [s * at[0], at[1], at[2]], { tilt });
+      this.jets.push({ kind, size, color });
+    }
+  }
+
+  /** Orders the parts by joint, so each joint's shapes sit together. Call once everything is added. */
+  done() {
+    const rank = new Map(this.joints.map((j, i) => [j.name, i]));
+    for (const p of this.parts) if (!rank.has(p.joint)) throw new Error(`no joint ${p.joint}`);
+    if (this.joints.length > BONES) throw new Error(`${this.joints.length} joints`);
+    this.parts.sort((a, b) => rank.get(a.joint)! - rank.get(b.joint)!);
+    return this;
   }
 
   /** Merges some of the parts into one skinned geometry. `grow` pushes the surface out, for outlines. */
@@ -187,7 +331,6 @@ export class Body {
       const geo = p.geo.index ? p.geo.toNonIndexed() : p.geo;
       geo.computeVertexNormals();
       const bone = this.joints.findIndex((j) => j.name === p.joint);
-      if (bone < 0) throw new Error(`no joint ${p.joint}`);
       return { bone, pos: geo.attributes.position.array, nor: geo.attributes.normal.array };
     });
     const total = parts.reduce((n, p) => n + p.pos.length, 0);
@@ -234,7 +377,27 @@ export class Body {
 
   /** The merged shapes, the same whoever is inside. */
   bake(): Baked {
-    return { solid: this.merge((p) => !p.glow), glow: this.merge((p) => p.glow), hull: this.merge(() => true, 0.045) };
+    return { solid: this.merge((p) => !p.glow), glow: this.merge((p) => p.glow), hull: this.merge(() => true, 0.045), flames: this.flames(), scrap: new Map() };
+  }
+
+  /** Every flame in one shape: a coloured cone around a white-hot one, each on its thruster's joint. */
+  private flames() {
+    const parts = this.jets.flatMap((f, i) => {
+      const bone = this.joints.findIndex((j) => j.name === 'jet' + i);
+      const { at, tilt = 0 } = this.joints[bone];
+      return [1, 0.5].map((k) => {
+        const geo = new THREE.ConeGeometry(0.11 * k, k * 0.95, 7, 1, true).toNonIndexed().rotateX(Math.PI).translate(0, -k * 0.475, 0).rotateX(tilt).translate(...at);
+        return { bone, geo, color: k === 1 ? new THREE.Color(f.color) : new THREE.Color(f.color).lerp(new THREE.Color(1, 1, 1), 0.65) };
+      });
+    });
+    const out = new THREE.BufferGeometry();
+    const all = <T>(n: number, fill: (p: (typeof parts)[0], i: number) => T[]) => parts.flatMap((p) => Array.from({ length: p.geo.attributes.position.count }, (_, i) => fill(p, i)).flat()).slice(0, n || undefined);
+    out.setAttribute('position', new THREE.Float32BufferAttribute(parts.flatMap((p) => [...p.geo.attributes.position.array]), 3));
+    out.setAttribute('color', new THREE.Float32BufferAttribute(all(0, (p) => p.color.toArray()) as number[], 3));
+    out.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(all(0, (p) => [p.bone, 0, 0, 0]) as number[], 4));
+    out.setAttribute('skinWeight', new THREE.Float32BufferAttribute(all(0, () => [1, 0, 0, 0]) as number[], 4));
+    out.userData.shared = true;
+    return out;
   }
 
   /** The same shapes in this body's colours. */
@@ -254,7 +417,7 @@ export class Body {
       out.userData.shared = true;
       return out;
     };
-    return { solid: tinted(plain.solid, false), glow: tinted(plain.glow, true), hull: plain.hull };
+    return { solid: tinted(plain.solid, false), glow: tinted(plain.glow, true), hull: plain.hull, flames: plain.flames, scrap: new Map() };
   }
 }
 
@@ -262,62 +425,109 @@ export interface Baked {
   solid: THREE.BufferGeometry;
   glow: THREE.BufferGeometry;
   hull: THREE.BufferGeometry;
+  flames: THREE.BufferGeometry;
+  /** single pieces, cut out the first time one comes off */
+  scrap: Map<string, THREE.BufferGeometry>;
 }
 
-const flameGeo = new THREE.ConeGeometry(0.11, 1, 8, 1, true).rotateX(Math.PI).translate(0, -0.5, 0);
-flameGeo.userData.shared = true;
+/** One armour piece on its own, with its middle at the joint. Uses the same points as the whole character. */
+export function scrapOf(body: Body, baked: Baked, joint: string) {
+  let geo = baked.scrap.get(joint);
+  if (!geo) {
+    const { solid } = baked;
+    const bone = body.joints.findIndex((j) => j.name === joint);
+    const at = body.joints[bone].at;
+    const index = solid.attributes.skinIndex;
+    let from = 0;
+    while (from < index.count && index.getX(from) !== bone) from++;
+    let to = from;
+    while (to < index.count && index.getX(to) === bone) to++;
+    geo = new THREE.BufferGeometry();
+    for (const n of ['position', 'normal', 'color']) geo.setAttribute(n, new THREE.Float32BufferAttribute((solid.attributes[n].array as Float32Array).slice(from * 3, to * 3), 3));
+    geo.translate(-at[0], -at[1], -at[2]);
+    geo.computeBoundingSphere();
+    geo.userData.shared = true;
+    baked.scrap.set(joint, geo);
+  }
+  return geo;
+}
+
+/** Drops one small cell of a body after another as `gone` rises. */
+const CRUMBLE = '\n vec3 c3 = floor(vRest * 22.); float cell = fract(sin(dot(c3, vec3(12.99, 78.23, 37.72))) * 4375.85); if (cell < gone) discard;\n';
+
+/** Lets every bone light its seams (x) and heat its plates (y) without a material of its own. */
+function plated<T extends THREE.Material>(mat: T, plates: { value: Float32Array }, gone: { value: number }, glow: boolean) {
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.plates = plates;
+    s.uniforms.gone = gone;
+    s.vertexShader = `uniform vec2 plates[${BONES}]; varying vec2 vPlate; varying vec3 vRest;\n` + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vPlate = plates[int(skinIndex.x)]; vRest = position;');
+    s.fragmentShader =
+      'varying vec2 vPlate; varying vec3 vRest; uniform float gone;\n' +
+      // Breaks up in small cells, brightest just before each one goes
+      (glow
+        ? s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vPlate.x;' + CRUMBLE)
+        : s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += (diffuseColor.rgb * 1.6 + vec3(.5, .3, .12)) * vPlate.y;' + CRUMBLE + ' totalEmissiveRadiance += vec3(1.2, .55, .2) * gone * step(cell, gone + .16);'));
+  };
+  mat.customProgramCacheKey = () => (glow ? 'plates-glow' : 'plates');
+  return mat;
+}
 
 /** Every skinned part of a character moves with one skeleton. */
 export function skin(geo: THREE.BufferGeometry, mat: THREE.Material, skeleton: THREE.Skeleton) {
   const m = new THREE.SkinnedMesh(geo, mat);
   m.bind(skeleton, new THREE.Matrix4());
   // Roomy enough for any pose, so it never has to be worked out from the vertices
-  m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.1, 0), 2.4);
+  m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.6, 0), 3.4);
   return m;
 }
+
+const newFoot = (): Foot => ({ p: new THREE.Vector3(), yaw: 0, down: false, from: new THREE.Vector3(), fromYaw: 0, k: 1, k0: 0, floor: 0, tip: 0 });
 
 /** Puts a body together: bones, meshes and flames. The rig is left in `userData.rig` for animate.ts. */
 export function assemble(body: Body, baked: Baked, metal: number): THREE.Group {
   const avatar = new THREE.Group();
   const bones: Rig['bones'] = {};
   const rest: Rig['rest'] = {};
+  const at = new Map(body.joints.map((j) => [j.name, j.at]));
   for (const j of body.joints) {
     const b = new THREE.Bone();
     b.name = j.name;
     b.position.set(...j.at);
-    const parent = body.joints.find((p) => p.name === j.parent);
-    if (parent) b.position.sub(new THREE.Vector3(...parent.at));
+    b.rotation.x = j.tilt ?? 0;
+    if (j.parent) b.position.sub(new THREE.Vector3(...at.get(j.parent)!));
     (bones[j.parent] ?? avatar).add(b);
     bones[j.name] = b;
     rest[j.name] = b.position.clone();
   }
   avatar.updateMatrixWorld(true);
   const skeleton = new THREE.Skeleton(Object.values(bones));
-  const solid = skin(
-    baked.solid,
-    new THREE.MeshStandardMaterial({ vertexColors: true, metalness: metal, roughness: 0.5 }),
-    skeleton,
-  );
+  const plates = { value: new Float32Array(BONES * 2).map((_, i) => (i % 2 ? 0 : 1)) };
+  const gone = { value: 0 };
+  const solid = skin(baked.solid, plated(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: metal, roughness: 0.5 }), plates, gone, false), skeleton);
   solid.castShadow = true;
-  const glow = skin(baked.glow, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), skeleton);
+  const glow = skin(baked.glow, plated(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), plates, gone, true), skeleton);
   avatar.add(solid, glow);
-
-  avatar.userData.flames = body.flames.map((f) => {
-    const m = new THREE.Mesh(
-      flameGeo,
-      new THREE.MeshBasicMaterial({ color: f.color, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+  if (body.jets.length) {
+    const flames = skin(
+      baked.flames,
+      new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+      skeleton,
     );
-    const j = body.joints.find((x) => x.name === f.joint)!;
-    m.position.set(f.at[0] - j.at[0], f.at[1] - j.at[1], f.at[2] - j.at[2]);
-    m.rotation.x = f.tilt;
-    m.userData.size = f.size;
-    m.visible = false;
-    bones[f.joint].add(m);
-    return m;
-  });
+    flames.visible = false;
+    avatar.userData.flames = flames;
+    avatar.add(flames);
+  }
+  const index = (n: string) => body.joints.findIndex((j) => j.name === n);
+  const pieces: Piece[] = body.pieces.map((p) => ({
+    name: p.name, bone: bones[p.name], index: index(p.name), rest: rest[p.name], lock: p.lock, breakAt: p.breakAt, from: new THREE.Vector3(...p.from).normalize(), on: true, flash: 0,
+    parts: [p.name, ...body.joints.filter((j) => j.loose && j.name !== p.name && j.parent === p.name && !body.pieces.some((x) => x.name === j.name)).map((j) => j.name)],
+  }));
   avatar.userData.rig = {
-    bones, rest, skeleton, dims: body.dims, style: body.style, hull: baked.hull, extra: body.extra,
-    at: 0, vel: new THREE.Vector3(), phase: 0, airT: 0, air: 0, fly: 0, slide: 0, landT: 9, landed: 0, recoil: 0, calm: 9, carry: 0,
+    bones, rest, skeleton, dims: body.dims, style: body.style, hull: baked.hull, extra: body.extra, pieces, body, baked,
+    plates: plates.value, gone,
+    jets: body.jets.map((f, i) => ({ bone: bones['jet' + i], kind: f.kind, size: f.size, index: i })),
+    at: -9, vel: new THREE.Vector3(), slow: new THREE.Vector3(), phase: 0, feet: [newFoot(), newFoot()], airT: 0, air: 0, fallen: 0, landT: 9, landed: 0, recoil: 0, calm: 9,
+    w: Object.fromEntries(POSES.map((p) => [p, 0])), dip: [0, 0], hitX: [0, 0], hitZ: [0, 0], turnLag: [0, 0], turn: 0, yaw: 0, step: 0, acts: {}, suitT: 1, fresh: true, jet: { hand: 0, foot: 0, back: 0 }, aux: {},
   } satisfies Rig;
   return avatar;
 }

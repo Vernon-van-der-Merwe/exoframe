@@ -197,7 +197,6 @@ export class Fx {
     for (let i = 0; i < 26; i++) {
       this.add({ shape: PUFF, p: new THREE.Vector3(feet.x + rand(-0.4, 0.4), feet.y + rand(0, 1.8), feet.z + rand(-0.4, 0.4)), v: new THREE.Vector3(rand(-0.7, 0.7), rand(0.6, 3), rand(-0.7, 0.7)), light: true, color: hot(i % 3 ? red : 0xffb070, 5), life: rand(0.6, 1.5), size: [0.09, 0.01], drag: 0.8, wait: rand(0, 0.12) });
     }
-    this.scrap(mid, 10, new THREE.Color(0x2c3329), 5, 0.2);
   }
 
   suitDrop(feet: THREE.Vector3, color: number) {
@@ -208,7 +207,8 @@ export class Fx {
     b.mesh.material.uniforms.color.value.copy(tint);
     b.mesh.visible = true;
     this.jolt(feet, 26, 0.6);
-    this.flash(feet.clone().setY(feet.y + 1.6), tint, 170, 0.6);
+    const own = this.close(feet);
+    this.flash(feet.clone().setY(feet.y + 1.6), tint, own ? 14 : 170, own ? 0.25 : 0.6);
     // The pod streaks in, then the ground answers
     this.add({ shape: STREAK, p: feet.clone().setY(feet.y + 60), v: new THREE.Vector3(0, -600, 0), color: hot(tint, 9), life: 0.1, size: [0.5, 0.5], length: 30 });
     const g = feet.clone().setY(feet.y + 0.07);
@@ -233,7 +233,7 @@ export class Fx {
     const mid = feet.clone().setY(feet.y + 1.2);
     const tint = new THREE.Color(color);
     this.jolt(mid, 22, 0.7);
-    this.flash(mid, tint, 150, 0.45);
+    this.flash(mid, tint, this.close(feet) ? 14 : 150, this.close(feet) ? 0.2 : 0.45);
     this.add({ shape: FLASH, p: mid, color: hot(tint, 1.7), life: 0.2, size: [1.2, 2.1] });
     this.add({ shape: HALO, p: mid, color: hot(tint, 4), life: 0.35, size: [0.5, 4] });
     this.add({ shape: RING, p: feet.clone().setY(feet.y + 0.07), color: hot(tint, 3), life: 0.5, size: [0.5, 4.4] });
@@ -247,8 +247,43 @@ export class Fx {
     }
     this.sparks(mid, UP, hot(tint, 6), 30, 0.1, 15);
     this.sparks(mid, UP, hot(0xffc070, 6), 14, 0.3, 10);
-    this.scrap(mid, 20, tint, 9, 0.34);
+    // The plates themselves fly off too, see plates.ts; these are the splinters
+    this.scrap(mid, 8, tint, 9, 0.2);
     this.say(feet.clone().setY(feet.y + 3.2), ['KRUNCH!'], 1.2);
+  }
+
+  /** One piece of a suit closing: a snap of light and a few sparks. */
+  lockOn(p: THREE.Vector3, color: number, big: boolean) {
+    const away = p.distanceTo(this.camera.position);
+    if (away < 1.4 || away > 45) return;
+    p = p.clone();
+    this.add({ shape: HALO, p, color: hot(color, 1.5), life: 0.14, size: [0.08, big ? 0.7 : 0.36] });
+    this.sparks(p, UP, hot(color, 5), (big ? 9 : 4) * (this.low ? 0.5 : 1), 0.3, big ? 5 : 3.4);
+  }
+
+  /** An armour plate tearing off. */
+  plateOff(p: THREE.Vector3, color: number) {
+    const away = p.distanceTo(this.camera.position);
+    if (away < 1.4 || away > 60) return;
+    p = p.clone();
+    this.add({ shape: FLASH, p, color: hot(0xffc21f, 1.5), life: 0.1, size: [0.2, 0.5] });
+    this.sparks(p, UP, hot(color, 5), 5, 0.4, 7);
+    this.sparks(p, UP, hot(0xffb060, 6), 7 * (this.low ? 0.5 : 1), 0.4, 6);
+  }
+
+  /** A heavy foot, or a suit landing: dust kicked out along the ground. `power` is about 0.2 for a step, up to 2. */
+  stomp(feet: THREE.Vector3, power: number) {
+    const away = feet.distanceTo(this.camera.position);
+    if (away > 40 || power < 0.15) return;
+    this.jolt(feet, 8 + power * 8, 0.1 * power);
+    const n = Math.round(Math.min(12, 2 + power * 6) * (this.low ? 0.5 : 1));
+    const start = rand(0, 6);
+    for (let i = 0; i < n; i++) {
+      const a = start + (i / n) * Math.PI * 2;
+      const d = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+      this.add({ shape: PUFF, p: feet.clone().addScaledVector(d, 0.25).setY(feet.y + 0.08), v: d.multiplyScalar(1.5 + power * 2.6).setY(0.5), color: new THREE.Color(0.55, 0.53, 0.62), life: 0.25 + 0.15 * Math.min(1, power), size: [0.06, 0.12 + 0.13 * Math.min(1.4, power)], drag: 4.5 });
+    }
+    if (power > 1) this.add({ shape: RING, p: feet.clone().setY(feet.y + 0.06), color: new THREE.Color(0.7, 0.65, 0.6), life: 0.3, size: [0.3, 1.3 + power] });
   }
 
   airJump(feet: THREE.Vector3, color: number) {
@@ -340,6 +375,11 @@ export class Fx {
   private jolt(p: THREE.Vector3, reach: number, amount: number) {
     const near = 1 - p.distanceTo(this.camera.position) / reach;
     if (near > 0) this.shake = Math.min(1, this.shake + amount * near * near);
+  }
+
+  /** Whether it happens to this player, or as good as: a bright light there would hide the fight. */
+  private close(feet: THREE.Vector3) {
+    return feet.distanceToSquared(this.camera.position) < 12;
   }
 
   /** How far below a point the ground is. */

@@ -121,3 +121,39 @@ export const fps = (page) =>
         step();
       }),
   );
+
+/** Takes over the frame clock, so a moment can be looked at frame by frame. Call before opening the page, then `hold()`. */
+export async function clock(page) {
+  await page.addInitScript(() => {
+    const real = window.requestAnimationFrame.bind(window);
+    let held = false;
+    let now = 0;
+    let owed = 0;
+    let done;
+    window.requestAnimationFrame = (f) =>
+      real((t) => {
+        if (!held) return f((now = t));
+        const step = Math.min(owed, 1000 / 60);
+        owed -= step;
+        f((now += step));
+        if (owed <= 0 && done) {
+          done();
+          done = undefined;
+        }
+      });
+    window.exoClock = { hold: () => void (held = true), run: (ms) => new Promise((ok) => ((owed = ms), (done = ok))) };
+  });
+  return { hold: () => page.evaluate(() => exoClock.hold()), run: (ms) => page.evaluate((n) => exoClock.run(n), ms) };
+}
+
+/** Puts pictures side by side in one file. `shots` are [label, png buffer]. */
+export async function sheet(page, shots, path, columns = 4, width = 480) {
+  const tab = await page.context().browser().newPage();
+  await tab.setViewportSize({ width: columns * width, height: 200 });
+  await tab.setContent(
+    `<style>body{margin:0;display:grid;grid-template-columns:repeat(${columns},1fr);background:#111;color:#fff;font:14px sans-serif}figure{margin:0;position:relative}img{width:100%;display:block}figcaption{position:absolute;left:6px;top:4px;text-shadow:0 0 3px #000}</style>` +
+      shots.map(([label, png]) => `<figure><img src="data:image/png;base64,${png.toString('base64')}"><figcaption>${label}</figcaption></figure>`).join(''),
+  );
+  await tab.screenshot({ path, fullPage: true });
+  await tab.close();
+}

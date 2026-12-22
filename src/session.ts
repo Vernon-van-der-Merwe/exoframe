@@ -13,7 +13,7 @@ import { send, share } from './net.ts';
 import { placeDrones, removeFighter, addFighter } from './fighters.ts';
 import { castRay, hurt, slam, spawnRocket, onKill, respawn } from './combat.ts';
 import { suitFx, loseSuit, dropField } from './skills.ts';
-import { recoil } from './animate.ts';
+import { clearBodies, shotBy } from './bodies.ts';
 import { play } from './sound.ts';
 import { fields } from './rules.ts';
 
@@ -47,8 +47,7 @@ export const bots = new Bots({
     fx.shot(o, ends, w.color, w.casing);
     play('shot', { kind: w.name, at: o });
     send('shot', { o: arr(o), e: ends.map(arr), c: w.color, w: w.name, by });
-    const shooter = remotes.get(by);
-    if (shooter) recoil(shooter.avatar);
+    shotBy(by, o, ends, w.name);
   },
   slam: (p, fell, by) => slam(p, fell, by),
   field: (p, owner) => {
@@ -207,6 +206,7 @@ function switchMap(id: string, restart = hosting()) {
     (r.mesh.material as THREE.Material).dispose();
   }
   fields.length = 0;
+  clearBodies();
   if (restart) {
     S.match = { ...S.match, phase: 'warmup', left: 0 };
     if (S.online) setState('match', S.match, true);

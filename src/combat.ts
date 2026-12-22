@@ -15,8 +15,8 @@ import { drones, dronesActive } from './fighters.ts';
 import { loseSuit } from './skills.ts';
 import { pushMe } from './movement.ts';
 import { settle } from './body.ts';
-import { firstPerson, kick, fwd, right, flat, camPos, pivot, tmp, tmp2, myAvatar } from './view.ts';
-import { recoil } from './animate.ts';
+import { firstPerson, kick, fwd, right, flat, camPos, pivot, tmp, tmp2 } from './view.ts';
+import { blastAt, launched, shotBy } from './bodies.ts';
 import { play } from './sound.ts';
 
 /** Flying flat out takes both hands. Hovering, gliding, rising and dashing leave them free. */
@@ -198,7 +198,7 @@ export function fire(w: Weapon, spreadMul = 1) {
   for (const [id, dmg] of dealt) damagePlayer(id, dmg);
   fx.shot(muzzle, ends, w.color, w.casing);
   send('shot', { o: arr(muzzle), e: ends.map(arr), c: w.color, w: w.name });
-  recoil(myAvatar);
+  shotBy(me.id, muzzle, ends, w.name);
   kick(0.08);
   play('shot', { kind: w.name });
 }
@@ -217,7 +217,6 @@ export function launch(kind: number, spread = 0) {
   if (kind >= 2) d.setY(d.y + (kind === 2 ? 0.18 : 0.08)).normalize();
   spawnRocket(muzzle.clone(), d, true, me.id, kind);
   send('rocket', { o: arr(muzzle), d: [+d.x.toFixed(3), +d.y.toFixed(3), +d.z.toFixed(3)], k: kind });
-  recoil(myAvatar, 1.6);
   kick(0.12);
   play('launch', { kind });
 }
@@ -234,12 +233,14 @@ export function spawnRocket(pos: THREE.Vector3, dir: THREE.Vector3, auth: boolea
   mesh.position.copy(pos);
   scene.add(mesh);
   rockets.push({ mesh, pos, vel: dir.clone().multiplyScalar(P.speed), dir: dir.clone(), auth, ownerId, life: 4, kind });
+  launched(ownerId, kind);
 }
 
 export function explode(p: THREE.Vector3, auth: boolean, kind: number, owner: string) {
   const radius = (PROJ[kind] ?? PROJ[0]).splash;
   fx.explosion(p, radius, kind);
   play('explode', { kind, at: p });
+  blastAt(p, kind, owner);
   if (!auth) return;
   const byMe = owner === me.id;
   for (const [id, r] of remotes) {

@@ -455,6 +455,35 @@ export const RECIPES: Record<string, Recipe> = {
       k.crackle(0.08, 0.5, 9, 0.14, 1700);
     },
   },
+  // ---- A suit's pieces: each closes with a latch and a short servo; chest and helmet with a seal. Plates tear off
+  lock: {
+    group: 'body', length: 0.22, loud: -23, takes: 5, drive: 1.5,
+    make(k) {
+      k.clank(0.002, k.near(980, 0.2), 0.05, 0.3);
+      k.clank(0.034, k.near(620, 0.15), 0.07, 0.34);
+      k.tone({ d: 0.07, g: 0.7, f: k.near(170), f2: 62 });
+      k.tone({ t: 0.03, d: 0.13, a: 0.02, g: 0.1, wave: 'sawtooth', f: k.near(520, 0.2), f2: 880, lp: 2600 });
+    },
+  },
+  'lock:big': {
+    group: 'body', length: 0.6, loud: -18, takes: 2, drive: 1.8,
+    make(k) {
+      k.tone({ d: 0.2, g: 1.1, f: k.near(120), f2: 40 });
+      k.clank(0.002, k.near(420), 0.16, 0.4);
+      k.clank(0.05, k.near(730), 0.08, 0.26);
+      k.noise({ t: 0.07, d: 0.4, a: 0.03, g: 0.28, type: 'highpass', f: 3400 });
+    },
+  },
+  shed: {
+    group: 'body', length: 0.6, loud: -18, takes: 4, drive: 2.2,
+    make(k) {
+      k.noise({ d: 0.07, g: 1, type: 'bandpass', f: k.near(1900, 0.2), f2: 700, q: 0.8 });
+      k.clank(0.004, k.near(540, 0.2), 0.2, 0.5);
+      k.tone({ d: 0.12, g: 0.7, f: k.near(150), f2: 50 });
+      k.clank(0.3, k.near(890, 0.2), 0.09, 0.14);
+      k.crackle(0.03, 0.35, 7, 0.16, 2600);
+    },
+  },
   pad: {
     group: 'boom', length: 0.8, loud: -19, takes: 2, drive: 1.5,
     make(k) {

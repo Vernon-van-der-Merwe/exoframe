@@ -2,11 +2,13 @@
 import * as THREE from 'three';
 import { SIZES, SUITS, type SuitId } from './suits.ts';
 import { rayWorld } from './world.ts';
-import { buildAvatar, disposeAvatar, setFlames, setGhost, makeShield } from './models.ts';
+import { buildAvatar, disposeAvatar, fitShield, setGhost, makeShield } from './models.ts';
 import { animateAvatar } from './animate.ts';
 import { me, S, settings } from './state.ts';
 import { scene, camera, fx, mood } from './scene.ts';
 import { makeGun, SIGHT } from './gun.ts';
+import { makeVisor, plateOf, poseHands, seamOf } from './hands.ts';
+import { burst } from './plates.ts';
 
 export const myHolder = new THREE.Group();
 
@@ -31,7 +33,11 @@ const gun = makeGun(me.color);
 
 viewGun.add(gun.group);
 
-camera.add(viewGun);
+camera.add(viewGun, ...gun.hands.map((h) => h.group));
+
+const visor = makeVisor();
+
+camera.add(visor.group);
 
 scene.add(camera);
 
@@ -74,10 +80,14 @@ const pose = { aim: 0, run: 0, slide: 0, heat: 0 };
 let stride = 0;
 let last = { now: 0, yaw: 0, pitch: 0, hurt: 0 };
 
-/** Rebuilds the local player's model after a suit change. */
-export function showMySuit() {
+/** Rebuilds the local player's model after a suit change. A suit that `burst` leaves its plates flying. */
+export function showMySuit(broken = false) {
+  if (broken) burst(myAvatar, me.vel);
   myAvatar = swapAvatar(myHolder, myAvatar, me.suit, me.color);
   ghost = false;
+  fitShield(myShield, me.suit);
+  gun.paint(plateOf(), seamOf());
+  visor.paint(plateOf(), seamOf());
 }
 
 /** Recoil from firing. The view never turns, so shots still land on the crosshair. */
@@ -172,16 +182,20 @@ export function updateCamera() {
   myHolder.rotation.y = me.yaw;
   myHolder.visible = camOut > 0 && !me.dead && dist > 1.2;
   myShield.visible = me.fortT > 0;
-  animateAvatar(myAvatar, me, S.now);
-  setFlames(myAvatar, me.thrusting, S.now);
+  // Also while it still goes on out of sight, so its pieces are heard as they lock
+  if (camOut > 0 || (me.suitT < 1 && !me.dead)) animateAvatar(myAvatar, me, S.now, { armour: me.armor / (SUITS[me.suit].armor || 1), fort: me.fortT > 0, over: me.overT > 0 });
   const cloaked = me.cloakT > 0;
   if (cloaked !== ghost) {
     ghost = cloaked;
     setGhost(myAvatar, cloaked);
   }
 
-  viewGun.visible = fp && !me.dead;
+  // The view passes out through the helmet: hands and gun stay behind in the suit
+  viewGun.visible = fp && !me.dead && camOut < 0.12;
   if (viewGun.visible) poseGun();
+  for (const h of gun.hands) h.group.visible = viewGun.visible;
+  poseHands(gun, viewGun, NEAR, viewGun.visible);
+  visor.pose(me.suit === 'marine' || me.dead ? 0 : me.suitT, camOut, camera);
 }
 
 let baseFov = 82;
