@@ -76,9 +76,9 @@ test('Kestrel bots fly on energy, and heavy ground keeps them down', () => {
   const airtime = (heavy: boolean) => {
     const pos = v(38, 0, -30);
     const bots = new Bots({
-      actors: () => [{ id: 'x', pos, dead: false, protected: false, cloaked: false, suit: 'marine' }],
+      actors: () => [{ id: 'x', pos, dead: false, protected: false, cloaked: false, suit: 'marine', yaw: 0, armor01: 0 }],
       ray: () => ({ t: 1 }),
-      hurt: () => {}, shot: () => {}, launch: () => {}, slam: () => {}, field: () => {}, suitFx: () => {}, killed: () => {},
+      hurt: () => {}, shot: () => {}, launch: () => {}, slam: () => {}, field: () => {}, suitFx: () => {}, broke: () => {}, killed: () => {},
     });
     bots.setCount(1);
     const [b] = bots.list;

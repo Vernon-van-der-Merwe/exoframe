@@ -1,7 +1,8 @@
-/** Rules shared by people, bots and the simulation: how shots spread, what blasts do, and heavy ground. Pure. */
+/** Rules shared by people, bots and the simulation: how shots spread, what hits and blasts do, how suits are earned, and heavy ground. Pure. */
 import * as THREE from 'three';
-import { PROJ, SLAM, type Weapon } from './suits.ts';
+import { PROJ, SLAM, SUITS, type SuitId, type Weapon } from './suits.ts';
 import { rayWorld } from './world.ts';
+import { mechOutside } from './nav.ts';
 
 const DOWN = new THREE.Vector3(0, -1, 0);
 
@@ -19,28 +20,128 @@ export function pelletDir(aim: THREE.Vector3, w: Weapon, i: number, mul = 1): TH
   return d.normalize();
 }
 
-export interface Blast {
-  dmg: number;
-  /** speed added to whoever is caught, for projectiles that push */
+// ---- damage
+
+/** What a hit is worth. The one who is hit knows best whether they still wear a suit, so both numbers are sent. */
+export interface Harm {
+  /** to someone on foot */
+  foot: number;
+  /** to a suit's armour */
+  suit: number;
+  /** it landed on the weak spot, which is already counted in `suit` */
+  back?: boolean;
+  /** speed added to whoever is caught, for blasts that push */
   push?: THREE.Vector3;
 }
 
+/** Extra damage a suit takes from behind. */
+export const WEAK = 1.5;
+
+/** Whether something at `from` is behind someone facing `yaw`: within 65 degrees of straight behind. */
+export function isBehind(yaw: number, feet: THREE.Vector3, from: THREE.Vector3) {
+  const dx = from.x - feet.x;
+  const dz = from.z - feet.z;
+  return Math.sin(yaw) * dx + Math.cos(yaw) * dz > Math.cos((65 * Math.PI) / 180) * Math.hypot(dx, dz);
+}
+
+/** What so many pellets of a weapon do, from in front or from behind. */
+export const shotHarm = (w: Weapon, pellets: number, back: boolean): Harm => ({ foot: w.damage * pellets, suit: Math.round(w.vsSuit * pellets * (back ? WEAK : 1)), back });
+
+interface Tough {
+  suit: SuitId;
+  suitT: number;
+  armor: number;
+  hp: number;
+}
+
+/** Takes a hit off someone's armour or health. `cut` is the share of it that gets past a shield. */
+export function soak(who: Tough, harm: Harm, cut = 1): 'held' | 'broke' | 'died' {
+  let foot = Math.round(harm.foot * cut);
+  if (who.suit !== 'marine') {
+    const suit = Math.round(harm.suit * cut);
+    who.armor -= suit;
+    if (who.suitT >= 1) return who.armor <= 0 ? 'broke' : 'held';
+    // Half in a suit: what the pieces so far do not stop goes through
+    const past = suit ? Math.max(0, -who.armor) / suit : 1;
+    who.armor = Math.max(0, who.armor);
+    foot = Math.round(foot * past);
+  }
+  who.hp -= foot;
+  return who.hp <= 0 ? 'died' : 'held';
+}
+
+/** What a hit takes off someone, as well as others can tell. */
+export const worth = (harm: Harm, suit: SuitId, suitT: number) => (suit !== 'marine' && suitT >= 1 ? harm.suit : harm.foot);
+
+// ---- earning suits
+
+export const CHARGE = {
+  /** per second on foot, and alone in the core */
+  slow: 1,
+  core: 9,
+  /** more per second when everyone else wears a suit, less when only some do */
+  answer: 6,
+  /** per point of damage done on foot */
+  damage: 0.15,
+  /** for breaking a suit and for killing someone, on foot and from inside a suit */
+  broke: [50, 30],
+  kill: [35, 5],
+  /** the most a suit's wearer can save up for the next one, and the most scrapping gives back */
+  saved: 60,
+  scrap: 50,
+} as const;
+
+/** Charge per second on foot. Every enemy in a suit speeds it up, so a suit can be answered with a suit. */
+export const chargeRate = (aloneInCore: boolean, suited: number, enemies: number) =>
+  (aloneInCore ? CHARGE.core : CHARGE.slow) + (suited ? CHARGE.answer * Math.sqrt(suited / enemies) : 0);
+
+/** Someone's charge after breaking a suit or killing someone. */
+export function reward(who: { suit: SuitId; charge: number }, what: 'broke' | 'kill') {
+  const suited = who.suit !== 'marine';
+  who.charge = Math.min(suited ? CHARGE.saved : 100, who.charge + CHARGE[what][suited ? 1 : 0]);
+}
+
+/** Charge after scrapping a suit: what was saved up, and up to half for the armour left. */
+export const scrapped = (who: { suit: SuitId; charge: number; armor: number }) =>
+  Math.min(CHARGE.saved, Math.round(who.charge + (Math.max(0, who.armor) / SUITS[who.suit].armor) * CHARGE.scrap));
+
+// ---- blasts
+
+/** Whether someone is indoors, where no mech can follow. Standing in a doorway does not count. */
+export const sheltered = (feet: THREE.Vector3) => !mechOutside(feet);
+/** Share of a suit's explosives that reaches people indoors. */
+export const INDOORS = 0.3;
+
+const probe = new THREE.Vector3();
+const ray = new THREE.Vector3();
+/** Whether a blast has a clear way to any part of a body. */
+function reaches(p: THREE.Vector3, feet: THREE.Vector3, height: number) {
+  return [0.3, height / 2, height - 0.2].some((h) => {
+    ray.copy(probe.set(feet.x, feet.y + h, feet.z)).sub(p);
+    const far = ray.length();
+    return far < 0.1 || rayWorld(p, ray.divideScalar(far)) > far - 0.05;
+  });
+}
+
 /** What an explosion at `p` does to someone standing at `feet`, or undefined when out of reach. */
-export function blast(kind: number, p: THREE.Vector3, feet: THREE.Vector3, own: boolean, height = 1.8): Blast | undefined {
+export function blast(kind: number, p: THREE.Vector3, feet: THREE.Vector3, own: boolean, height = 1.8): Harm | undefined {
   const P = PROJ[kind] ?? PROJ[0];
   // From the nearest part of the body's middle line, so a tall body is not safe from what goes off at its feet
   const away = feet.clone().setY(Math.max(feet.y + 0.9, Math.min(feet.y + height - 0.9, p.y))).sub(p);
   const near = 1 - 0.6 * (away.length() / P.splash);
   if (near <= 0.4) return;
-  const dmg = Math.round(P.damage * near * (own ? 0.4 : 1));
-  if (!P.push) return { dmg };
+  // Walls stop it, and what a suit fires does little to people indoors
+  if (!reaches(p, feet, height)) return;
+  const mul = near * (own ? 0.4 : 1) * (P.heavy && height < 2 && sheltered(feet) ? INDOORS : 1);
+  const harm: Harm = { foot: Math.round(P.damage * mul), suit: Math.round(P.vsSuit * mul) };
+  if (!P.push) return harm;
   const push = away.setY(0);
-  if (push.lengthSq() > 0.01) push.normalize().multiplyScalar(P.push * near);
-  return { dmg, push: push.setY(P.push * 0.9) };
+  if (push.lengthSq() > 0.01) push.normalize().multiplyScalar(P.push * mul);
+  return { ...harm, push: push.setY(P.push * 0.9 * (mul / near)) };
 }
 
 /** What a Bastion landing at `p` after falling at speed `fell` does to someone at `feet`, or undefined when out of reach. */
-export function slamAt(fell: number, p: THREE.Vector3, feet: THREE.Vector3): Blast | undefined {
+export function slamAt(fell: number, p: THREE.Vector3, feet: THREE.Vector3): Harm | undefined {
   const hard = Math.min(1, fell / SLAM.from - 1);
   const at = ([low, high]: readonly [number, number]) => low + (high - low) * hard;
   const away = feet.clone().sub(p);
@@ -49,7 +150,8 @@ export function slamAt(fell: number, p: THREE.Vector3, feet: THREE.Vector3): Bla
   const near = 1 - 0.5 * (away.setY(0).length() / at(SLAM.radius));
   if (near <= 0.5) return;
   const push = away.lengthSq() > 0.01 ? away.normalize() : away.set(0, 0, 0);
-  return { dmg: Math.round(at(SLAM.damage) * near), push: push.multiplyScalar(at(SLAM.push) * near).setY(at(SLAM.push) * 0.7) };
+  const dmg = Math.round(at(SLAM.damage) * near);
+  return { foot: dmg, suit: dmg, push: push.multiplyScalar(at(SLAM.push) * near).setY(at(SLAM.push) * 0.7) };
 }
 
 // ---- heavy ground: the Gyre's ability
