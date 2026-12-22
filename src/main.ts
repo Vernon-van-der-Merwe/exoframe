@@ -4,7 +4,8 @@ import { render, fx } from './scene.ts';
 import { drawMatch, drawScore, drawHud } from './hud.ts';
 import { sync } from './net.ts';
 import { startMenu, updateMenu } from './menu.ts';
-import { bots, updateBots, tickMatch } from './session.ts';
+import { pulse } from './online.ts';
+import { bots, lastTick, updateBots, tickMatch } from './session.ts';
 import { updateRemotes, updateDrones } from './fighters.ts';
 import { updateBodies } from './bodies.ts';
 import { updateGun, updateRockets, applyDamage, respawn } from './combat.ts';
@@ -76,6 +77,8 @@ function unseen() {
   }
   last = t;
   sync();
+  if (t - lastTick >= 250) tickMatch();
+  pulse();
 }
 
 // A hidden page draws no frames, but the others in the room still see and shoot this player, and may rely on this page

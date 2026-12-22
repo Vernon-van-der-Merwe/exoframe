@@ -8,10 +8,10 @@ import { RoomObject } from '../server/worker.ts';
 function setUp() {
   let t = 0;
   const room = new Room(() => t);
-  const come = (id: string, { key = id, fresh = false } = {}) => {
+  const come = (id: string, { key = id, fresh = false, build = '' } = {}) => {
     const mail: Record<string, unknown>[] = [];
     const p = { id, mail, closed: '', visit: undefined as ReturnType<Room['enter']>, say: (to: string[], item: unknown) => p.visit!.hear(JSON.stringify({ say: [[to, item]] })) };
-    p.visit = room.enter({ send: (text) => mail.push(JSON.parse(text)), close: (_, why) => (p.closed = why) }, id, key, fresh);
+    p.visit = room.enter({ send: (text) => mail.push(JSON.parse(text)), close: (_, why) => (p.closed = why) }, id, key, fresh, undefined, build);
     return p;
   };
   /** Time goes by while these people answer the server. */
@@ -73,7 +73,7 @@ test('someone the others miss is looked for: still there or taken out soon', () 
   const [a, b] = [come(ANN), come(BEN)];
   pass(2, b);
   b.visit!.hear(JSON.stringify({ miss: ANN }));
-  assert.deepEqual(a.mail.at(-1), {});
+  assert.deepEqual(a.mail.at(-1), { host: a.id });
   pass(1, a, b);
   pass(5, b);
   assert.equal(a.closed, '');
@@ -146,4 +146,65 @@ test('a counter that fails once does not end a match, one that stays silent does
   answer = fails;
   for (let i = 0; i < 4; i++) await object.report();
   assert.deepEqual(closed, ['spent']);
+});
+
+test('everyone in a room has the same version of the game, and an empty room takes any', () => {
+  const { room, come } = setUp();
+  const a = come('annannann', { build: 'old' });
+  assert.equal(come('benbenben', { build: 'new' }).closed, 'version');
+  assert.equal(come('casCasCas').closed, 'version');
+  assert.equal(come('dandandan', { build: 'old' }).closed, '');
+  assert.equal(a.mail.filter((m) => m.in).length, 1);
+  a.visit!.lost(false);
+  assert.equal(come('annannann', { build: 'old' }).closed, '');
+  for (const p of [...room.people.values()]) come(p.id, { build: 'old' }).visit!.lost(true);
+  assert.equal(room.people.size, 0);
+  assert.equal(come('benbenben', { build: 'new' }).closed, '');
+});
+
+test('a host who stops answering is replaced soon, by whoever noticed, and comes back as one of the others', () => {
+  const { room, come, pass } = setUp();
+  const [a, b, c] = ['annannann', 'benbenben', 'casCasCas'].map((id) => come(id));
+  pass(3, a, b, c);
+  const doubt = (p: typeof b) => p.visit!.hear(JSON.stringify({ doubt: a.id }));
+  // One who answers stays the host, however often someone else cannot hear them
+  for (let i = 0; i < 5; i++) {
+    doubt(c);
+    assert.deepEqual(a.mail.at(-1), { awake: true });
+    a.visit!.hear('{}');
+    pass(1, b, c);
+  }
+  assert.equal(room.host, a.id);
+  doubt(c);
+  pass(1, b, c);
+  doubt(c);
+  assert.equal(room.host, c.id);
+  for (const p of [a, b, c]) assert.equal(p.mail.filter((m) => m.host === c.id && !m.hi).length, 1);
+  assert.ok(room.people.has(a.id));
+  a.visit!.hear('{}');
+  assert.equal(room.host, c.id);
+  // Awake again, and unsure whether they missed something
+  doubt(a);
+  assert.deepEqual(a.mail.at(-1), { host: c.id });
+  assert.equal(room.host, c.id);
+});
+
+test('a host whose page goes to sleep passes it on at once, never to someone asleep, and keeps it when alone', () => {
+  const { room, come } = setUp();
+  const rest = (p: { visit: ReturnType<Room['enter']> }) => p.visit!.hear('{"rest":true}');
+  const a = come('annannann');
+  rest(a);
+  assert.equal(room.host, a.id);
+  const b = come('benbenben');
+  rest(a);
+  assert.equal(room.host, b.id);
+  // Ann still sleeps
+  rest(b);
+  assert.equal(room.host, b.id);
+  a.visit!.hear('{}');
+  rest(b);
+  assert.equal(room.host, a.id);
+  // Only the host can pass it on
+  rest(b);
+  assert.equal(room.host, a.id);
 });

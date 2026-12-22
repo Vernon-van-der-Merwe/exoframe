@@ -7,11 +7,11 @@ import { REFUSED, Room } from '../server/room.ts';
 
 /**
  * What the server does. Tests change `mode`: 'up', 'down' (turns everyone away), 'silent' (never answers) or 'spent' (the
- * day's allowance is used up). `net` is the way to the server and `direct` the one between two players, each one way:
+ * day's allowance is used up). `messages` counts what the server heard, and `by` the same for each player. `net` is the way to the server and `direct` the one between two players, each one way:
  * milliseconds, how much more at worst, and the share that gets lost. Without `direct` nothing is in between, and with
  * 'none' players cannot reach each other. `apart` says so for two players by their ids.
  */
-export const service = { mode: 'up', opened: 0, messages: 0, bytes: 0, net: { delay: 20, jitter: 0, loss: 0 }, direct: undefined, apart: () => false };
+export const service = { mode: 'up', opened: 0, messages: 0, bytes: 0, by: {}, net: { delay: 20, jitter: 0, loss: 0 }, direct: undefined, apart: () => false };
 
 const rooms = new Map();
 /** open connections by the player's id */
@@ -27,6 +27,9 @@ export function dropAll() {
   rooms.clear();
   for (const c of [...open.values()]) cut(c);
 }
+
+/** Whether the server has a connection to this person. */
+export const connected = (id) => open.has(id);
 
 /** Cuts one person off from the server, by their id in the game. */
 export function drop(id) {
@@ -49,7 +52,7 @@ function line(deliver) {
   };
 }
 
-/** Answers every room connection this page makes. */
+/** Answers every room connection this page makes. With `page.build` it passes for another version of the game. */
 export async function standIn(page) {
   // Playwright does not say that a socket is gone when its page is closed or loads again
   const mine = new Set();
@@ -61,12 +64,12 @@ export async function standIn(page) {
   page.on('request', (r) => r.isNavigationRequest() && r.frame() === page.mainFrame() && leave());
   page.on('domcontentloaded', () => page.url() === 'about:blank' && leave());
   await page.routeWebSocket(/:8787\/room\//, (ws) => {
-    const c = connect(ws);
+    const c = connect(ws, page.build);
     if (c) mine.add(c);
   });
 }
 
-function connect(ws) {
+function connect(ws, build) {
   const url = new URL(ws.url());
   const code = url.pathname.split('/')[2];
   const id = url.searchParams.get('id');
@@ -79,13 +82,14 @@ function connect(ws) {
     service.bytes += text.length;
     ws.send(text);
   });
-  const visit = rooms.get(code).enter({ send: out, close: (code, reason) => ws.close({ code, reason }) }, id, url.searchParams.get('key'), url.searchParams.has('new'));
+  const visit = rooms.get(code).enter({ send: out, close: (code, reason) => ws.close({ code, reason }) }, id, url.searchParams.get('key'), url.searchParams.has('new'), undefined, build ?? url.searchParams.get('build') ?? '');
   if (!visit) return;
   const c = { ws, lost: (left) => (open.get(id) === c && open.delete(id), visit.lost(left)) };
   open.set(id, c);
   const up = line(async (text) => visit.hear(text));
   ws.onMessage((text) => {
     service.messages++;
+    service.by[id] = (service.by[id] ?? 0) + 1;
     service.bytes += text.length;
     up(text.includes('candidate') ? JSON.stringify(detour(id, JSON.parse(text))) : text);
   });
