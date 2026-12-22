@@ -74,11 +74,11 @@ test('breaking a suit pays, hunting people from inside one hardly does, and save
   assert.equal(scrapped({ suit: 'bastion', charge: 60, armor: SUITS.bastion.armor }), CHARGE.saved, 'never enough for the next suit at once');
 });
 
-test('no suit weapon is better against people than against suits, and the piercer breaks any suit in 4 or 5 hits, and in 3 from behind', () => {
+test('no suit weapon is better against people than against suits, and the piercer breaks any suit in 4 to 6 hits, and in 3 or 4 from behind', () => {
   for (const s of mechs) {
     assert.ok(SUITS[s].weapon.vsSuit > SUITS[s].weapon.damage, s);
     const [front, back] = [false, true].map((b) => Math.ceil(SUITS[s].armor / shotHarm(PIERCER, 1, b).suit));
-    assert.ok(front >= 4 && front <= 5 && back === 3, `${s}: ${front} and ${back}`);
+    assert.ok(front >= 4 && front <= 6 && back >= 3 && back <= 4, `${s}: ${front} and ${back}`);
   }
 });
 

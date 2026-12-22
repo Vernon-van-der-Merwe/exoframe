@@ -147,7 +147,7 @@ export const SUITS: Record<SuitId, SuitDef> = {
     name: 'Kestrel',
     role: 'Flight suit',
     color: 0x35b8ff,
-    armor: 460,
+    armor: 450,
     speed: 9,
     sprint: 1.35,
     jump: 9,
@@ -167,7 +167,7 @@ export const SUITS: Record<SuitId, SuitDef> = {
     name: 'Bastion',
     role: 'Heavy armor',
     color: 0xff8a3d,
-    armor: 560,
+    armor: 530,
     speed: 5.8,
     sprint: 1.6,
     jump: 7,
@@ -207,7 +207,7 @@ export const SUITS: Record<SuitId, SuitDef> = {
     name: 'Gyre',
     role: 'Gravity control',
     color: 0xa8e03a,
-    armor: 520,
+    armor: 500,
     speed: 7.5,
     sprint: 1.55,
     jump: 8.5,
@@ -247,7 +247,7 @@ export const SUIT_UP = 1.2;
 export const GAUNTLETS = 0.5;
 
 /** The other gun carried on foot, against suits: one heavy dart, then a long reload. */
-export const PIERCER: Weapon = { name: 'Piercer', damage: 15, vsSuit: 125, rate: 3, spread: 0.002, pellets: 1, range: 200, color: 0xff5ad1, mag: 1, reload: 1.9, casing: 0.12 };
+export const PIERCER: Weapon = { name: 'Piercer', damage: 15, vsSuit: 100, rate: 3, spread: 0.002, pellets: 1, range: 200, color: 0xff5ad1, mag: 1, reload: 1.9, casing: 0.12 };
 
 /** Wraith's secondary. */
 export const SLUG: Weapon = { name: 'Slug', damage: 32, vsSuit: 75, rate: 1, spread: 0, pellets: 1, range: 220, color: 0xffffff, mag: 1, reload: 0, head: 1.5 };
@@ -303,7 +303,7 @@ const dash = (text: string): KitEntry => ({ key: 'C', name: 'Dash', desc: `${tex
 export const KIT_INFO: Record<SuitId, KitEntry[]> = {
   marine: [
     { key: 'Left click', name: 'Carbine', desc: 'Light automatic rifle for people. Hits to the head do over half as much again. Weak against suits.' },
-    { key: 'Q', name: 'Piercer', desc: 'One-shot gun that breaks a suit in four or five hits, or in three from behind, where the red light is.' },
+    { key: 'Q', name: 'Piercer', desc: 'One-shot gun that breaks a suit in four to six hits, or in three or four from behind, where the red light is.' },
     { key: 'R', name: 'Reload', desc: 'Works on the move. Swapping guns or throwing a grenade stops it.' },
     { key: 'Right click', name: 'Aim', desc: 'Hold to zoom in and tighten your spread.' },
     { key: 'E', name: 'Frag grenade', desc: 'Lobbed explosive that goes off on impact. 8s cooldown.' },
