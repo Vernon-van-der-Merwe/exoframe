@@ -93,7 +93,7 @@ export function simulate(count: number, seconds: number, level = 1) {
     }
     for (const b of bots.list) {
       assert.ok(Math.abs(b.pos.x) < current.half && Math.abs(b.pos.z) < current.half && Number.isFinite(b.pos.y), 'bot left the arena');
-      if (inCore(b.pos)) stats.core++;
+      if (b.suit === 'marine' && inCore(b.pos)) stats.core++;
       if (!b.dead) bySuit[b.suit].seconds += dt;
     }
     if (i % 180 === 179) {
