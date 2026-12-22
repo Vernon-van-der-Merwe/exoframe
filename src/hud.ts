@@ -138,7 +138,10 @@ export function feed(text: string) {
     row.replaceChildren(span(killer), mark, span(victim));
     row.classList.add('kill');
     if (killer === me.name || victim === me.name) row.classList.add(killer === me.name ? 'mine' : 'lost');
-  } else if (text.endsWith(' blew themselves up')) row.prepend(icon('blast'));
+  } else if (text.endsWith(' blew themselves up')) {
+    if (text.startsWith(me.name + ' blew')) row.textContent = 'You blew yourself up';
+    row.prepend(icon('blast'));
+  }
   el.feed.prepend(row);
   setTimeout(() => row.remove(), 6000);
   while (el.feed.children.length > 5) el.feed.lastChild!.remove();
