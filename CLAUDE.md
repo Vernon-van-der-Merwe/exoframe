@@ -54,3 +54,7 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `node playtest/models.mjs <folder>` takes pictures of every character in every pose
 - `node playtest/balance.mjs [runs] [bots] [difficulty]` compares the suits over many bot matches
 - Open test browsers only through `playtest/lib.mjs`. It fakes pointer lock; without that, tests capture the real mouse.
+
+## Test links
+
+Push a branch named `preview/x`, then run `gh workflow run deploy.yml`. It goes up at `/exoframe/preview/x/` beside the live game, which stays as it is. Delete the branch and run it again to take the link down. Test versions share saved settings with the live game on the same device.
