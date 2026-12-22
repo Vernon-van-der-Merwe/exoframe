@@ -388,7 +388,7 @@ export function animateAvatar(avatar: THREE.Object3D, who: Mover, now: number, s
     r.dip[1] -= style.thud * (0.5 + run) * (190 / 17) * 0.55 * (1 / scale);
     if (scale > 1.3 && !suiting) moments.step(hit.p, scale * (0.5 + style.thud * 6));
   }
-  legs(r, who, legLen, scale, now, sin, cos);
+  legs(r, who, legLen, scale, now, dt, sin, cos);
 
   jets(avatar, r, now, suiting, !!who.thrusting && !NAMES.some((n) => n !== 'fly' && JETS[n] && w[n] > 0.3));
   r.extra?.(r, dt, load);
@@ -467,7 +467,7 @@ function arms(r: Rig, armLen: number, first: boolean) {
 }
 
 /** Legs: on the ground they reach for the planted feet, in the air and on walls they follow the pose. */
-function legs(r: Rig, who: Mover, legLen: number, scale: number, now: number, sin: number, cos: number) {
+function legs(r: Rig, who: Mover, legLen: number, scale: number, now: number, dt: number, sin: number, cos: number) {
   const { bones, dims, w } = r;
   const hips = bones.hips;
   const air = r.air;
@@ -600,7 +600,7 @@ function legs(r: Rig, who: Mover, legLen: number, scale: number, now: number, si
       f.yaw = f.fromYaw = who.yaw + yaw;
     }
   }
-  if (wall > 0.01) r.aux.wallPhase = ((r.aux.wallPhase ?? 0) + Math.min(0.05, speed * 0.0036)) % 1;
+  if (wall > 0.01) r.aux.wallPhase = ((r.aux.wallPhase ?? 0) + Math.min(3, speed * 0.216) * dt) % 1;
 }
 
 /** Works the thrusters. Every flame of a character is one shape, so a single draw covers them all. */

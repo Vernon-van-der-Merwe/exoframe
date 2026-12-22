@@ -351,6 +351,8 @@ output { width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-width: 980px) {
   #suits { left: 320px; right: 20px; width: auto; min-width: 0; transform: none; }
 }
+/* Too narrow for a suit's key beside its name */
+@media (max-width: 740px) { .card kbd { float: none; } }
 /* ---- menus by touch: everything about as big as a thumb, and never under a notch */
 body:not(.touch) .fingers, body:not(.touch, .gamepad) .thumbs, .touch .mouse { display: none !important; }
 #installhint { display: flex; align-items: flex-start; gap: 6px; margin: 14px 0 0 !important; padding: 10px 4px 10px 14px; max-width: 420px; background: rgba(190, 205, 230, .12); clip-path: var(--cut); font-size: 14px; }
