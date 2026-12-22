@@ -93,7 +93,7 @@ export function weighed(id: string) {
 export function blastAt(p: THREE.Vector3, kind: number, owner: string) {
   const reached = (id: string, b: Body) => {
     const hit = blast(kind, p, b.pos, id === owner, HITBOX[b.suit][1]);
-    if (hit) felt(id, b, b.pos.x - p.x || 0.01, b.pos.z - p.z, Math.max(hit.dmg, 25), true);
+    if (hit) felt(id, b, b.pos.x - p.x || 0.01, b.pos.z - p.z, Math.max(hit.foot, 25), true);
   };
   for (const [id, r] of remotes) if (!r.dead && r.seen) reached(id, r);
   if (!me.dead) reached(me.id, mine());
