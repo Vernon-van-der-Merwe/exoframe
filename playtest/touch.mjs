@@ -308,30 +308,77 @@ async function room() {
     await p.tap('#roominvite');
     assert.equal(await get(p, () => window.shared.url), pc.url());
   });
+  const other = (page) => get(page, () => [...exo.remotes.values()].map((r) => ({ seen: r.seen && !r.dead, pos: r.pos.toArray() }))[0]);
+  const together = () => Promise.all([pc, p].map((page) => until(page, () => [...exo.remotes.values()].some((r) => r.seen && !r.dead), 20000)));
+  /** Puts the phone 7 m from the computer, with open floor between them, and turns both to face each other. */
+  const meet = async () => {
+    await outside(pc);
+    const at = await get(pc, () => exo.me.pos.toArray());
+    const face = ([x, , z]) => {
+      exo.me.yaw = Math.atan2(-(x - exo.me.pos.x), -(z - exo.me.pos.z));
+      exo.me.pitch = -0.06;
+      exo.me.protT = 0;
+    };
+    const mine = await p.evaluate(([x, y, z]) => {
+      const far = Math.hypot(x, z) || 1;
+      exo.me.pos.set(x - (x / far) * 7, y, z - (z / far) * 7);
+      return exo.me.pos.toArray();
+    }, at);
+    await p.evaluate(face, at);
+    await pc.evaluate(face, mine);
+    // Until each stands there on the other's screen too, and can be hit
+    for (const [page, [x, , z]] of [[pc, mine], [p, at]]) {
+      await page.waitForFunction(([x, z]) => [...exo.remotes.values()].some((r) => r.seen && !r.protected && Math.hypot(r.pos.x - x, r.pos.z - z) < 0.5), [x, z], { timeout: 6000 });
+    }
+  };
+  const hurt = async (page) => {
+    let hp = 100;
+    for (let i = 0; i < 40 && hp > 90; i++, await wait(100)) hp = Math.min(hp, await get(page, () => exo.me.hp));
+    return hp < 100;
+  };
   await test('they see each other, and shots by touch land', async () => {
     await pc.click('#go');
     await p.tap('#go');
     await Promise.all([playing(pc), playing(p)]);
-    for (const page of [pc, p]) await page.waitForFunction(() => [...exo.remotes.values()].some((r) => r.seen && !r.dead), null, { timeout: 20000 });
-    await outside(pc);
-    const at = await get(pc, () => exo.me.pos.toArray());
-    await pc.evaluate(() => (exo.me.protT = 0));
-    // Close by, with open floor between them
-    await p.evaluate(([x, y, z]) => {
-      const far = Math.hypot(x, z) || 1;
-      exo.me.pos.set(x - (x / far) * 7, y, z - (z / far) * 7);
-      exo.me.yaw = Math.atan2(-(x - exo.me.pos.x), -(z - exo.me.pos.z));
-      exo.me.pitch = -0.06;
-    }, at);
-    await wait(2300);
+    await together();
+    // The start of the round moves everyone, and reaches a guest later than the host
+    await Promise.all([pc, p].map((page) => until(page, () => exo.match().phase === 'play' && exo.me.round === exo.match().n)));
+    await meet();
     const f = await hand(p);
     await f.down('right', 'fire');
-    let hp = 100;
-    for (let i = 0; i < 60 && hp > 90; i++, await wait(100)) hp = await get(pc, () => exo.me.hp);
+    const hit = await hurt(pc);
     await shot(p, 'versus-844');
     await f.up('right');
-    assert.ok(hp < 100, 'no hit arrived');
+    assert.ok(hit, 'no hit arrived');
     assert.ok(Object.keys((await state(pc)).score).includes('Thumb'));
+  });
+  await test('the phone opens its menu: the match goes on, and it can still be hit', async () => {
+    const f = await hand(p);
+    await f.tap('pause');
+    await p.waitForSelector('[data-do=resume]', { state: 'visible' });
+    await shot(p, 'menu-844');
+    const now = () => get(p, () => [exo.S.now, exo.match().left]);
+    const before = await now();
+    assert.deepEqual(await get(p, () => [exo.S.paused, exo.S.locked]), [false, false]);
+    await meet();
+    await p.evaluate(() => (exo.me.hp = 100));
+    await pc.mouse.down();
+    const hit = await hurt(p);
+    await pc.mouse.up();
+    assert.ok(hit, 'no hit arrived');
+    await wait(1200);
+    const after = await now();
+    assert.ok(after[0] > before[0] + 1 && after[1] < before[1], `the clock stood still: ${before} ${after}`);
+    await p.evaluate(() => (exo.me.hp = 100));
+    await p.tap('[data-do=resume]');
+    await playing(p);
+    const from = (await other(pc)).pos;
+    await f.down('left', [100, 280]);
+    await f.move('left', [160, 280]);
+    await wait(900);
+    await f.up('left');
+    const to = (await other(pc)).pos;
+    assert.ok(Math.hypot(to[0] - from[0], to[2] - from[2]) > 1.5, 'the computer does not see the phone move again');
   });
 }
 

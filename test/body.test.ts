@@ -310,3 +310,25 @@ test('a charging Bastion is hard to push over', () => {
   shove(going, v);
   assert.ok(going.vel.x < still.vel.x * 0.4);
 });
+
+test('nobody climbs at a wall whose top is above the roof they stand under', () => {
+  // A wall with a roof on it, 3 m up
+  yard([-5, 5, 0, 3, -1.5, -1], [-5, 5, 3, 3.4, -1.5, 6]);
+  const b = body('marine', 0, 0, 0);
+  let hung = 0;
+  const seen = play(b, 60, 4, run(0, -1), { jump: [0.3] }, (t) => t > 1.5 && !b.grounded && hung++);
+  assert.ok(!seen.includes('climb'));
+  assert.equal(hung, 0, `${hung} frames in the air under the roof`);
+});
+
+test('jump still works in the air after sliding off an edge', () => {
+  for (const fps of RATES) {
+    yard([-3, 3, 0, 12, -4, 10]);
+    const b = body('marine', 0, 12, 2);
+    b.grounded = true;
+    // Off the edge about 0.4 s after the slide starts, and jump well after that
+    const seen = play(b, fps, 1.5, run(0, -1), { burst: [0.2], jump: [0.9] });
+    assert.ok(seen.includes('slide'));
+    assert.ok(seen.includes('doubleJump'), `${fps} fps: ${seen}`);
+  }
+});

@@ -2,58 +2,74 @@
  * Playing by touch: a stick under the left thumb, looking with the right one, and buttons that also turn the view when
  * dragged. Feeds the same `input` and `keys` as the mouse and keyboard, so the rules of the game know nothing about it.
  */
-import * as THREE from 'three';
 import { gunOf, roundsIn } from './ammo.ts';
 import { weaponsLocked } from './combat.ts';
 import { showInfo } from './hud.ts';
-import { captured, control, input, keys } from './input.ts';
+import { turnPace } from './aim.ts';
+import { captured, control, input, keys, takeMouse } from './input.ts';
 import { asApp } from './install.ts';
 import { share } from './net.ts';
 import { skip } from './replay.ts';
 import { stage } from './scene.ts';
 import { callSuit } from './skills.ts';
-import { handheld, me, remotes, S, settings } from './state.ts';
-import { CALLABLE, PIERCER, SIZES, SUITS } from './suits.ts';
-import { camPos, fwd } from './view.ts';
-import { rayWorld } from './world.ts';
+import { handheld, me, S, settings } from './state.ts';
+import { CALLABLE, PIERCER, SUITS } from './suits.ts';
 
 const layer = document.getElementById('touch')!;
 const stick = document.getElementById('stick')!;
 const turnNote = document.getElementById('turn')!;
 
-// ---- touch or mouse: whichever was used last
+// ---- mouse, touch or controller: whichever was used last
 
 let settling = 0;
-function use(touch: boolean) {
-  if (S.touch === touch) return;
+export function use(what: 'mouse' | 'touch' | 'gamepad') {
+  const touch = what === 'gamepad' ? S.touch : what === 'touch';
+  if (S.touch === touch && S.gamepad === (what === 'gamepad')) return;
   S.touch = touch;
+  S.gamepad = what === 'gamepad';
   letGo();
   clearTimeout(settling);
   // The menu changes size with this, so not between a tap landing and its click
   settling = window.setTimeout(dress, S.locked ? 0 : 350);
 }
-const dress = () => document.body.classList.toggle('touch', S.touch);
+function dress() {
+  document.body.classList.toggle('touch', S.touch);
+  document.body.classList.toggle('gamepad', S.gamepad);
+}
 
 S.touch = handheld;
 dress();
 
-addEventListener('pointerdown', (e) => use(e.pointerType !== 'mouse'), true);
+addEventListener('pointerdown', (e) => use(e.pointerType !== 'mouse' ? 'touch' : 'mouse'), true);
 addEventListener(
   'pointermove',
-  // A nudged mouse on the desk does not end a game being played by touch; clicking does
-  (e) => e.pointerType === 'mouse' && (e.movementX || e.movementY) && (!wanted || captured()) && use(false),
+  // A nudged mouse on the desk does not end a game being played without it; clicking does
+  (e) => e.pointerType === 'mouse' && (e.movementX || e.movementY) && (!wanted || captured()) && use('mouse'),
   true,
 );
-addEventListener('keydown', (e) => (!wanted || captured()) && !(e.target as Element).matches?.('input[type=text]') && use(false), true);
+addEventListener(
+  'keydown',
+  (e) => {
+    // A controller goes through the menus with made-up keys
+    if (!e.isTrusted || (e.target as Element).matches?.('input[type=text]')) return;
+    if (!wanted || captured()) return use('mouse');
+    // From the controller to the keyboard in the middle of a game, which goes on
+    if (S.gamepad && !S.touch && S.locked && e.code !== 'Escape') {
+      use('mouse');
+      takeMouse();
+    }
+  },
+  true,
+);
 
 // ---- in and out of play
 
-/** The player wants to be playing by touch. Held sideways, they are. */
+/** The player wants to be playing without the mouse, by touch or with a controller. On a phone held sideways, they are. */
 let wanted = false;
 const upright = matchMedia('(orientation: portrait)');
 
 function settle() {
-  const turned = wanted && upright.matches;
+  const turned = wanted && S.touch && upright.matches;
   document.body.classList.toggle('turn', turned);
   if (!wanted || S.locked !== turned) return;
   letGo();
@@ -61,12 +77,12 @@ function settle() {
 }
 upright.addEventListener('change', settle);
 
-export function startTouch() {
+export function startPlay() {
   wanted = true;
   dress();
   // The back button then means the menu, not leaving the page
   if (/Android/.test(navigator.userAgent) && !history.state?.play) history.pushState({ play: true }, '');
-  if (!asApp() && !document.fullscreenElement) {
+  if (S.touch && !asApp() && !document.fullscreenElement) {
     document.documentElement
       .requestFullscreen?.({ navigationUI: 'hide' })
       .then(() => (screen.orientation as unknown as { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
@@ -75,7 +91,7 @@ export function startTouch() {
   settle();
 }
 
-export function stopTouch() {
+export function stopPlay() {
   wanted = false;
   letGo();
   document.body.classList.remove('turn');
@@ -83,7 +99,7 @@ export function stopTouch() {
   else if (S.locked) control(false);
 }
 
-const away = () => wanted && stopTouch();
+const away = () => wanted && stopPlay();
 turnNote.addEventListener('click', away);
 addEventListener('popstate', away);
 addEventListener('pagehide', away);
@@ -153,7 +169,7 @@ const BUTTONS: Button[] = [
   { id: 'skip', label: () => 'Skip', show: () => !!stage.on, down: skip },
   // Lies over the name in the corner
   { id: 'about', label: () => '', show: alive, down: () => showInfo(!document.getElementById('info')!.classList.contains('on')) },
-  { id: 'pause', label: () => '', show: () => true, down: stopTouch },
+  { id: 'pause', label: () => '', show: () => true, down: stopPlay },
 ];
 
 const nodes = new Map<Button, HTMLElement>();
@@ -292,38 +308,16 @@ function onTouch(e: TouchEvent) {
 }
 for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const) layer.addEventListener(type, onTouch, { passive: false });
 addEventListener('blur', () => S.touch && letGo());
+// A tap that ends playing with a controller must not go on to be a click, which would take the mouse
+addEventListener('touchend', (e) => S.locked && e.cancelable && e.preventDefault(), { passive: false });
 // Pinching would zoom the page on iPhones, whatever the page says about it
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 
-// ---- aim help
-
-const to = new THREE.Vector3();
-/** Radians around an enemy in which turning gets slower. */
-const NEAR = 0.05;
-
-/** Slows turning by up to half while the crosshair passes a visible enemy. It never turns the view itself. */
-function drag() {
-  let k = 1;
-  if (!settings.aimHelp || !fingers.size || me.dead) return k;
-  for (const r of remotes.values()) {
-    if (r.dead || !r.seen || r.cloaked || r.protected) continue;
-    const { height } = SIZES[r.suit];
-    to.copy(r.pos).setY(r.pos.y + height * 0.55).sub(camPos);
-    const far = to.length();
-    if (far < 1 || far > 120) continue;
-    to.divideScalar(far);
-    const off = Math.acos(Math.min(1, to.dot(fwd))) - Math.atan((height * 0.4) / far);
-    if (off > NEAR || rayWorld(camPos, to) < far - 0.6) continue;
-    k = Math.min(k, 0.5 + 0.5 * Math.max(0, off / NEAR));
-  }
-  return k;
-}
-
 /** Once a frame, before anything moves. */
 export function updateTouch() {
-  if (!S.touch || !S.locked) return;
+  if (!S.touch || S.gamepad || !S.locked) return;
   if (!onFoot() || me.dead) aiming = false;
-  slow = drag();
+  slow = fingers.size ? turnPace() : 1;
   layer.style.setProperty('--size', String(settings.touchSize));
   for (const [b, node] of nodes) {
     const show = b.show();

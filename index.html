@@ -36,7 +36,7 @@
         <div id="arms"><span id="weapon"></span><b id="ammo"></b><span id="mag"></span></div>
         <div id="skills">
           <div class="skill" id="swap"><kbd id="keyQ">Q</kbd><span id="other"></span></div>
-          <div class="skill"><kbd>RMB</kbd><span id="sk2"></span></div>
+          <div class="skill"><kbd id="key2">RMB</kbd><span id="sk2"></span></div>
           <div class="skill"><kbd id="keyE">E</kbd><span id="skE"></span></div>
         </div>
         <div id="hint"></div>
@@ -140,6 +140,7 @@
         <h1>Settings</h1>
         <div id="tabs" role="tablist">
           <button role="tab" data-tab="controls">Controls</button>
+          <button role="tab" data-tab="controller">Controller</button>
           <button role="tab" data-tab="sound">Sound</button>
           <button role="tab" data-tab="video">Video</button>
         </div>
@@ -149,9 +150,26 @@
           <label class="row mouse">Mouse sensitivity <input id="sens" type="range" min="0.2" max="3" step="0.05" /><output></output></label>
           <label class="row">Aiming sensitivity <input id="aimSens" type="range" min="0.2" max="2" step="0.05" /><output></output></label>
           <label class="row">Invert up and down <input id="invertY" type="checkbox" /></label>
-          <label class="row fingers">Aim help <input id="aimHelp" type="checkbox" /></label>
-          <p class="fingers">Aim help slows your turning down near an enemy you can see. It never aims for you, and only works by touch.</p>
+          <label class="row thumbs">Aim help <input id="aimHelp" type="checkbox" /></label>
+          <p class="thumbs">Aim help slows your turning down near an enemy you can see. It never aims for you, and only works by touch and with a controller.</p>
           <div id="keys" class="mouse"></div>
+        </div>
+        <div data-panel="controller" hidden>
+          <p id="padname"></p>
+          <div id="padlights"></div>
+          <div id="padsticks"><button class="plate dim" type="button" id="padtest">Test</button><span id="padleft"><i></i></span><span id="padright"><i></i></span><p id="padraw"></p></div>
+          <div class="cols">
+          <div>
+          <label class="row">Turning <input id="padSens" type="range" min="0.2" max="3" step="0.05" /><output></output></label>
+          <label class="row">Turning while aiming <input id="padAimSens" type="range" min="0.2" max="2" step="0.05" /><output></output></label>
+          <label class="row">Vibration <input id="vibrate" type="checkbox" /></label>
+          </div>
+          <div>
+          <label class="row">Names on the buttons <span class="pick"><select id="padNames"><option value="auto">Automatic</option><option value="xbox">A at the bottom</option><option value="nintendo">B at the bottom</option><option value="playstation">✕ ○ □ △</option></select></span></label>
+          <label class="row">Swap A with B, and X with Y <input id="padSwap" type="checkbox" /></label>
+          </div>
+          </div>
+          <div id="padkeys"></div>
         </div>
         <div data-panel="sound" hidden>
           <label class="row">Effects <input id="vol" type="range" min="0" max="2" step="0.05" /><output></output></label>

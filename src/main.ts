@@ -14,6 +14,7 @@ import { updateMe } from './movement.ts';
 import { updateCamera } from './view.ts';
 import { updateSound } from './sound.ts';
 import { updateTouch } from './touch.ts';
+import { updateGamepad } from './gamepad.ts';
 import { updateReplay } from './replay.ts';
 import './style.css';
 
@@ -43,6 +44,7 @@ function frame(t: number) {
   const gone = Math.max(0, t - last) / 1000;
   const dt = Math.min(gone, 1 / 30);
   updateTouch();
+  updateGamepad(Math.min(gone, 0.1));
   if (!S.paused) {
     S.now += gone;
     step(dt);

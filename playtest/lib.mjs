@@ -49,11 +49,12 @@ const asIphone = () => {
   delete Document.prototype.pointerLockElement;
 };
 
+const ANDROID = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36';
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1';
 
 /**
  * A page with a room service of its own (rooms.mjs). Only `real: true` reaches the real one, which counts visitors: see real.mjs.
- * `touch` makes it a phone or tablet, `touch: 'iphone'` one that cannot capture a mouse or go full screen, and `touch: 'laptop'` a computer with a touch screen.
+ * `touch` makes it a phone or tablet, `touch: 'iphone'` one that cannot capture a mouse or go full screen, `touch: 'android'` one that says it is Android, and `touch: 'laptop'` a computer with a touch screen.
  */
 export async function open({ width = 1280, height = 720, touch, real = false } = {}) {
   const browser = await chromium.launch({
@@ -66,6 +67,7 @@ export async function open({ width = 1280, height = 720, touch, real = false } =
     ...(touch && { hasTouch: true }),
     ...(touch && touch !== 'laptop' && { isMobile: true, deviceScaleFactor: 2 }),
     ...(touch === 'iphone' && { userAgent: IPHONE }),
+    ...(touch === 'android' && { userAgent: ANDROID }),
   });
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.stack.slice(0, 500)));
@@ -73,6 +75,31 @@ export async function open({ width = 1280, height = 720, touch, real = false } =
   if (!real) await standIn(page);
   page.quit = () => browser.close().catch(() => {});
   return page;
+}
+
+/**
+ * A pretend controller. Call before opening the page, then `plug()`. The browser shows one only after a button press, so
+ * nothing is there until then. Buttons and axes go by the numbers the browser gives them.
+ */
+export async function controller(page, { id = 'Xbox 360 Controller (XInput STANDARD GAMEPAD)', mapping = 'standard', buttons = 17, axes = [0, 0, 0, 0] } = {}) {
+  await page.addInitScript(({ id, mapping, buttons, axes }) => {
+    const pad = (window.fakePad = {
+      id, mapping, index: 0, connected: true, timestamp: 0, axes, shakes: [],
+      buttons: Array.from({ length: buttons }, () => ({ pressed: false, touched: false, value: 0 })),
+      vibrationActuator: { playEffect: async (_, how) => void pad.shakes.push(how) },
+      in: false,
+    });
+    navigator.getGamepads = () => [pad.in ? { ...pad, axes: [...pad.axes], buttons: pad.buttons.map((b) => ({ ...b })) } : null, null, null, null];
+  }, { id, mapping, buttons, axes });
+  const me = {
+    plug: (on = true) => page.evaluate((on) => void (fakePad.in = on), on),
+    down: (i, value = 1) => page.evaluate(([i, value]) => void (fakePad.buttons[i] = { pressed: value > 0, touched: value > 0, value }), [i, value]),
+    up: (i) => me.down(i, 0),
+    tap: async (i, ms = 90) => (await me.down(i), await wait(ms), await me.up(i), await wait(90)),
+    /** the axes from `first` on */
+    push: (first, ...values) => page.evaluate(([first, values]) => values.forEach((v, i) => (fakePad.axes[first + i] = v)), [first, values]),
+  };
+  return me;
 }
 
 /** Real fingers on a touch page: any number at once, each with a name. A place is [x, y], or the name of a touch button. */

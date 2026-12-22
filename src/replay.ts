@@ -15,7 +15,8 @@ import { makeGun, type Gun } from './gun.ts';
 import { makeVisor, muzzleOf, otherHands, plateOf, poseHands, seamOf, spentOf, throwHand, type Visor } from './hands.ts';
 import { span } from './hud.ts';
 import { keyFor, keyName } from './input.ts';
-import { addOutline, buildAvatar, disposeAvatar, fitShield, makeField, makeShield, setGhost } from './models.ts';
+import { buttonFor } from './gamepad.ts';
+import { buildAvatar, disposeAvatar, fitShield, makeField, makeShield, setGhost } from './models.ts';
 import { packet } from './net.ts';
 import { burst } from './plates.ts';
 import { FIGHTERS } from './post.ts';
@@ -251,6 +252,7 @@ function begin(from: Tape, kill: Kill, final: boolean) {
   if (!final) me.respawnAt = Math.max(kill.at + RESPAWN, S.now + lengthOf(clip, clip.start, false));
   for (const t of from.tracks) if (t.count && (t.id === m.victim || from.look(t.id, clip.start, newLook()) || from.look(t.id, m.t, newLook()))) enter(t.id, t.color);
   for (const e of from.between(clip.start - FIELD.seconds, clip.start)) if (e.kind === 'field') raise(e);
+  // As in the live fight: the same number of lights keeps every material as it is
   fx.setQuality(!!plain);
   fx.newMap();
   fx.shake = 0;
@@ -299,11 +301,13 @@ function begin(from: Tape, kill: Kill, final: boolean) {
 }
 
 function hint() {
-  const key = (code: string) => {
+  const plate = (text: string) => {
     const k = document.createElement('kbd');
-    k.textContent = keyName(keyFor(code));
+    k.textContent = text;
     return k;
   };
+  const key = (code: string) => plate(keyName(keyFor(code)));
+  if (S.gamepad) return el.replayHint.replaceChildren(plate(buttonFor('jump')), 'Skip');
   // By touch there are buttons for it
   if (S.touch) return el.replayHint.replaceChildren();
   el.replayHint.replaceChildren(key('Space'), 'Skip');
@@ -352,7 +356,6 @@ document.addEventListener('visibilitychange', () => {
 
 function dress(a: Actor) {
   a.avatar = buildAvatar(a.look.suit, a.color);
-  addOutline(a.avatar, a.id === me.id ? YOU : a.color);
   a.avatar.traverse((o) => {
     const m = o as THREE.Mesh;
     if (m.isMesh && !(m.material as THREE.Material).transparent) m.layers.enable(FIGHTERS);

@@ -12,7 +12,8 @@ import { applyQuality, noCard } from './scene.ts';
 import { profileLine, watchProfile } from './profile.ts';
 import { play, unlockAudio } from './sound.ts';
 import { install, offer, outdated } from './install.ts';
-import { startTouch } from './touch.ts';
+import { startPlay } from './touch.ts';
+import { buttonFor, drawPad } from './gamepad.ts';
 
 type Screen = 'main' | 'friends' | 'busy' | 'setup' | 'settings' | 'help' | 'pause';
 
@@ -39,7 +40,7 @@ function show(...next: Screen[]) {
 }
 const returnTo = new Map<Screen, HTMLElement>();
 
-function back() {
+export function back() {
   if (trail.length < 2) return;
   // In a room, or halfway into one, going back means leaving it
   if (!me.deployed && (S.online || trail.includes('busy'))) return toMainMenu();
@@ -50,7 +51,7 @@ function back() {
 
 let noteTimer = 0;
 /** A line at the bottom of the menu. */
-function say(text: string, seconds = 0) {
+export function say(text: string, seconds = 0) {
   clearTimeout(noteTimer);
   el.note.textContent = text;
   if (seconds) noteTimer = window.setTimeout(() => (el.note.textContent = ''), seconds * 1000);
@@ -63,7 +64,7 @@ let entering = false;
 async function enter() {
   if (entering) return;
   unlockAudio();
-  if (S.touch) return startTouch();
+  if (S.touch || S.gamepad) return startPlay();
   entering = true;
   const slow = setTimeout(() => say('Taking the mouse back…'), 250);
   const ok = await takeMouse();
@@ -119,7 +120,7 @@ async function openRoom(code?: string, attempt = 1) {
     note(TRYING, '');
     show('main', 'setup');
     // On a phone that would put the keyboard over the room
-    if (!settings.name && !S.touch) el.name.select();
+    if (!settings.name && !S.touch && !S.gamepad) el.name.select();
   } catch (err) {
     const why = (err as Error).message;
     // With the note still there, the next load carries on with the next try
@@ -495,10 +496,11 @@ function showTab(name: string) {
 
 for (const t of el.menu.querySelectorAll<HTMLElement>('[data-tab]')) t.addEventListener('click', () => showTab(t.dataset.tab!));
 
-const SLIDERS = ['sens', 'touchSens', 'touchSize', 'aimSens', 'vol', 'music', 'fov', 'motion'] as const;
+const SLIDERS = ['sens', 'touchSens', 'touchSize', 'aimSens', 'vol', 'music', 'fov', 'motion', 'padSens', 'padAimSens'] as const;
 
 const TABS: Record<string, (keyof typeof DEFAULTS)[]> = {
   controls: ['sens', 'touchSens', 'touchSize', 'aimSens', 'invertY', 'aimHelp', 'keys'],
+  controller: ['padSens', 'padAimSens', 'vibrate', 'padNames', 'padSwap', 'padKeys'],
   sound: ['vol', 'music'],
   video: ['fov', 'motion', 'graphics', 'replays'],
 };
@@ -511,6 +513,10 @@ function drawSettings() {
   }
   el.invertY.checked = settings.invertY;
   el.aimHelp.checked = settings.aimHelp;
+  el.vibrate.checked = settings.vibrate;
+  el.padSwap.checked = settings.padSwap;
+  el.padNames.value = settings.padNames;
+  drawPad();
   el.graphics.value = settings.graphics;
   el.replays.checked = settings.replays;
   el.keys.replaceChildren(
@@ -533,7 +539,13 @@ for (const key of SLIDERS) {
 // A click at the new volume, so it can be judged
 el.vol.addEventListener('change', () => play('click'));
 
-for (const key of ['invertY', 'aimHelp', 'replays'] as const) {
+el.padNames.addEventListener('change', () => {
+  settings.padNames = el.padNames.value;
+  saveSettings();
+  drawPad();
+});
+
+for (const key of ['invertY', 'aimHelp', 'replays', 'vibrate', 'padSwap'] as const) {
   el[key].addEventListener('change', () => {
     settings[key] = el[key].checked;
     saveSettings();
@@ -547,7 +559,7 @@ el.graphics.addEventListener('change', () => {
 });
 
 function resetTab() {
-  for (const key of TABS[tab]) Object.assign(settings, { [key]: key === 'keys' ? {} : DEFAULTS[key] });
+  for (const key of TABS[tab]) Object.assign(settings, { [key]: key === 'keys' || key === 'padKeys' ? {} : DEFAULTS[key] });
   saveSettings();
   drawSettings();
   if (tab === 'video') applyQuality();
@@ -576,7 +588,7 @@ function stopRebinding() {
 
 function drawHelp() {
   const names = CALLABLE.map((_, i) => i + 1);
-  el.suitKeys.replaceChildren(...(S.touch ? ['tap its button'] : ['press ', row('b', `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`)]));
+  el.suitKeys.replaceChildren(...(S.gamepad ? ['press its button'] : S.touch ? ['tap its button'] : ['press ', row('b', `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`)]));
   el.goal.textContent = `First to ${rules.kills} kills wins the round.`;
   el.suitList.replaceChildren(
     ...CALLABLE.map((id) => {
@@ -599,7 +611,23 @@ function drawHelp() {
     ['Your name', 'Tap it, top left, for what your weapons do'],
     ['II', 'Menu, with everyone\'s score'],
   ];
-  const list: [string, string][] = S.touch ? fingers : [
+  const b = buttonFor;
+  const pad: [string, string][] = [
+    ['Left stick', `Move. All the way sprints, and so does pressing it (${b('sprint')})`],
+    ['Right stick', 'Look'],
+    [b('fire'), 'Fire'],
+    [b('alt'), 'Aim, or second weapon'],
+    [b('jump'), 'Jump twice, kick off walls. In a suit: take off, hold to rise'],
+    [`${b('burst')} or ${b('burst2')}`, 'Slide on foot, dash in a suit'],
+    [b('ability'), 'Ability'],
+    [b('reload'), 'Reload'],
+    [b('swap'), 'Swap to the Piercer and back. In a suit, hold to scrap it'],
+    [`${b('sprint')} in the air`, 'Fly fast where you look. Fire slows you down to shoot'],
+    ['D-pad', CALLABLE.map((id) => `${b(id)} ${SUITS[id].name}`).join(', ')],
+    [`Hold ${b('info')}`, 'What your weapons do'],
+    [b('pause'), 'Pause'],
+  ];
+  const list: [string, string][] = S.gamepad ? pad : S.touch ? fingers : [
     [['KeyW', 'KeyA', 'KeyS', 'KeyD'].map(k).join(' '), 'Move'],
     ['Left click', 'Fire'],
     ['Right click', 'Aim, or second weapon'],

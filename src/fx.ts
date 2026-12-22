@@ -56,6 +56,9 @@ export class Fx {
   /** What trails smoke behind it. The replay has its own. */
   flying: { pos: THREE.Vector3; kind: number }[] = rockets;
 
+  /** The barrel that a shot from `from` really comes out of, as drawn on whoever fired. Set by bodies.ts. */
+  gun: (from: THREE.Vector3, single: boolean) => { p: THREE.Vector3; suit: string } | undefined = () => undefined;
+
   private solid = new Particles(true);
   private glowing = new Particles(false);
   private words: Words;
@@ -111,24 +114,25 @@ export class Fx {
   /** A weapon firing: one end point per pellet. */
   shot(from: THREE.Vector3, ends: THREE.Vector3[], color: number, casing = 0) {
     const mine = from.distanceToSquared(this.camera.position) < 0.8 ? this.barrel() : undefined;
-    const start = mine?.p ?? from;
+    const held = mine ? undefined : this.gun(from, ends.length === 1);
+    const start = mine?.p ?? held?.p ?? from;
     const scale = mine?.scale ?? 1;
     const away = start.distanceTo(this.camera.position);
     const tint = new THREE.Color(color);
 
     // Muzzle: a star, a soft glow, and gas pushed forward
     const dir = new THREE.Vector3().subVectors(ends[0], start).normalize();
-    const big = (ends.length > 3 ? 1.5 : 1) * scale;
+    const suited = held && held.suit !== 'marine';
+    const big = (ends.length > 3 ? 1.5 : suited ? 1.35 : 1) * scale;
     const at = start.clone().addScaledVector(dir, 0.1 * scale);
-    this.add({ shape: FLASH, p: at, color: hot(tint, 1.5), life: 0.06, size: [0.2 * big, 0.3 * big] });
-    this.add({ shape: STREAK, p: start.clone(), v: dir.clone().multiplyScalar(14 * scale), color: hot(tint, 7), life: 0.05, size: [0.07 * big, 0.02 * big], length: 0.8 * big });
+    const side = new THREE.Vector3().crossVectors(dir, UP).normalize();
+    this.blaze(held?.suit, start, dir, side, tint, big, ends.length === 1);
     if (!mine && away < 40) this.add({ shape: PUFF, p: at, v: dir.clone().multiplyScalar(2.5), color: new THREE.Color(0.55, 0.55, 0.68), life: 0.25, size: [0.06, 0.16], drag: 4 });
     if (away < 30) this.flash(at, tint, mine ? 9 : 16, 0.07);
 
     if (casing && away < 28) {
       // The empty case, out of the right side of the gun
-      const side = new THREE.Vector3().crossVectors(dir, UP).normalize();
-      const p = start.clone().addScaledVector(dir, mine ? -0.23 : -0.3).addScaledVector(side, 0.05 * scale);
+      const p = start.clone().addScaledVector(dir, mine ? -0.23 : held?.suit === 'bastion' ? -1 : -0.35).addScaledVector(side, 0.05 * scale);
       this.toss(p, side.multiplyScalar(rand(1.6, 2.6)).setY(rand(1.6, 2.6)).multiplyScalar(mine ? 0.7 : 1), new THREE.Vector3(1, 0.36, 0.36).multiplyScalar(casing * (mine ? 0.32 : 1.3)), new THREE.Color(0xd9a441), !!mine);
     }
 
@@ -137,6 +141,56 @@ export class Fx {
       this.tracer(start, end, tint, many ? 0.012 : 0.02);
       this.impact(from, end, tint, many ? 0.7 : 1);
     }
+  }
+
+  /** The flash at a barrel: every weapon burns in its own way. */
+  private blaze(suit: string | undefined, start: THREE.Vector3, dir: THREE.Vector3, side: THREE.Vector3, tint: THREE.Color, big: number, single: boolean) {
+    const star = (p: THREE.Vector3, size: number, life = 0.06) => this.add({ shape: FLASH, p, color: hot(tint, 1.5), life, size: [0.2 * size, 0.3 * size] });
+    const tongue = (p: THREE.Vector3, d: THREE.Vector3, long: number, wide: number) => this.add({ shape: STREAK, p, v: d.clone().multiplyScalar(long * 17), color: hot(tint, 7), life: 0.055, size: [wide, wide * 0.3], length: long });
+    const at = (ahead: number, across = 0) => start.clone().addScaledVector(dir, ahead * big).addScaledVector(side, across * big);
+    if (suit === 'kestrel') {
+      // A tight ring that opens as the pulse leaves the rails
+      star(at(0.05), big * 0.7);
+      this.add({ shape: HALO, p: at(0.18), color: hot(tint, 3), life: 0.1, size: [0.08 * big, 0.34 * big] });
+      tongue(start.clone(), dir, 1.1 * big, 0.05 * big);
+    } else if (suit === 'bastion') {
+      // One big star and two flames out of the sides
+      star(at(0.12), big * 1.35);
+      for (const s of [1, -1]) tongue(at(-0.05, s * 0.05), side.clone().multiplyScalar(s).addScaledVector(dir, 0.7).normalize(), 0.55 * big, 0.09 * big);
+      tongue(start.clone(), dir, 0.9 * big, 0.1 * big);
+    } else if (suit === 'wraith' && !single) {
+      // Both barrels at once, wide and flat
+      for (const s of [1, -1]) {
+        star(at(0.06, s * 0.12), big * 0.85);
+        for (const a of [0.1, 0.45]) tongue(at(0, s * 0.1), dir.clone().addScaledVector(side, s * a).normalize(), 0.7 * big, 0.07 * big);
+      }
+      this.add({ shape: PUFF, p: at(0.2), v: dir.clone().multiplyScalar(4), color: new THREE.Color(0.55, 0.45, 0.72), life: 0.35, size: [0.1, 0.42], drag: 4 });
+    } else if (suit === 'gyre') {
+      // The edge leaves whole, as a row of short strokes from horn to horn
+      for (let i = -4; i <= 4; i++) tongue(at(0.1 - Math.abs(i) * 0.03, i * 0.075), dir, (0.75 - Math.abs(i) * 0.1) * big, 0.05 * big);
+      star(at(0.05), big * 0.55);
+    } else if (single && big > 1) {
+      // A slug or a dart: a long needle through two rings
+      star(at(0.05), big);
+      tongue(start.clone(), dir, 2.2 * big, 0.07 * big);
+      for (const k of [0.2, 0.6]) this.add({ shape: HALO, p: at(k), color: hot(tint, 3), life: 0.13, size: [0.06 * big, (0.42 - k * 0.3) * big], wait: k * 0.03 });
+    } else {
+      star(at(0.1), big);
+      tongue(start.clone(), dir, 0.8 * big, 0.07 * big);
+    }
+  }
+
+  /** A launcher going off: flame at the mouth, and for a rocket a blast of smoke out of the back. */
+  launch(p: THREE.Vector3, dir: THREE.Vector3, color: number, back: number) {
+    if (p.distanceTo(this.camera.position) > 60) return;
+    const tint = new THREE.Color(color);
+    this.add({ shape: FLASH, p: p.clone(), color: hot(tint, 1.5), life: 0.09, size: [0.25, 0.5] });
+    this.add({ shape: HALO, p: p.clone(), color: hot(tint, 2.5), life: 0.22, size: [0.15, 0.85] });
+    this.flash(p, tint, 30, 0.12);
+    if (!back) return;
+    const rear = p.clone().addScaledVector(dir, -back);
+    this.add({ shape: FIRE, p: rear.clone(), v: dir.clone().multiplyScalar(-5), color: hot(0xff8a30, 1.5), life: 0.22, size: [0.14, 0.4], drag: 4 });
+    for (let i = 0; i < (this.low ? 3 : 7); i++) this.add({ shape: PUFF, p: rear.clone(), v: dir.clone().multiplyScalar(rand(-9, -4)).add(sphere().multiplyScalar(1.4)), color: new THREE.Color(0.6, 0.56, 0.7), life: rand(0.35, 0.65), size: [0.12, rand(0.3, 0.55)], drag: 4, wait: i * 0.012 });
   }
 
   /** `kind` is the projectile kind, or 'drone'. Blasts that push are the colour of their shell, not of fire. */
@@ -184,10 +238,10 @@ export class Fx {
 
   /** The light on a suit's back, where hits do more. Drawn anew every frame, so it lasts for just this one. */
   weakSpot(feet: THREE.Vector3, yaw: number, { half, height }: { half: number; height: number }, dt: number) {
-    const p = feet.clone().setY(feet.y + height * 0.55);
-    p.x += Math.sin(yaw) * (half + 0.4);
-    p.z += Math.cos(yaw) * (half + 0.4);
-    for (const [size, power] of [[0.34, 1.6], [0.15, 6]] as const) this.add({ shape: PUFF, light: true, p, color: hot(0xff3b1f, power), life: dt * 2, size: [size, size] });
+    const p = feet.clone().setY(feet.y + height * 0.64);
+    p.x += Math.sin(yaw) * (half + 0.3);
+    p.z += Math.cos(yaw) * (half + 0.3);
+    for (const [size, power] of [[0.36, 3], [0.17, 9]] as const) this.add({ shape: PUFF, light: true, p, color: hot(0xff3b1f, power), life: dt * 3, size: [size, size] });
   }
 
   /** One small solid thing thrown from a gun. */
