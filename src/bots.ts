@@ -4,7 +4,7 @@ import { GRAVITY, current, fitNear, groundWithin, inCore, pickSpawn, rayWorld, r
 import { controls, newBody, settle, shove, stepBody, suitUp, type Body, type Controls } from './body.ts';
 import { MOVES } from './moves.ts';
 import { canFire, gunOf, newArms, PAUSE, rearm, refill, roundsIn, spend, startReload, stopReload, SWAP, swap, tickReload, type Arms } from './ammo.ts';
-import { findPath, mechFits, mechOutside, pathToSky } from './nav.ts';
+import { findPath, lookFrom, mechFits, mechOutside, pathToSky } from './nav.ts';
 import { CHARGE, chargeRate, FIELD, fields, FORTIFY, groundBelow, heavyAt, isBehind, isHead, pelletDir, reward, shotHarm, soak, worth, type Harm } from './rules.ts';
 import type { MapDef } from './maps/kit.ts';
 
@@ -354,10 +354,11 @@ export class Bots {
   private spawn(b: Bot) {
     this.toFoot(b);
     const others = this.world.actors().filter((a) => a.id !== b.id && !a.dead);
-    const [x, z] = pickSpawn(others.map((a) => a.pos));
+    const spot = pickSpawn(others.map((a) => a.pos));
+    const [x, z] = spot;
     b.pos.set(x, 0, z);
     b.vel.set(0, 0, 0);
-    b.yaw = Math.atan2(x, z);
+    b.yaw = lookFrom(spot);
     b.pitch = 0;
     b.hp = 100;
     b.protT = 2;

@@ -16,6 +16,7 @@ import { drones, dronesActive } from './fighters.ts';
 import { loseSuit } from './skills.ts';
 import { pushMe } from './movement.ts';
 import { settle } from './body.ts';
+import { lookFrom } from './nav.ts';
 import { firstPerson, kick, fwd, right, flat, camPos, pivot, tmp, tmp2 } from './view.ts';
 import { blastAt, launched, shotBy } from './bodies.ts';
 import { play } from './sound.ts';
@@ -406,12 +407,13 @@ export function onKill(killer: string, victim: string) {
 
 export function respawn() {
   const enemies = [...remotes.values()].filter((r) => r.seen && !r.dead).map((r) => r.pos);
-  const [x, z] = pickSpawn(enemies);
+  const spot = pickSpawn(enemies);
+  const [x, z] = spot;
   me.pos.set(x, 0, z);
   me.vel.set(0, 0, 0);
   settle(me);
   rearm(me);
-  me.yaw = Math.atan2(x, z);
+  me.yaw = lookFrom(spot);
   me.pitch = 0;
   me.hp = 100;
   me.protT = 2;

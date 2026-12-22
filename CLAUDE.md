@@ -26,7 +26,7 @@ Browser arena shooter: fight on foot, earn a mech suit, lose it, keep fighting. 
 | `src/plates.ts`, `src/scrap.ts`, `src/falls.ts`, `src/bodies.ts` | A suit going on and coming off piece by piece; loose plates; deaths; ties all of that to the fight |
 | `src/fighters.ts` | Other players, bots and drones as drawn here |
 | `src/tape.ts`, `src/replay.ts` | The last 8 seconds of the fight on record, and finding a kill in them, pure; kill cams drawn from that with stand-ins |
-| `src/bots.ts`, `src/nav.ts` | Bot brains; walkable grid built from the loaded map |
+| `src/bots.ts`, `src/nav.ts` | Bot brains; walkable grid built from the loaded map, and which way someone who starts looks |
 | `src/world.ts`, `src/maps/` | Collision, spawns and launch pad flights; one file per map, registered in `maps/index.ts` |
 | `src/pads.ts` | Launch pads as seen and heard |
 | `src/arena.ts`, `src/bake.ts`, `src/sky.ts`, `src/textures.ts` | Draws any map from its data: surfaces and strips, baked light, sky and skyline, textures |

@@ -24,6 +24,11 @@ const EAGER = 1.35;
 /** Mechs reach most roofs only by flying, so their search ends when this many more spots got it no nearer. */
 const ENOUGH = 2500;
 
+/** Where someone who starts looks: this many metres along their way, for this much room ahead at most, and how much the way counts against room. */
+const WALK = 5;
+const ROOM = 12;
+const PULL = 3;
+
 const points = (nx: Int16Array, ny: Float32Array, nz: Int16Array, way: number[]) => way.map((i) => new THREE.Vector3(nx[i], ny[i], nz[i]));
 
 // Binary heap of spots still to visit, lowest total first
@@ -98,6 +103,8 @@ function grid(size: Size, flies: boolean) {
   let came = new Int32Array();
   let seen = new Int32Array();
   let run = 0;
+  /** how many ways bots asked for, which is what changes the costs now and then */
+  let asked = 0;
 
   const cellOf = (x: number, z: number) => (z + R) * SIZE + (x + R);
   const inside = (x: number, z: number) => Math.abs(x) <= R && Math.abs(z) <= R;
@@ -230,7 +237,7 @@ function grid(size: Size, flies: boolean) {
     g = new Float32Array(n);
     came = new Int32Array(n);
     seen = new Int32Array(n);
-    run = 0;
+    run = asked = 0;
   }
 
   /** The spot in this cell at this height, or -1. */
@@ -272,17 +279,21 @@ function grid(size: Size, flies: boolean) {
   let known: { goal: number; way: number[] }[] = [];
 
 
-  /** Waypoints from one place to another. If the goal cannot be walked to, leads as close as possible. */
-  function find(start: THREE.Vector3, end: THREE.Vector3): THREE.Vector3[] {
+  /**
+   * Waypoints from one place to another. If the goal cannot be walked to, leads as close as possible. `plain` is the
+   * shortest way every time, without the detours that keep bots from all taking the same one.
+   */
+  function find(start: THREE.Vector3, end: THREE.Vector3, plain = false): THREE.Vector3[] {
     if (built !== current.id) build();
     const a = nearest(start);
     const goal = nearest(end, true);
     if (a < 0 || goal < 0) return [];
-    if (run++ % RESHUFFLE === 0) {
+    run++;
+    if (!plain && asked++ % RESHUFFLE === 0) {
       for (let i = 0; i < mood.length; i++) mood[i] = 1 + Math.random() * DETOUR;
       known = [];
     }
-    for (const k of known) {
+    for (const k of plain ? [] : known) {
       if (k.goal !== goal) continue;
       const i = k.way.indexOf(a);
       if (i >= 0) return points(nx, ny, nz, k.way.slice(i));
@@ -309,7 +320,7 @@ function grid(size: Size, flies: boolean) {
       if (i === goal || (flies && ++idle > ENOUGH)) break;
       for (let k = from[i]; k < from[i + 1]; k++) {
         const j = links[k];
-        const cost = g[i] + costs[k] * mood[area[j]];
+        const cost = g[i] + costs[k] * (plain ? 1 : mood[area[j]]);
         if (seen[j] === run && cost >= g[j]) continue;
         seen[j] = run;
         g[j] = cost;
@@ -320,7 +331,7 @@ function grid(size: Size, flies: boolean) {
     const way: number[] = [];
     for (let i = best; i >= 0; i = came[i]) way.push(i);
     way.reverse();
-    known.unshift({ goal, way });
+    if (!plain) known.unshift({ goal, way });
     if (known.length > 16) known.pop();
     return points(nx, ny, nz, way);
   }
@@ -397,6 +408,34 @@ const mechs = grid(SIZES.bastion, true);
 
 /** Waypoints from one place to another. If the goal cannot be walked to, leads as close as possible. */
 export const findPath = (start: THREE.Vector3, end: THREE.Vector3, suit: SuitId = 'marine') => (suit === 'marine' ? feet : mechs).find(start, end);
+/** How far someone sees and can walk from here, looking this way: over what is knee high, and with a little room to each side. */
+export function openAhead([x, z]: readonly [number, number], yaw: number) {
+  let far = Infinity;
+  for (const y of [0.5, 1.6])
+    for (const off of [-0.25, -0.12, 0, 0.12, 0.25]) far = Math.min(far, rayWorld(new THREE.Vector3(x, y, z), new THREE.Vector3(-Math.sin(yaw + off), 0, -Math.cos(yaw + off))));
+  return far;
+}
+
+const looks = new WeakMap<object, number>();
+/** Which way to look when starting at this place: into the open, as near as can be to the way to the core. */
+export function lookFrom(spot: readonly [number, number]) {
+  let look = looks.get(spot);
+  if (look !== undefined) return look;
+  const at = new THREE.Vector3(spot[0], 0, spot[1]);
+  const way = feet.find(at, new THREE.Vector3(...current.core.spots[0]), true).find((p) => Math.hypot(p.x - at.x, p.z - at.z) > WALK) ?? new THREE.Vector3();
+  const out = Math.atan2(at.x - way.x, at.z - way.z);
+  let best = -Infinity;
+  look = out;
+  for (let i = 0; i < 48; i++) {
+    const yaw = out + (i * Math.PI) / 24;
+    const worth = Math.min(openAhead(spot, yaw), ROOM) + PULL * Math.cos(yaw - out);
+    if (worth > best) (best = worth), (look = yaw);
+  }
+  look = Math.atan2(Math.sin(look), Math.cos(look));
+  looks.set(spot, look);
+  return look;
+}
+
 /** The way for a mech to the nearest place it can take off from. */
 export const pathToSky = (start: THREE.Vector3) => mechs.toSky(start);
 /** Whether a mech can stand here, and get here from outside. */
