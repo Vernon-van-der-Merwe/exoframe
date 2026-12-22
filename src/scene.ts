@@ -151,6 +151,7 @@ export function render() {
     });
   }
   arena?.update(S.now);
+  arena?.sky.update(S.now);
   post.rush = mood.rush;
   post.shake = fx.shake;
   post.yaw = camera.rotation.y;
