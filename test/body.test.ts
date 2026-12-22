@@ -310,3 +310,13 @@ test('a charging Bastion is hard to push over', () => {
   shove(going, v);
   assert.ok(going.vel.x < still.vel.x * 0.4);
 });
+
+test('nobody climbs at a wall whose top is above the roof they stand under', () => {
+  // A wall with a roof on it, 3 m up
+  yard([-5, 5, 0, 3, -1.5, -1], [-5, 5, 3, 3.4, -1.5, 6]);
+  const b = body('marine', 0, 0, 0);
+  let hung = 0;
+  const seen = play(b, 60, 4, run(0, -1), { jump: [0.3] }, (t) => t > 1.5 && !b.grounded && hung++);
+  assert.ok(!seen.includes('climb'));
+  assert.equal(hung, 0, `${hung} frames in the air under the roof`);
+});

@@ -430,7 +430,8 @@ function walls(b: Body, c: Controls, heavy: boolean, came: number, h: number) {
   const reach = wall.top - b.pos.y;
   if (into > 0.6 && wall.gap < 0.1 && reach > size.step * 0.5 && reach < FOOT.climb.reach && v.y > -14 && !heavy) {
     const over = probe.set(b.pos.x - nx * (size.half + 0.2), wall.top + 0.02, b.pos.z - nz * (size.half + 0.2));
-    if (roomAt(over, size) && roomAt(probe.set(b.pos.x, wall.top + 0.02, b.pos.z), size)) {
+    // Free all the way up, or it would hang under a roof
+    if (roomAt(over, size) && roomAt(b.pos, { ...size, height: reach + size.height + 0.02 })) {
       b.wallN.set(nx, 0, nz);
       b.climbT = 0.6;
       b.climbTop = wall.top;
