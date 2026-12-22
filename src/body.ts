@@ -360,6 +360,8 @@ function onFoot(b: Body, c: Controls, def: SuitDef, heavy: boolean, h: number) {
     b.burstAsk = 0;
     b.moments.push('slide');
   }
+  // Off an edge a jump ends the slide, unless it is about to land and can jump out of it
+  if (b.slideT > 0 && b.jumpAsk > 0 && !footed(b) && !groundWithin(b.pos, Math.max(0, -v.y * 0.09), SIZES[b.suit])) b.slideT = 0;
   if (b.slideT > 0) {
     if (b.jumpAsk > 0 && footed(b)) {
       b.slideT = 0;

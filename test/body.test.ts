@@ -320,3 +320,15 @@ test('nobody climbs at a wall whose top is above the roof they stand under', () 
   assert.ok(!seen.includes('climb'));
   assert.equal(hung, 0, `${hung} frames in the air under the roof`);
 });
+
+test('jump still works in the air after sliding off an edge', () => {
+  for (const fps of RATES) {
+    yard([-3, 3, 0, 12, -4, 10]);
+    const b = body('marine', 0, 12, 2);
+    b.grounded = true;
+    // Off the edge about 0.4 s after the slide starts, and jump well after that
+    const seen = play(b, fps, 1.5, run(0, -1), { burst: [0.2], jump: [0.9] });
+    assert.ok(seen.includes('slide'));
+    assert.ok(seen.includes('doubleJump'), `${fps} fps: ${seen}`);
+  }
+});
