@@ -120,6 +120,26 @@ export function pad(i) {
 }
 /** Where a level line along -z meets a wall. */
 export const wallAt = ([x, y, z]) => [z - rayWorld(v(x, y, z), v(0, 0, -1))];
+
+let plain;
+export const face = () => plain;
+/** Finds the plain wall beside `at`, and where the camera sees it from, a few steps in front. */
+export function wall([x, y, z]) {
+  const eye = v(x - 1.5, y, wallAt([x, y, z])[0] + 3);
+  plain = [eye.x + rayWorld(eye, v(1, 0, 0)), y, eye.z];
+  return { at: [plain[0] - 3.4, y + 0.1, plain[2] + 0.5], look: [plain[0], y, plain[2] - 0.7], fov: 60 };
+}
+
+/** Four shots into that wall, one beside the other, from behind the camera. */
+export function strike(suit) {
+  const from = v(plain[0] - 7, 2.6, plain[2] + 3.5);
+  fx.gun = () => undefined;
+  for (let i = 0; i < 4; i++) {
+    const dir = v(plain[0], plain[1] - 0.5 + i * 0.35, plain[2] - 2 + i * 0.8).sub(from).normalize();
+    fx.shot(from, [from.clone().addScaledVector(dir, rayWorld(from, dir))], SUITS[suit].weapon.color);
+  }
+}
+
 export const pads = () => current.pads.map((p) => p.at);
 
 function stepOne(f, dt) {

@@ -179,8 +179,9 @@ const DO = {
       ...MECHS.map((s) => [`${s} fires`, `G.shoot(G.add('${s}',[36,0,33],-1.9),[62,3,25])`, [0.016, 0.05], { far: 5 }]),
       ['wraith slug', "(f=>{G.shoot(f,[62,3,25],G.SLUG)})(G.add('wraith',[36,0,33],-1.9,{act:'slug'}))", [0.016, 0.09], { far: 9 }],
       ['marine fires', "G.shoot(G.add('marine',[36,0,33],-1.9),[62,3,25])", [0.016, 0.05], { far: 4 }],
-      ['wall hits', "(f=>{for(let i=0;i<4;i++)G.shoot(f,[45+i*.7,1.6+i*.35,10])})(G.add('kestrel',[45,0,38],0))", [0.02, 0.1, 0.2, 1.5], { wall: WALL }],
-      ['heavy wall hits', "(f=>{for(let i=0;i<4;i++)G.shoot(f,[45+i*.7,1.6+i*.35,10])})(G.add('bastion',[45,0,38],0))", [0.02, 0.1, 0.2, 1.5], { wall: WALL }],
+      ['wall hits', "G.strike('kestrel')", [0.02, 0.1, 0.2, 1.5], { wall: WALL }],
+      ['heavy wall hits', "G.strike('bastion')", [0.02, 0.1, 0.2, 1.5], { wall: WALL }],
+      ['scorched wall', 'G.fx.explosion(G.v(G.face()[0]-.3,2,G.face()[2]-.7),4,1)', [0.5, 1.2, 3], { wall: WALL }],
       ['fighter hit', "(f=>{G.add('marine',[36,0,33],2.6);G.hit(f,[36,1.2,33])})(G.add('kestrel',[40,0,44],.35))", [0.016, 0.1], { far: 6 }],
       ['shield hit', "(f=>{G.add('bastion',[36,0,33],2.6,{fort:true});G.step(.8);G.hit(f,[36,1.6,33])})(G.add('kestrel',[40,0,44],.35))", [0.016, 0.1, 0.25, 0.4], { far: 9 }],
     ], 4),
@@ -248,13 +249,8 @@ async function moments(sheetName, list, columns) {
         at = [look[0] + 6, look[1] + 3, look[2] + 6];
         look = [look[0], look[1] + 1.5, look[2]];
       }
-      if (wall) {
-        const [z] = G.wallAt(wall);
-        at = [wall[0] - 1.5, wall[1] + 0.2, z + 3];
-        look = [wall[0] + 0.6, wall[1], z];
-      }
       far *= 0.62;
-      const cam = { at: at ?? [x - far * 0.45, high + 1.7 + far * 0.12, z + far * 0.9], look: look ?? [x, high + 1.5, z], fov: 60 };
+      const cam = wall ? G.wall(wall) : { at: at ?? [x - far * 0.45, high + 1.7 + far * 0.12, z + far * 0.9], look: look ?? [x, high + 1.5, z], fov: 60 };
       await G.snap(cam);
       (0, eval)(code);
       return cam;
