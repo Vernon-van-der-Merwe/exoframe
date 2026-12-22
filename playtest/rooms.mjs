@@ -21,6 +21,16 @@ export function dropAll() {
   }
 }
 
+/** Cuts one person off, by their id in the game. They come back by themselves after a second or two. */
+export function drop(id) {
+  for (const room of rooms.values()) {
+    const who = room.people.get(id);
+    if (!who) continue;
+    who.gone();
+    who.ws.close({ code: 1011 });
+  }
+}
+
 /** Answers every room connection this page makes. */
 export async function standIn(page) {
   // Playwright does not say that a socket is gone when its page is closed or loads again
