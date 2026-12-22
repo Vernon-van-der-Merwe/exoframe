@@ -69,7 +69,7 @@ try {
   await fire(500);
   check((await p.evaluate(() => document.querySelector('#hitmark').className)).includes('weak'), 'the carbine shows that it hardly scratches a suit');
   check((await tip()).includes('Piercer'), `and what to do instead: ${await tip()}`);
-  check(await p.evaluate(() => !!document.querySelector('#foe.on') && document.querySelector('#foename').textContent.includes('Bastion')), 'the armour left on that suit is shown');
+  check((await p.isVisible('#foearmor')) && (await p.evaluate(() => !!document.querySelector('#foe.on') && document.querySelector('#foename').textContent.includes('Bastion'))), 'the armour left on that suit is shown');
   await shot('carbine-on-suit');
   await (fingers ? fingers.tap('swap') : p.keyboard.press('KeyQ'));
   await wait(700);

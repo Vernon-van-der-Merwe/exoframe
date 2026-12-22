@@ -207,7 +207,7 @@ kbd { font: 600 13px/1.4 var(--display); }
 
 /* The corners belong to the thumbs, so what there is to read moves to the top and the middle */
 .touch :is(#hint, #skills, #cards, #room, #arms), .touch:not(.in-menu) #score { display: none; }
-.touch #hud:not(:has(#suits.suited)) :is(.armor, .energy) { display: none; }
+.touch #hud:not(:has(#suits.suited)) #status :is(.armor, .energy) { display: none; }
 .touch #status { left: calc(var(--sl) + 14px); top: calc(var(--st) + 9px); bottom: auto; width: 112px; }
 .touch #suitname { font-size: 13px; }
 .touch #status .bar { height: 5px; margin: 2px 0; }
