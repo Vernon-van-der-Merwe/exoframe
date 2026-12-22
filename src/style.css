@@ -371,8 +371,8 @@ kbd { font: 600 13px/1.4 var(--display); }
 #menu input[type=range]::-webkit-slider-thumb { appearance: none; width: 14px; height: 24px; background: var(--ink); clip-path: polygon(0 0, 100% 0, 100% 70%, 65% 100%, 0 100%); }
 #menu input[type=range]::-moz-range-thumb { width: 14px; height: 24px; border: 0; border-radius: 0; background: var(--ink); clip-path: polygon(0 0, 100% 0, 100% 70%, 65% 100%, 0 100%); }
 #menu input[type=range]:focus, #menu input[type=checkbox]:focus { outline: 2px solid var(--amber); outline-offset: 4px; }
-#menu input[type=checkbox] { width: 22px; height: 22px; margin: 0; appearance: none; cursor: pointer; background: rgba(190, 205, 230, .22); }
-#menu input[type=checkbox]:checked { background: linear-gradient(var(--amber), var(--amber)) center / 12px 12px no-repeat, rgba(255, 180, 60, .3); }
+#menu input[type=checkbox] { width: 22px; height: 22px; margin: 0; appearance: none; cursor: pointer; border: 2px solid #8b96a8; }
+#menu input[type=checkbox]:checked { border-color: var(--amber); background: var(--amber) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M3 9.5l4 4 8-9' fill='none' stroke='%231a1204' stroke-width='3'/%3E%3C/svg%3E") center / 100%; }
 output { width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
 :is(#keys, #padkeys) { display: grid; grid-template-columns: 1fr 1fr; gap: 0 48px; border-top: 1px solid var(--line); padding-top: 8px; }
 :is(#keys, #padkeys) label { display: flex; justify-content: space-between; align-items: center; min-height: 40px; }
