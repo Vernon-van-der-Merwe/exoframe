@@ -273,6 +273,21 @@ test('mech bots find the way out of the glazing shed, whose only opening for the
   assert.ok(each < 9, `${each.toFixed(1)} s each`);
 });
 
+test('jumping with the head against a ceiling does not push anyone through the floor', () => {
+  // The warehouse gallery and the load under the crane in Kiln are exactly as high as a Bastion
+  loadMap('kiln');
+  for (const [x, y, z] of [[58, 5, -56], [22.6, 7.6, -22.1]]) {
+    const p = v(x, y, z);
+    assert.ok(roomAt(p, SIZES.bastion));
+    const vel = v(0, 7, 0);
+    for (let i = 0; i < 60; i++) {
+      vel.y -= GRAVITY / 60;
+      moveAndCollide(p, vel, 1 / 60, SIZES.bastion);
+      assert.ok(p.y > y - 0.01, `fell from ${y} to ${p.y}`);
+    }
+  }
+});
+
 test('people arriving together get different spawns', () => {
   for (const map of MAPS) {
     loadMap(map.id);
