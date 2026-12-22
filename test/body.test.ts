@@ -332,3 +332,66 @@ test('jump still works in the air after sliding off an edge', () => {
     assert.ok(seen.includes('doubleJump'), `${fps} fps: ${seen}`);
   }
 });
+
+test('edges, corners and lintels that are only just in the way do not stop anyone', () => {
+  /** jumps at a box this high from this far in front of it, and says how long it went slower than 4 m/s */
+  const stopped = (h: number, from: number, fps: number) => {
+    yard([-3, 3, 0, h, -60, -10]);
+    const b = body('marine', 0, 0, 10);
+    let slow = 0;
+    let gone = false;
+    const c = controls();
+    for (let t = 0; t < 3; t += 1 / fps) {
+      run(0, -1)(c);
+      c.jump = !gone && b.pos.z < -9.6 + from;
+      gone ||= c.jump;
+      stepBody(b, c, 1 / fps);
+      if (t > 1 && flat(b) < 4) slow += 1 / fps;
+    }
+    assert.ok(b.pos.y === h, `up on ${h} m`);
+    return slow;
+  };
+  for (const fps of RATES)
+    for (const h of [0.5, 0.8, 1.2, 1.6, 2, 2.4]) for (const from of [2, 3, 4, 5]) assert.ok(stopped(h, from, fps) < 0.13, `${h} m from ${from} m at ${fps}: ${stopped(h, from, fps)} s`);
+  for (const caught of [0.02, 0.1, 0.2]) {
+    yard([-3, -0.4 + caught, 0, 6, -20, -10]);
+    const b = body('marine', 0, 0, 10);
+    play(b, 60, 3, run(0, -1));
+    assert.ok(b.pos.z < -26 && Math.abs(b.pos.x) < 0.25, `caught by ${caught} m`);
+  }
+  yard([-3, -0.1, 0, 6, -20, -10]);
+  const real = body('marine', 0, 0, 10);
+  play(real, 60, 3, run(0, -1));
+  assert.ok(real.pos.z > -10, 'a wall in the way still is');
+  // Jumping through a doorway
+  yard([-3, 3, 2.8, 6, -11, -10]);
+  const door = body('marine', 0, 0, 0);
+  play(door, 60, 1.4, run(0, -1), { jump: [0.55] });
+  assert.ok(door.pos.z < -12 && flat(door) > 12, `${door.pos.z}`);
+  // No higher than the jump would have gone
+  yard([-3, 3, 0, 1.2, -60, -10]);
+  const up = body('marine', 0, 0, 10);
+  let top = 0;
+  play(up, 60, 3, run(0, -1), { jump: [1.6] }, () => (top = Math.max(top, up.pos.y)));
+  assert.ok(top < 1.8, String(top));
+});
+
+test('nothing pressed is lost: slide held on the way down, jump pressed with a dash, a stick just short of its edge', () => {
+  yard();
+  const b = body('marine', 0, 1.7, 0);
+  b.vel.z = -12;
+  play(b, 60, 0.6, (c) => (run(0, -1)(c), (c.low = true)), { burst: [0.05] });
+  assert.ok(b.slideT > 0 && b.grounded);
+  for (const suit of CALLABLE) {
+    const seen = play(body(suit), 60, 0.6, run(0, -1, false), { burst: [0.2], jump: [0.2] });
+    assert.ok(seen.includes('dash') && seen.includes('jump'), `${suit}: ${seen}`);
+    assert.ok(play(body(suit, 0, 20), 60, 0.6, run(0, -1, false), { burst: [0.2], jump: [0.2] }).includes('takeoff'), suit);
+  }
+  const stick = (far: number) => {
+    const a = body('marine', 0, 30, 0);
+    a.vel.z = -18;
+    play(a, 60, 0.5, (c) => (run(0, -1)(c), c.wish.multiplyScalar(far)));
+    return flat(a);
+  };
+  assert.ok(stick(0.9) > 17 && stick(0.5) < 10);
+});

@@ -167,6 +167,7 @@ function play(dt: number) {
   // Flying flat out locks the weapons, so in the air the stick alone does not do it, and shooting comes first
   if (air ? sprinting && !fire && S.now > altUntil : sprinting || far > 0.92) next.add('ShiftLeft');
   if (down('jump')) next.add('Space');
+  if (down('burst') || down('burst2')) next.add('KeyC');
   if (down('swap') && !foot) next.add('KeyX');
   hold(next);
 

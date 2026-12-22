@@ -64,6 +64,7 @@ export function updateMe(dt: number) {
   c.look.copy(fwd);
   c.up = !!held('Space');
   c.fast = !!held('ShiftLeft');
+  c.low = !!held('KeyC');
   stepBody(me, c, dt);
   for (const m of me.moments) HEARD[m]?.();
   if (me.suit === 'marine') addCharge(chargeRate(inCore(me.pos) && !coreContested(), ...enemySuits()) * dt);
