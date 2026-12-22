@@ -1,7 +1,7 @@
 /** Camera, first-person gun and the local player model. */
 import * as THREE from 'three';
 import { SIZES, SUITS, type SuitId } from './suits.ts';
-import { rayWorld } from './world.ts';
+import { moveArm, newArm } from './arm.ts';
 import { buildAvatar, disposeAvatar, fitShield, setGhost, makeShield } from './models.ts';
 import { animateAvatar } from './animate.ts';
 import { me, S, settings } from './state.ts';
@@ -196,17 +196,17 @@ export function updateCamera() {
   if (camOut > 0) {
     // In a suit: over the right shoulder, further out for the bulky suit, so it never covers the crosshair
     const [side, back, up] = SUITS[me.suit].camera;
-    tmp.copy(right).multiplyScalar(side).addScaledVector(fwd, -back - stretch * settings.motion);
-    tmp.y += up;
-    const len = tmp.length() * camOut;
-    tmp.normalize();
-    const blocked = rayWorld(pivot, tmp);
-    dist = Math.max(Math.min(0.4, len), Math.min(len, blocked - 0.25));
-    // In at once, so it never looks through a wall, but out again gently, or passing posts would make it jump
-    dist = Math.min(dist, boom + (dist - boom) * ease(9) + 0.02);
-    camPos.addScaledVector(tmp, dist);
+    const place: [number, number, number] = [side * camOut, up * camOut, (back + stretch * settings.motion) * camOut];
+    moveArm(arm, { pos: me.pos, vel: me.vel, size: SIZES[me.suit], turning }, pivot, right, fwd, place, dt, camPos);
+    dist = camPos.distanceTo(pivot);
+  } else arm = newArm();
+  // Out of a broken suit the view glides back into the eyes. Only the picture does: shots leave from the eyes at once
+  if (fp && !me.dead && outside) {
+    glide.from.copy(camera.position).sub(camPos);
+    glide.k = settings.motion;
   }
-  boom = dist;
+  outside = !fp;
+  glide.k = me.dead || !fp ? 0 : Math.max(0, glide.k - dt / GLIDE);
   camPos.y += (dip.x + Math.sin(stride) ** 2 * 0.035 * walking * (1 - pose.aim * 0.8)) * settings.motion;
   camPos.y -= (camPos.y - me.pos.y - LYING.eye) * fall.k;
   // Shaking rolls and nudges the camera but never turns it, so the crosshair stays true
@@ -214,7 +214,7 @@ export function updateCamera() {
   const t = S.now;
   camPos.addScaledVector(right, wobble(t, 1) * s * 0.12);
   camPos.y += wobble(t, 2) * s * 0.12;
-  camera.position.copy(camPos);
+  camera.position.copy(camPos).addScaledVector(glide.from, glide.k * glide.k * (3 - 2 * glide.k));
   // Lying down it looks along the ground, not into it
   camera.rotation.set(THREE.MathUtils.lerp(me.pitch, 0.08, fall.k * 0.7), me.yaw, wobble(t, 3) * s * 0.075 + lean.x * settings.motion + fall.side * LYING.roll * fall.k);
 
@@ -246,8 +246,12 @@ let stretch = 0;
 let turning = 0;
 /** How hard each character's landings push the view down. */
 const LANDING: Record<SuitId, number> = { marine: 1, kestrel: 1, bastion: 1.9, wraith: 0.7, gyre: 0.5 };
-/** How far out the camera is behind a suit, in metres. */
-let boom = 0;
+let arm = newArm();
+/** The way from the eyes to where the view was behind a suit, and how much of it is left, 1 to 0. */
+const glide = { from: new THREE.Vector3(), k: 0 };
+/** Seconds that takes. */
+const GLIDE = 0.3;
+let outside = false;
 let walking = 0;
 
 /** Smooth random movement between -1 and 1. */
@@ -311,6 +315,8 @@ function poseGun() {
   const p = viewGun.position.lerpVectors(HIP, AIM, aim);
   p.x += Math.sin(stride) * 0.013 * walking * free - swayX.x * 0.12 - pose.run * 0.05;
   p.y += (-Math.abs(Math.cos(stride)) * 0.014 * walking + air) * free - dip.x * 0.25 - swayY.x * 0.12 - pose.run * 0.05 + Math.sin(S.now * 1.6) * 0.0018 * free;
+  // Comes up into the view as that arrives from behind a suit
+  p.y -= glide.k * 0.9;
   p.z += back.x;
   p.multiplyScalar(NEAR);
   viewGun.rotation.set(

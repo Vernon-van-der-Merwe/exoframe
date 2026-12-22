@@ -105,6 +105,17 @@ try {
   await wait(3600);
   const dry = await p.evaluate(() => [exo.me.flying, exo.me.dry || exo.me.grounded, getComputedStyle(document.querySelector('#fuel')).opacity]);
   check(!dry[0] && dry[1] && +dry[2] < 0.2, `then the thrusters stay out with the key still held: ${dry}`);
+
+  // ---- the view glides back into the eyes when the suit goes
+  await place(-14, 0, 34, -Math.PI / 2 - 0.35);
+  await wait(900);
+  await p.evaluate(() => (window.log = []));
+  await keys.down('KeyX');
+  await p.waitForFunction(() => exo.me.suit === 'marine', null, { timeout: 5000 });
+  await wait(600);
+  await keys.up('KeyX');
+  r = await seen();
+  check(r.back[1] > 5 && r.back[0] < 2 && r.back[2] < 1.5, `losing a suit the view comes in from ${n(r.back[1])} to ${n(r.back[0])} m, ${n(r.back[2])} m at most in a sixtieth of a second`);
 } catch (e) {
   console.log('FAILED', e.message);
   process.exitCode = 1;

@@ -33,6 +33,7 @@ Browser arena shooter: fight on foot, earn a mech suit, lose it, keep fighting. 
 | `src/scene.ts`, `src/post.ts` | Renderer, lights and quality; the comic-page look (ink, dots, outlines on fighters) |
 | `src/halo.ts` | The mask of where fighters are and the line round them: ink up close, a pale edge far away |
 | `src/pace.ts` | How much is drawn on slower graphics cards, and waiting for the card so the view never trails the mouse |
+| `src/arm.ts` | Where the camera sits behind a suit, and how it gets past posts and walls without moving the aim. Pure |
 | `src/view.ts`, `src/gun.ts`, `src/hands.ts`, `src/reloads.ts` | Camera feel and recoil; first-person guns; the hands on them; what a reload or swap looks like at each moment |
 | `src/fx.ts`, `src/particles.ts`, `src/words.ts` | Effects by moment; pooled particles and marks; pop-up sound words |
 | `src/sound.ts` | `play(name, { at, kind })` and `updateSound(dt)` |
@@ -42,7 +43,7 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 ## Rules
 
 - Modules import each other in circles. That is fine inside functions, but top-level code may only use `dom.ts`, `state.ts`, `scene.ts` and data files, or the game fails to start. Type-checking does not catch this; a playtest does.
-- `body`, `world`, `nav`, `bots`, `match`, `smooth`, `suits`, `rules`, `ammo`, `tape` and `maps` also run in Node for the tests: no page access, and relative imports end in `.ts`.
+- `arm`, `body`, `world`, `nav`, `bots`, `match`, `smooth`, `suits`, `rules`, `ammo`, `tape` and `maps` also run in Node for the tests: no page access, and relative imports end in `.ts`.
 - What a fighter is doing (dash, wall run, climb) is one name from `src/moves.ts`: `body.ts` sets it, `animate.ts` shows it.
 - Mechs do not fit into buildings. Openings lower than 5 m are cut to 2.8 m, for people only; anything meant for mechs is higher and at least 4 m wide.
 - `S.locked` means the player is in control, by a captured mouse, by touch or with a controller. Never ask the pointer lock itself for that. Hints and keys on screen follow `S.touch` and `S.gamepad`: a text that names a key needs a version for each.
@@ -73,7 +74,7 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `node playtest/pads.mjs [map] [folder]` rides every launch pad of an arena and flies the Kestrel over it
 - `node playtest/flow.mjs [map] [runs]` lets thousands of pretend people and suits loose on an arena, without a browser, and counts what stops them
 - `node playtest/moves.mjs [folder]` does every move with real keys and measures it; `node playtest/seen.mjs` checks how a fast mover looks to someone else, and that shots at it count
-- `node playtest/feel.mjs [folder]` checks what moving looks like through the camera, keys held through a pause, and running out of energy in the air
+- `node playtest/feel.mjs [folder]` checks what moving looks like through the camera, keys held through a pause, running out of energy in the air, and the view when a suit is lost
 - `node playtest/duel.mjs [folder]` checks that two screens agree on rounds, reloads, damage from behind, charge and broken suits
 - `node playtest/crowd.mjs` lets three people and bots fight, drops the host, and compares every score with every kill feed. `stay.mjs` cuts two people off and has a winner leave; `slow.mjs` does the room screen with a slow room service
 - `node playtest/gyre.mjs` checks the Gyre's shove and heavy ground reach another player
