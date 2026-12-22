@@ -50,6 +50,9 @@ export class Fx {
   /** Where the first-person barrel ends on screen. Set by view.ts; undefined while the gun is hidden. */
   barrel: () => { p: THREE.Vector3; scale: number } | undefined = () => undefined;
 
+  /** Where the first-person magazine sits, while it shows. Set by view.ts. */
+  well: () => THREE.Vector3 | undefined = () => undefined;
+
   private solid = new Particles(true);
   private glowing = new Particles(false);
   private words: Words;
@@ -168,9 +171,9 @@ export class Fx {
 
   /** An empty magazine falls out of the gun of someone `height` tall. */
   magazine(feet: THREE.Vector3, yaw: number, height: number, color: number, own: boolean) {
-    const gun = own ? this.barrel() : undefined;
+    const gun = own ? this.well() : undefined;
     const ahead = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
-    const p = gun ? gun.p.clone().addScaledVector(ahead, -0.2) : feet.clone().setY(feet.y + height * 0.62).addScaledVector(ahead, height * 0.24);
+    const p = gun ?? feet.clone().setY(feet.y + height * 0.62).addScaledVector(ahead, height * 0.24);
     if (p.distanceToSquared(this.camera.position) > 1600) return;
     const size = gun ? 0.05 : height * 0.075;
     this.toss(p, ahead.multiplyScalar(0.4).setY(gun ? -0.6 : 0), new THREE.Vector3(0.45, 1.4, 0.75).multiplyScalar(size), new THREE.Color(color), !!gun);

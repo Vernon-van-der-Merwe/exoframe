@@ -85,11 +85,12 @@ export function startFall(avatar: THREE.Object3D, feet: THREE.Vector3, yaw: numb
   const v = new THREE.Vector3(vel.x * 0.7, clamp(vel.y, -12, 4), vel.z * 0.7).addScaledVector(d, blast ? 3 + hard * 5 : 0.8 + hard * 2.2);
   if (blast) v.y += 3 + hard * 3.5;
   if (flat > 14) v.multiplyScalar(14 / flat);
-  const { carbine } = rig.bones;
-  if (carbine) {
+  const name = rig.held ? 'piercer' : 'carbine';
+  const gun = rig.bones[name];
+  if (gun) {
     avatar.updateWorldMatrix(true, true);
-    shed(rig, 'carbine', carbine.matrixWorld, o.copy(v).multiplyScalar(0.7).setY(3.2));
-    carbine.scale.setScalar(0.0001);
+    shed(rig, name, gun.matrixWorld, o.copy(v).multiplyScalar(0.7).setY(3.2));
+    gun.scale.setScalar(0.0001);
   }
   return {
     avatar, rig, t: 0, down: 0, lie, yaw, blast, over: 0,

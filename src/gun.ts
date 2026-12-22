@@ -20,8 +20,19 @@ export interface Hand {
   glove: THREE.Mesh;
 }
 
+/** The other gun: a long coil lance. The breech at its back opens to take one dart at a time. */
+export interface Lance {
+  group: THREE.Group;
+  breech: THREE.Group;
+  dart: THREE.Object3D;
+  muzzle: THREE.Object3D;
+  /** its coils, bright while it is loaded */
+  coils: THREE.MeshBasicMaterial;
+}
+
 export interface Gun {
   group: THREE.Group;
+  lance: Lance;
   /** right, left. Not inside `group`: they can let go of it */
   hands: [Hand, Hand];
   /** what a magazine is made of, on its own joint */
@@ -205,9 +216,44 @@ export function makeGun(tint: number): Gun {
     seams.color.set(seam).multiplyScalar(1.6);
   };
 
+  // ---- the piercer
+  const lanceGroup = new THREE.Group();
+  const coils = new THREE.MeshBasicMaterial({ toneMapped: false });
+  add(
+    [
+      box(0.088, 0.1, 0.3, [0, 0, 0.02], 0.018),
+      box(0.06, 0.05, 0.2, [0, -0.06, -0.12], 0.012),
+      box(0.03, 0.05, 0.12, [0.05, 0.062, 0], 0.008),
+      ...[-0.24, -0.4, -0.56].map((z) => tube(0.05, 0.045, [0, 0.008, z], 8)),
+    ],
+    shell,
+    lanceGroup,
+  );
+  add([tube(0.02, 0.62, [0, 0.008, -0.42]), tube(0.03, 0.05, [0, 0.008, -0.73], 8), ...[1, -1].map((s) => box(0.014, 0.05, 0.5, [s * 0.036, 0.008, -0.38], 0.004)), box(0.02, 0.03, 0.04, [0, 0.06, -0.62], 0.004)], steel, lanceGroup);
+  add([box(0.042, 0.12, 0.052, [0, -0.1, 0.09, -0.3], 0.014), box(0.042, 0.1, 0.05, [0, -0.1, -0.25, 0.1], 0.014), box(0.05, 0.05, 0.05, [0, -0.02, 0.34], 0.012)], grip, lanceGroup);
+  add([box(0.02, 0.012, 0.44, [0, 0.058, -0.36], 0.003), ...[-0.32, -0.48].map((z) => tube(0.041, 0.012, [0, 0.008, z], 8))], coils, lanceGroup);
+  add([box(0.092, 0.018, 0.08, [0, 0.03, 0.08], 0.004)], accent, lanceGroup);
+  // Open sight on top
+  add([box(0.006, 0.05, 0.02, [0.026, 0.1, 0.02], 0.002), box(0.006, 0.05, 0.02, [-0.026, 0.1, 0.02], 0.002), box(0.058, 0.006, 0.02, [0, 0.078, 0.02], 0.002)], steel, lanceGroup);
+  const breech = new THREE.Group();
+  breech.position.set(0, 0.05, 0.17);
+  add([box(0.09, 0.094, 0.13, [0, -0.05, 0.07], 0.018)], shell, breech);
+  add([box(0.05, 0.02, 0.06, [0, 0.004, 0.08], 0.006), box(0.03, 0.03, 0.05, [-0.056, -0.04, 0.09], 0.008)], steel, breech);
+  lanceGroup.add(breech);
+  const dart = new THREE.Group();
+  add([place(new THREE.ConeGeometry(0.017, 0.09, 8).rotateX(-Math.PI / 2), [0, 0, -0.13])], coils, dart);
+  add([tube(0.017, 0.15, [0, 0, -0.01], 8), ...[0, 1, 2].map((i) => box(0.004, 0.05, 0.05, [Math.sin(i * 2.1) * 0.018, Math.cos(i * 2.1) * 0.018, 0.05, 0, 0, -i * 2.1], 0.001))], steel, dart);
+  dart.position.set(0, 0.008, 0.12);
+  lanceGroup.add(dart);
+  const lanceMuzzle = new THREE.Object3D();
+  lanceMuzzle.position.set(0, 0.008, -0.77);
+  lanceGroup.add(lanceMuzzle);
+  const lance: Lance = { group: lanceGroup, breech, dart, muzzle: lanceMuzzle, coils };
+  lanceGroup.visible = false;
+
   const bolt = add([box(0.02, 0.03, 0.07, [0.03, 0.02, 0.02], 0.004), box(0.03, 0.012, 0.014, [0.048, 0.024, 0.045], 0.004)], steel);
   const muzzle = new THREE.Object3D();
   muzzle.position.set(0, 0.005, -0.61);
   group.add(muzzle);
-  return { group, hands, mag, paint, bolt, muzzle, heat };
+  return { group, lance, hands, mag, paint, bolt, muzzle, heat };
 }
