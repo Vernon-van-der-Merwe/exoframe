@@ -155,7 +155,7 @@ function goals() {
   const all = spots(current.places);
   return (sorted = {
     map: current, all, core: spots(current.core.spots),
-    indoors: all.filter((p) => !mechFits(p)), outdoors: all.filter(mechFits), perches: spots(current.perches).filter(mechFits),
+    indoors: all.filter((p) => !mechFits(p) && !mechOutside(p)), outdoors: all.filter(mechFits), perches: spots(current.perches).filter(mechFits),
   });
 }
 /** Where bots look for someone: the middle, the head and the legs, as shares of the height. */

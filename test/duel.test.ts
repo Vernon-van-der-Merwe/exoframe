@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { blast, CHARGE, chargeRate, INDOORS, isBehind, reward, scrapped, sheltered, shotHarm, soak, WEAK } from '../src/rules.ts';
-import { PIERCER, PROJ, SUITS, SUIT_ORDER, type SuitId } from '../src/suits.ts';
+import { PIERCER, PROJ, SIZES, SUITS, SUIT_ORDER, type SuitId } from '../src/suits.ts';
 import { mechFits, mechOutside } from '../src/nav.ts';
 import { MAPS } from '../src/maps/index.ts';
 import { current, loadMap, rayWorld, roomAt } from '../src/world.ts';
@@ -115,6 +115,17 @@ test('no suit can be called anywhere on the floor of the Kiln core', () => {
   const { x, z, half, floor } = current.core;
   for (let dx = -half; dx <= half; dx += 0.25)
     for (let dz = -half; dz <= half; dz += 0.25) assert.ok(!mechOutside(v(x + dx, floor, z + dz)), `${x + dx}, ${z + dz}`);
+});
+
+test('high ground under a roof is no shelter where mechs can fly to it', () => {
+  // A hangar gallery and a container in there, the block under the gate's bridge, and a stack in the warehouse
+  for (const [map, ...spots] of [['tower', v(55, 5, 69.5), v(72, 2.7, 62), v(-5, 2.6, 60.75)], ['kiln', v(40.4, 3, -42.7)]] as [string, ...THREE.Vector3[]][]) {
+    loadMap(map);
+    for (const p of spots) {
+      assert.ok(roomAt(p, SIZES.bastion), `${map} ${p.toArray()} has room`);
+      assert.ok(!sheltered(p), `${map} ${p.toArray()} counts as indoors`);
+    }
+  }
 });
 
 /** One bot and one enemy standing still in the open on Tower. */
