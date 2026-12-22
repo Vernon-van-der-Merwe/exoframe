@@ -3,7 +3,7 @@
  * connection. It keeps nothing about anyone beyond a random id, and knows nothing about the game. Pure, so the
  * playtests and unit tests run the same code as the live server (worker.ts).
  *
- * From a player: `{ say: [[ids, item], ...] }`, or `{}` in answer to `{}`.
+ * From a player: `{ say: [[ids, item], ...] }`, `{ miss: id }` when someone went quiet, or `{}` in answer to `{}`.
  * To a player: `{ hi, host, people, ice }` on entering, `{ in }`, `{ out, host, left }`, `{ from, say: [item, ...] }` and `{}`.
  * `in` also comes for someone who was cut off and is back, and `left` says that someone went on purpose. Ids in `people` are in the order they came.
  */
@@ -14,9 +14,9 @@ export const REFUSED = 4000;
 export type Refusal = 'full' | 'taken' | 'spent' | 'idle' | 'flood' | 'denied';
 
 /** Milliseconds of silence before someone counts as gone, and how much of it is left once their connection broke. */
-const SILENCE = 7000;
+const SILENCE = 14000;
 const RETURN = 4000;
-const PING = 3000;
+const PING = 6000;
 /** A forgotten tab must not use up the day's allowance: alone in a room, and any room at all. */
 const ALONE = 2 * 3600e3;
 const LONGEST = 12 * 3600e3;
@@ -50,6 +50,8 @@ export class Room {
   /** when there last were two people */
   shared: number;
   pinged = 0;
+  /** messages that came in, for whoever keeps count */
+  messages = 0;
 
   constructor(now: () => number = Date.now) {
     this.now = now;
@@ -95,13 +97,19 @@ export class Room {
     const now = this.now();
     for (const p of [...this.people.values()]) if (now - p.heard > SILENCE) this.remove(p);
     if (this.people.size > 1) this.shared = now;
-    if (now - this.shared > ALONE || now - this.since > LONGEST) for (const p of [...this.people.values()]) this.remove(p, 'idle');
+    if (now - this.shared > ALONE || now - this.since > LONGEST) this.close('idle');
     if (now - this.pinged < PING) return;
     this.pinged = now;
     for (const p of this.people.values()) this.tell(p, {});
   }
 
+  /** Turns everyone out. */
+  close(why: Refusal) {
+    for (const p of [...this.people.values()]) this.remove(p, why);
+  }
+
   private hear(p: Person, text: string) {
+    this.messages++;
     const now = this.now();
     const since = (now - p.counted) / 1000;
     p.counted = p.heard = now;
@@ -110,7 +118,14 @@ export class Room {
     if (p.messages < 0 || p.bytes < 0 || text.length > LONGEST_MESSAGE) return this.remove(p, 'flood');
     const mail = new Map<string, unknown[]>();
     try {
-      for (const [ids, item] of JSON.parse(text).say ?? []) {
+      const { say, miss } = JSON.parse(text);
+      const quiet = this.people.get(miss);
+      // Someone who is still there answers this in time
+      if (quiet?.wire && now - quiet.heard > 1000) {
+        quiet.heard = Math.min(quiet.heard, now - SILENCE + RETURN);
+        this.tell(quiet, {});
+      }
+      for (const [ids, item] of say ?? []) {
         for (const id of new Set<string>(ids)) if (id !== p.id && this.people.has(id)) mail.set(id, [...(mail.get(id) ?? []), item]);
       }
     } catch {

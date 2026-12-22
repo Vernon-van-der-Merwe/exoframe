@@ -9,9 +9,9 @@ import { REFUSED, Room } from '../server/room.ts';
  * What the server does. Tests change `mode`: 'up', 'down' (turns everyone away), 'silent' (never answers) or 'spent' (the
  * day's allowance is used up). `net` is the way to the server and `direct` the one between two players, each one way:
  * milliseconds, how much more at worst, and the share that gets lost. Without `direct` nothing is in between, and with
- * 'none' players cannot reach each other.
+ * 'none' players cannot reach each other. `apart` says so for two players by their ids.
  */
-export const service = { mode: 'up', opened: 0, messages: 0, bytes: 0, net: { delay: 20, jitter: 0, loss: 0 }, direct: undefined };
+export const service = { mode: 'up', opened: 0, messages: 0, bytes: 0, net: { delay: 20, jitter: 0, loss: 0 }, direct: undefined, apart: () => false };
 
 const rooms = new Map();
 /** open connections by the player's id */
@@ -87,7 +87,7 @@ function connect(ws) {
   ws.onMessage((text) => {
     service.messages++;
     service.bytes += text.length;
-    up(detour(text));
+    up(text.includes('candidate') ? JSON.stringify(detour(id, JSON.parse(text))) : text);
   });
   ws.onClose((code) => c.lost(code === 1000 || code === 1001));
   return c;
@@ -98,9 +98,13 @@ function connect(ws) {
 const CANDIDATE = /(candidate:\S+ \d+ (?:udp|tcp) \d+ )(\S+) (\d+)( typ host)/gi;
 
 /** Changes the addresses browsers tell each other, so that what they send passes through here. */
-function detour(text) {
-  const { direct } = service;
-  if (!direct || !text.includes('candidate')) return text;
+function detour(from, message) {
+  for (const part of message.say) part[1] = JSON.parse(change(JSON.stringify(part[1]), service.apart(from, part[0][0]) ? 'none' : service.direct));
+  return message;
+}
+
+function change(text, direct) {
+  if (!direct) return text;
   return text.replace(CANDIDATE, (_, start, ip, port, end) => {
     // Port 9 answers nobody
     const via = direct !== 'none' && / udp /i.test(start) && /^[\d.]+$/.test(ip) ? stand(ip, Number(port)) : 9;

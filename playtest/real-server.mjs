@@ -6,11 +6,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { wait } from './lib.mjs';
 
-export async function startServer(port = 8787) {
+export async function startServer(port = 8787, ...options) {
   const cwd = fileURLToPath(new URL('../server', import.meta.url));
   const state = mkdtempSync(join(tmpdir(), 'exoframe-rooms-'));
   const url = `http://localhost:${port}`;
-  const child = spawn(process.execPath, ['node_modules/wrangler/bin/wrangler.js', 'dev', '--port', String(port), '--inspector-port', '0', '--persist-to', state, '--show-interactive-dev-session=false'], { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, ['node_modules/wrangler/bin/wrangler.js', 'dev', '--port', String(port), '--inspector-port', '0', '--persist-to', state, '--show-interactive-dev-session=false', ...options], { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
   let said = '';
   for (const s of [child.stdout, child.stderr]) s.on('data', (d) => (said += d));
   const close = async () => {

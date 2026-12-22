@@ -4,7 +4,7 @@ import { wait } from './lib.mjs';
 import { startServer } from './real-server.mjs';
 
 const live = process.argv[2];
-const server = live ? { url: live, close() {} } : await startServer(8791);
+let server = live ? { url: live, close() {} } : await startServer(8791);
 const check = (ok, what) => (console.log(ok ? 'ok    ' : 'FAILED', what), ok || (process.exitCode = 1));
 const word = () => Math.random().toString(36).slice(2, 12).padEnd(10, 'x');
 const code = Array.from({ length: 4 }, () => 'BCDFGHJKLM'[Math.floor(Math.random() * 10)]).join('');
@@ -46,4 +46,14 @@ try {
   check(false, e.stack);
 }
 await server.close();
+if (!live) {
+  // With an allowance of 500 messages
+  server = await startServer(8792, '--var', 'MESSAGES_A_DAY:500');
+  const [a, b] = [await come(code), await come(code)];
+  for (let i = 0; i < 700 && !a.closed; i++) (a.ws.send('{}'), i > 200 && (await wait(15)));
+  await wait(1500);
+  check(a.closed === '4000 spent' && b.closed === '4000 spent', `the day's allowance is used up: everyone is told, ${a.closed}`);
+  check((await come(code)).closed === '4000 spent' && (await come('BBBB')).closed === '4000 spent', 'and so is whoever comes after that');
+  await server.close();
+}
 process.exit();

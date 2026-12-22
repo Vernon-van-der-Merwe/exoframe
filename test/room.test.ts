@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { add, CAP, spent } from '../server/allowance.ts';
 import { Room, SIZE } from '../server/room.ts';
 
 /** A room with a clock of its own, and people whose mail is kept. */
@@ -61,9 +62,33 @@ test('someone cut off keeps their place for a moment, and nobody else can take i
 test('someone who falls silent is taken out', () => {
   const { come, pass } = setUp();
   const [a, b] = [come(ANN), come(BEN)];
-  pass(9, b);
+  pass(16, b);
   assert.equal(a.closed, 'silent');
   assert.ok(b.mail.some((m) => m.out === ANN && m.host === BEN));
+});
+
+test('someone the others miss is looked for: still there or taken out soon', () => {
+  const { come, pass } = setUp();
+  const [a, b] = [come(ANN), come(BEN)];
+  pass(2, b);
+  b.visit!.hear(JSON.stringify({ miss: ANN }));
+  assert.deepEqual(a.mail.at(-1), {});
+  pass(1, a, b);
+  pass(5, b);
+  assert.equal(a.closed, '');
+  b.visit!.hear(JSON.stringify({ miss: ANN }));
+  pass(5, b);
+  assert.equal(a.closed, 'silent');
+});
+
+test('the day has an allowance, and the next day a new one', () => {
+  const noon = Date.UTC(2026, 11, 22, 12);
+  let used = add(undefined, noon, CAP.messages - 1, 100);
+  assert.equal(spent(used), false);
+  used = add(used, noon + 1000, 1, 0);
+  assert.equal(spent(used), true);
+  assert.deepEqual(add(used, noon + 12 * 3600e3, 5, 6), { day: '2026-12-23', messages: 5, seconds: 6 });
+  assert.equal(spent(add(undefined, noon, 0, CAP.seconds)), true);
 });
 
 test('a full room, a taken code, and a place freed by someone who was cut off', () => {

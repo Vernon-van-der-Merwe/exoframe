@@ -3,6 +3,9 @@ import { createRoom, open, ready, serve, wait } from './lib.mjs';
 import { drop, dropAll, service } from './rooms.mjs';
 
 service.direct = { delay: 5, jitter: 0, loss: 0 };
+// The first and the third to come cannot reach each other
+let ids = [];
+service.apart = (p, q) => ids.length === 3 ? [p, q].sort().join() === [ids[0], ids[2]].sort().join() : false;
 const site = await serve();
 const pages = await Promise.all([0, 1, 2].map(() => open({ width: 480, height: 270 })));
 const [a, b, c] = pages;
@@ -39,6 +42,7 @@ try {
   await createRoom(a);
   for (const p of [b, c]) await p.goto(a.url()).then(() => ready(p));
   await a.selectOption('#bots', '1');
+  ids = await Promise.all(pages.map(id));
   for (const p of pages) await p.click('#go');
   check(await until(async () => (await Promise.all(pages.map(people))).join() === '2,2,2'), 'three people in a match');
   check(await until(async () => (await Promise.all(pages.map(routes))).every((r) => r === 'straight,straight')), 'all connected straight to each other');

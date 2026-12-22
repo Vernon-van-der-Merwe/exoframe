@@ -1,14 +1,15 @@
 /**
  * Rooms of our own. The room server (server/room.ts) says who is in the room and who hosts. Everything else goes
- * straight from player to player, and through the server only between two people who have no direct connection.
+ * straight from player to player. Between two people who have no direct connection, a third one who reaches both passes
+ * it on, and only if there is none it goes through the server.
  *
  * An item is `[kind, count, name, value]`, where count grows with everything a player sends:
  * 'say' a message, 'mine' a value of the sender's own, 'room' a value for the whole room, from the host,
- * 'link' what two browsers need to find each other.
+ * 'link' what two browsers need to find each other, 'pass' something to pass on to others, 'by' something passed on.
  */
 import { ROOMS } from './address.ts';
 
-type Kind = 'say' | 'mine' | 'room' | 'link';
+type Kind = 'say' | 'mine' | 'room' | 'link' | 'pass' | 'by';
 type Item = [kind: Kind, count: number, name: string, value: unknown];
 type Values = Map<string, { from: string; count: number; value: unknown }>;
 
@@ -16,13 +17,15 @@ type Values = Map<string, { from: string; count: number; value: unknown }>;
 const REFUSED = 4000;
 /** Without a sign of life for this long, a direct connection or the server counts as gone. In ms. */
 const LINK_SILENCE = 2500;
-const SERVER_SILENCE = 8000;
+const SERVER_SILENCE = 15000;
+/** How long the server may take to let this page in. */
+const ANSWER = 8000;
 /** With no server and nobody reachable for this long, the room is given up. */
 const GIVE_UP = 30000;
 /** How long a message is worth sending again another way. */
 const FRESH = 4000;
 /** At most one message to the server in this time: it counts them. */
-const PACE = 40;
+const PACE = 100;
 
 const word = (n: number, letters = 'abcdefghijklmnopqrstuvwxyz0123456789') => Array.from(crypto.getRandomValues(new Uint32Array(n)), (r) => letters[r % letters.length]).join('');
 /** This page, to the others, and the proof to the server that it is this page. Neither outlives it. */
@@ -80,11 +83,14 @@ export class Person {
       if (host === this.id) keep(shared, this.id, item);
       else this.claims = [...this.claims.filter((c) => c[2] !== name || c[1] > count), item];
       if (host === this.id) entering?.ok();
-    } else if (kind === 'say' && !this.seen.has(count)) {
+    } else if (kind === 'say' || kind === 'pass') {
+      if (this.seen.has(count)) return;
       this.seen.add(count);
       if (this.seen.size > 1000) this.seen.delete(this.seen.values().next().value!);
-      heard.get(name)?.(value as never, this);
+      if (kind === 'say') heard.get(name)?.(value as never, this);
+      else passOn(this, value as Pass);
     } else if (kind === 'link') signal(this, name, value as Signal);
+    else if (kind === 'by' && ['say', 'mine', 'room'].includes((value as Item)[0])) people.get(name)?.take(value as Item);
   }
 }
 
@@ -101,8 +107,9 @@ class Link {
   fast = this.pc.createDataChannel('fast', { negotiated: true, id: 0, ordered: false, maxRetransmits: 0 });
   sure = this.pc.createDataChannel('sure', { negotiated: true, id: 1, ordered: false });
   heard = 0;
-  /** they say they hear this page too */
+  /** they say they hear this page too, and whom else they reach */
   both = false;
+  reach: string[] = [];
   name: string;
   /** steps of setting up, one after the other */
   work = Promise.resolve();
@@ -112,8 +119,9 @@ class Link {
     this.pc.onicecandidate = (e) => e.candidate && this.tell(p, { ice: e.candidate.toJSON() });
     this.fast.onmessage = this.sure.onmessage = (e) => {
       this.heard = performance.now();
-      if (e.data === '0' || e.data === '1') this.both = e.data === '1';
-      else p.take(JSON.parse(e.data));
+      if (e.data[0] === '[') return p.take(JSON.parse(e.data));
+      this.both = e.data[0] === '1';
+      this.reach = e.data.slice(1).split(',');
     };
   }
 
@@ -121,8 +129,9 @@ class Link {
     return this.both && this.sure.readyState === 'open' && performance.now() - this.heard < LINK_SILENCE;
   }
 
-  beat() {
-    if (this.fast.readyState === 'open') this.fast.send(performance.now() - this.heard < LINK_SILENCE ? '1' : '0');
+  /** A sign of life: whether this page hears them, and whom else it reaches. */
+  beat(reach: string) {
+    if (this.fast.readyState === 'open') this.fast.send((performance.now() - this.heard < LINK_SILENCE ? '1' : '0') + reach);
   }
 
   send(text: string, fast: boolean) {
@@ -176,7 +185,49 @@ function signal(p: Person, name: string, s: Signal) {
 }
 
 /** How this page reaches each of the others right now. */
-export const routes = () => Object.fromEntries([...people].map(([id, p]) => [id, p.link?.up ? 'straight' : 'server']));
+export const routes = () => Object.fromEntries([...people].map(([id, p]) => [id, p.link?.up ? 'straight' : people.get(helper(id))?.link?.reach.includes(id) ? 'friend' : 'server']));
+
+// ---- passing on
+
+type Pass = [to: string[], fast: boolean, item: Item];
+
+/**
+ * Who takes things to someone this page has no connection to: a friend who has one, or else the first one in the room
+ * who can be reached. That is the same one for everybody, so the server gets one message with everything in it and not
+ * one from each player. It can be this page itself.
+ */
+function helper(id: string) {
+  const up = (o: string) => o !== id && !!people.get(o)?.link?.up;
+  return order.find((o) => up(o) && people.get(o)!.link!.reach.includes(id)) ?? order.find((o) => o === myId || up(o)) ?? myId;
+}
+
+function around(ids: string[], item: Item, fast: boolean) {
+  const by = new Map<string, string[]>();
+  for (const id of ids) by.set(helper(id), [...(by.get(helper(id)) ?? []), id]);
+  for (const [who, to] of by) {
+    try {
+      if (who === myId) throw 0;
+      people.get(who)!.link!.send(JSON.stringify(['pass', ++count, '', [to, fast, item]]), fast);
+    } catch {
+      viaServer(to, item, fast);
+    }
+  }
+}
+
+function passOn(from: Person, [to, fast, item]: Pass) {
+  const packed: Item = ['by', ++count, from.id, item];
+  const text = JSON.stringify(packed);
+  const rest = to.filter((id) => {
+    try {
+      const l = people.get(id)?.link;
+      if (!l?.up) return true;
+      l.send(text, fast);
+    } catch {
+      return true;
+    }
+  });
+  if (rest.length) viaServer(rest, packed, fast);
+}
 
 // ---- the server
 
@@ -194,9 +245,11 @@ let flushing = 0;
 
 const online = () => !!ws && ws.readyState === WebSocket.OPEN && !lostAt;
 
+const label = ([kind, , name, value]: Item) => (kind === 'by' ? `by ${name} ${(value as Item)[2]}` : `${kind} ${name}`);
+
 function viaServer(to: string[], item: Item, fast = false) {
   // Only the latest of a fast value is worth sending
-  if (fast) outbox = outbox.filter((o) => !(o.fast && o.item[0] === item[0] && o.item[2] === item[2]));
+  if (fast) outbox = outbox.filter((o) => !(o.fast && label(o.item) === label(item)));
   outbox.push({ at: performance.now(), to, item, fast });
   flushing ||= window.setTimeout(flush, Math.max(0, flushedAt + PACE - performance.now()));
 }
@@ -238,7 +291,7 @@ function cut(why: string) {
   if (why === 'flood' || why === 'denied' || why === 'idle' || (why && alone)) return leave(why);
   // The first time at once: a page out of sight has slow timers
   if (!attempts++) return dial(false);
-  retryAt = now + (why ? 60000 : Math.min(10000, 500 * 2 ** attempts));
+  retryAt = now + (why ? 300000 : Math.min(10000, 500 * 2 ** attempts));
 }
 
 function hangUp() {
@@ -343,15 +396,18 @@ function tick() {
   if (retryAt && now > retryAt) {
     retryAt = 0;
     dial(false);
-  } else if (ws && now - heardServer > SERVER_SILENCE) cut('');
+  } else if (ws && now - heardServer > (lostAt ? ANSWER : SERVER_SILENCE)) cut('');
+  const reach = [...people.values()].filter((p) => p.link?.up).map((p) => p.id).join();
   for (const p of [...people.values()]) {
-    p.link?.beat();
+    p.link?.beat(reach);
     const up = !!p.link?.up;
     if (up) p.linkedAt = now;
     if (up && !p.linked) p.tries = 0;
     if (p.linked && !up) {
       // What was sent since the link went quiet may not have arrived
-      for (const r of recent) if (now - r.at < FRESH) viaServer([p.id], r.item);
+      for (const r of recent) if (now - r.at < FRESH) around([p.id], r.item, false);
+      // They may be gone. The server finds out sooner when told to look
+      if (online()) ws!.send(JSON.stringify({ miss: p.id }));
       p.nextTry = now + 3000;
     }
     p.linked = up;
@@ -387,7 +443,7 @@ export async function joinRoom(code: string | undefined, onJoin: (p: Person) => 
         wait = window.setInterval(() => {
           // In, and the host is about to tell what is going on in the room. One who cannot must not keep anyone out
           if (order.length && ++waited > 15) ok();
-          else if (!order.length && performance.now() - heardServer > SERVER_SILENCE) no(new Error('timeout'));
+          else if (!order.length && performance.now() - heardServer > ANSWER) no(new Error('timeout'));
         }, 100);
       });
       break;
@@ -438,7 +494,7 @@ function send(item: Item, fast: boolean) {
       rest.push(p.id);
     }
   }
-  if (rest.length) viaServer(rest, item, fast);
+  if (rest.length) around(rest, item, fast);
 }
 
 // Closing the page is a goodbye. Without it the others would see a statue for some seconds
