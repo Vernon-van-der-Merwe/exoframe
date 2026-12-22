@@ -113,6 +113,9 @@ export interface Remote {
   seen: boolean;
   protected: boolean;
   cloaked: boolean;
+  /** the last number in their packet, which changes every second, and when it last did */
+  beat: number;
+  heardAt: number;
 }
 
 export interface Drone {
