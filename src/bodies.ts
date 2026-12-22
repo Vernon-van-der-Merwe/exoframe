@@ -5,6 +5,7 @@ import { startFall, stepFall, type Fall } from './falls.ts';
 import type { Fx } from './fx.ts';
 import { throwHand } from './hands.ts';
 import { FIGHTERS } from './post.ts';
+import { makeShimmer, shimmerAt } from './models.ts';
 import type { Pose, Rig } from './rig.ts';
 import { blast } from './rules.ts';
 import { camera, fx, scene } from './scene.ts';
@@ -198,9 +199,43 @@ export function fell(id: string, r: Remote, vel: THREE.Vector3) {
   l.fall = startFall(l.avatar, r.pos, r.yaw, vel, fresh?.push ?? new THREE.Vector3(), !!fresh?.blast);
 }
 
-/** Someone cloaked: their shape breaks up where it was. It stays there, so it gives nothing away. */
+/** Someone cloaked: their shape breaks up where it was. From then on only a shimmer moves with them. */
 export function vanished(id: string, r: Remote) {
   take(id, r);
+}
+
+/** What can still be seen of those who are cloaked, by player. */
+const shimmers = new Map<string, { avatar: THREE.Object3D; mesh: THREE.SkinnedMesh }>();
+
+function drawShimmers(now: number) {
+  for (const [id, s] of shimmers) {
+    s.mesh.visible = false;
+    if (remotes.get(id)?.avatar === s.avatar) continue;
+    scene.remove(s.mesh);
+    (s.mesh.material as THREE.Material).dispose();
+    shimmers.delete(id);
+  }
+  for (const [id, r] of remotes) {
+    if (!r.cloaked || r.dead || !r.seen) continue;
+    const l = leaving.get(id);
+    if (l) {
+      // First the shape they had has to be gone
+      if (l.avatar.visible) continue;
+      l.avatar.position.copy(r.pos);
+      l.avatar.rotation.set(0, r.yaw, 0);
+    }
+    let s = shimmers.get(id);
+    if (!s) {
+      shimmers.set(id, (s = { avatar: r.avatar, mesh: makeShimmer(r.avatar) }));
+      scene.add(s.mesh);
+    }
+    animateAvatar(r.avatar, r, now, { armour: r.armor01, quiet: true });
+    s.mesh.visible = true;
+    s.mesh.position.copy(r.pos);
+    const u = (s.mesh.material as THREE.ShaderMaterial).uniforms;
+    u.time.value = now;
+    u.strength.value = shimmerAt(r.pos.distanceTo(camera.position), (r.avatar.userData.rig as Rig).vel.length());
+  }
 }
 
 /** Every frame, after fighters have moved. */
@@ -223,6 +258,7 @@ export function updateBodies(dt: number, now: number) {
       leaving.delete(id);
     } else if (l.fall ? !l.r.dead : !l.r.cloaked) giveBack(id);
   }
+  drawShimmers(now);
 }
 
 /** On another map nothing of the last fight is left lying about. */

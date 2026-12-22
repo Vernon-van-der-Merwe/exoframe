@@ -28,6 +28,8 @@ export interface State {
   armour?: number;
   fort?: boolean;
   over?: boolean;
+  /** no dust from heavy feet, for someone cloaked */
+  quiet?: boolean;
 }
 
 /** Moments other parts of the game may want to hear or see. fighters.ts fills these in. */
@@ -226,7 +228,7 @@ export function animateAvatar(avatar: THREE.Object3D, who: Mover, now: number, s
       Object.assign(walk, { yaw: who.yaw, side, ahead, scale, turn: r.turn });
       walk.pos.copy(who.pos);
       standUp(r, walk, 0.05);
-      if (r.landed > 0.3) moments.land(who.pos, scale, r.landed);
+      if (r.landed > 0.3 && !state.quiet) moments.land(who.pos, scale, r.landed);
     }
     r.airT = r.fallen = 0;
   } else {
@@ -386,7 +388,7 @@ export function animateAvatar(avatar: THREE.Object3D, who: Mover, now: number, s
   if (ground > 0.02 && who.grounded) hit = stepFeet(r, walk, dt);
   if (hit && moving > 0.4 && ground > 0.8 && !w.drift) {
     r.dip[1] -= style.thud * (0.5 + run) * (190 / 17) * 0.55 * (1 / scale);
-    if (scale > 1.3 && !suiting) moments.step(hit.p, scale * (0.5 + style.thud * 6));
+    if (scale > 1.3 && !suiting && !state.quiet) moments.step(hit.p, scale * (0.5 + style.thud * 6));
   }
   legs(r, who, legLen, scale, now, dt, sin, cos);
 

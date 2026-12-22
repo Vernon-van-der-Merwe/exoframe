@@ -40,8 +40,8 @@ export const DEFAULTS = {
   /** name and colour shown to others online */
   name: '',
   color: 0,
-  /** how much the camera leans, dips and widens with movement, 0 to 1 */
-  motion: 1,
+  /** how much the camera leans, dips, shakes and widens with movement, 0 to 1. Starts low where the system asks for less motion */
+  motion: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.2 : 1,
   /** show a replay after dying */
   replays: true,
   /** what Continue goes back to: '' before the first game, 'solo', or a room code */
@@ -168,8 +168,11 @@ export const remotes = new Map<string, Remote>();
 
 export const rockets: Rocket[] = [];
 
+/** Everyone's names, kept when they leave: what they did is still talked about. */
+export const names = new Map<string, string>();
+
 export function nameOf(id: string) {
-  return id === me.id ? me.name : (remotes.get(id)?.name ?? 'Someone');
+  return id === me.id ? me.name : (names.get(id) ?? 'Someone');
 }
 
 /** What each player shares about their round. */

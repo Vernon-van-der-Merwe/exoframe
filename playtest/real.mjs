@@ -1,35 +1,49 @@
-// Opens one real room and says how the room service answered:  node playtest/real.mjs [url]
-// Without an address it uses this code on localhost, which the service has not limited so far. The live site and its test
-// links share one small daily allowance with the people who play, so give their address only when it has to be known.
-import { open, serve, wait } from './lib.mjs';
+// Two browsers play through the real room server on this computer (server/):  node playtest/real.mjs
+// With an address it only opens a room there and says how it went, for when friends cannot get in:  node playtest/real.mjs https://...
+import { createRoom, open, ready, serve, state, wait } from './lib.mjs';
+import { startServer } from './real-server.mjs';
 
-const site = process.argv[2] ? { url: process.argv[2], close() {} } : await serve();
-const p = await open({ real: true });
+const live = process.argv[2];
+const [server, site] = live ? [{ close() {} }, { url: live, close() {} }] : await Promise.all([startServer(), serve()]);
+const pages = await Promise.all(Array.from({ length: live ? 1 : 2 }, () => open({ width: 640, height: 360, real: true })));
+const [a, b] = pages;
 const start = Date.now();
 const say = (...what) => console.log(((Date.now() - start) / 1000).toFixed(1).padStart(5), ...what);
-await p.exposeFunction('saySocket', say);
-await p.addInitScript(() => {
-  // Playwright does not tell why a socket closed
-  window.WebSocket = class extends WebSocket {
-    constructor(...args) {
-      super(...args);
-      if (!args[0].includes('joinplayroom')) return;
-      saySocket('connecting');
-      this.addEventListener('open', () => saySocket('open'));
-      this.addEventListener('close', (e) => saySocket(`closed, code ${e.code} ${e.reason}`));
-    }
-  };
-});
-await p.goto(site.url);
-await p.click('[data-do=friends]');
-await p.click('[data-do=create]');
-const seen = (what, then) => p.waitForSelector(what, { state: 'visible', timeout: 90000 }).then(() => then, () => 'no answer at all');
-const result = await Promise.race([seen('#go', 'in a room'), seen('#retry', 'no room')]);
-say(result);
-if (result !== 'in a room') {
-  say('the game says:', await p.textContent('#busytitle'), '·', await p.textContent('#busytext'));
+try {
+  a.on('websocket', (ws) => {
+    if (!ws.url().includes('/room/')) return;
+    say('asking', new URL(ws.url()).host);
+    ws.on('close', () => say('connection closed'));
+  });
+  await a.goto(live ? site.url : `${site.url}?dev&kills=50&seconds=200`);
+  await createRoom(a).catch(async () => {
+    throw new Error(`the game says: ${await a.textContent('#busytitle')} · ${await a.textContent('#busytext')}`);
+  });
+  say('in', await a.textContent('#setuptitle'));
+  if (b) {
+    await b.goto(a.url());
+    await ready(b);
+    await a.selectOption('#bots', '3');
+    await a.click('#go');
+    await b.click('#go');
+    await wait(5000);
+    const [host, guest] = await Promise.all([state(a), state(b)]);
+    say('host ', JSON.stringify(host.score));
+    say('guest', JSON.stringify(guest.score));
+    const names = (s) => Object.keys(s.score).sort().join();
+    if (names(host) !== names(guest) || Object.keys(guest.score).length !== 5) throw new Error('they are not in the same fight');
+    say('they reach each other', await b.evaluate(async () => Object.values((await import('/src/online.ts')).routes()).join()));
+    await a.quit();
+    await wait(1500);
+    if (await b.isDisabled('#map')) throw new Error('nobody took over');
+    say('the host left and the guest took over');
+  }
+} catch (e) {
+  say('FAILED', e.message);
   process.exitCode = 1;
 }
-await wait(300);
-await p.quit();
+for (const p of pages) if (p.errors.length) (console.log('PAGE ERRORS', [...new Set(p.errors)]), (process.exitCode = 1));
+await Promise.all(pages.map((p) => p.quit()));
 await site.close();
+await server.close();
+process.exit();

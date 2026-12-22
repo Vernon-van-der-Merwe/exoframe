@@ -16,7 +16,7 @@ function yard(...list: [number, number, number, number, number, number][]) {
   MAPS.push({ ...MAPS[0], id: 'yard', half: 150, ceiling: 200, boxes, pads: [] } as MapDef);
   loadMap('yard');
 }
-const RATES = [30, 60, 144];
+const RATES = [30, 60, 144, 240];
 const NORTH = { x: 0, z: -1 };
 
 function body(suit: SuitId = 'marine', x = 0, y = 0, z = 0) {
@@ -55,7 +55,7 @@ function steady(what: string, measure: (fps: number) => number, share = 0.04) {
   return got[1];
 }
 
-test('jumps, slides, dashes and flights go equally far at 30, 60 and 144 frames a second', () => {
+test('jumps, slides, dashes and flights go equally far at 30, 60, 144 and 240 frames a second', () => {
   yard();
   const peak = (suit: SuitId, jumps: number[]) => (fps: number) => {
     const b = body(suit);
@@ -331,4 +331,125 @@ test('jump still works in the air after sliding off an edge', () => {
     assert.ok(seen.includes('slide'));
     assert.ok(seen.includes('doubleJump'), `${fps} fps: ${seen}`);
   }
+});
+
+test('edges, corners and lintels that are only just in the way do not stop anyone', () => {
+  /** jumps at a box this high from this far in front of it, and says how long it went slower than 4 m/s */
+  const stopped = (h: number, from: number, fps: number) => {
+    yard([-3, 3, 0, h, -60, -10]);
+    const b = body('marine', 0, 0, 10);
+    let slow = 0;
+    let gone = false;
+    const c = controls();
+    for (let t = 0; t < 3; t += 1 / fps) {
+      run(0, -1)(c);
+      c.jump = !gone && b.pos.z < -9.6 + from;
+      gone ||= c.jump;
+      stepBody(b, c, 1 / fps);
+      if (t > 1 && flat(b) < 4) slow += 1 / fps;
+    }
+    assert.ok(b.pos.y === h, `up on ${h} m`);
+    return slow;
+  };
+  for (const fps of RATES)
+    for (const h of [0.5, 0.8, 1.2, 1.6, 2, 2.4]) for (const from of [2, 3, 4, 5]) assert.ok(stopped(h, from, fps) < 0.13, `${h} m from ${from} m at ${fps}: ${stopped(h, from, fps)} s`);
+  for (const caught of [0.02, 0.1, 0.2]) {
+    yard([-3, -0.4 + caught, 0, 6, -20, -10]);
+    const b = body('marine', 0, 0, 10);
+    play(b, 60, 3, run(0, -1));
+    assert.ok(b.pos.z < -26 && Math.abs(b.pos.x) < 0.25, `caught by ${caught} m`);
+  }
+  yard([-3, -0.1, 0, 6, -20, -10]);
+  const real = body('marine', 0, 0, 10);
+  play(real, 60, 3, run(0, -1));
+  assert.ok(real.pos.z > -10, 'a wall in the way still is');
+  // Jumping through a doorway
+  yard([-3, 3, 2.8, 6, -11, -10]);
+  const door = body('marine', 0, 0, 0);
+  play(door, 60, 1.4, run(0, -1), { jump: [0.55] });
+  assert.ok(door.pos.z < -12 && flat(door) > 12, `${door.pos.z}`);
+  // No higher than the jump would have gone
+  yard([-3, 3, 0, 1.2, -60, -10]);
+  const up = body('marine', 0, 0, 10);
+  let top = 0;
+  play(up, 60, 3, run(0, -1), { jump: [1.6] }, () => (top = Math.max(top, up.pos.y)));
+  assert.ok(top < 1.8, String(top));
+});
+
+test('nothing pressed is lost: slide held on the way down, jump pressed with a dash', () => {
+  yard();
+  const b = body('marine', 0, 1.7, 0);
+  b.vel.z = -12;
+  play(b, 60, 0.6, (c) => (run(0, -1)(c), (c.low = true)), { burst: [0.05] });
+  assert.ok(b.slideT > 0 && b.grounded);
+  for (const suit of CALLABLE) {
+    const seen = play(body(suit), 60, 0.6, run(0, -1, false), { burst: [0.2], jump: [0.2] });
+    assert.ok(seen.includes('dash') && seen.includes('jump'), `${suit}: ${seen}`);
+    assert.ok(play(body(suit, 0, 20), 60, 0.6, run(0, -1, false), { burst: [0.2], jump: [0.2] }).includes('takeoff'), suit);
+  }
+});
+
+test('suits fly on along a roof or a wall they push against, and over an edge their feet almost cleared', () => {
+  for (const suit of CALLABLE) {
+    yard([-10, 10, 14, 15, -60, 10]);
+    const under = body(suit);
+    play(under, 60, 2, (c) => (c.up = true), { jump: [0] });
+    under.energy = 100;
+    play(under, 60, 1.5, (c) => (run(0, -1)(c), (c.up = true)));
+    assert.ok(flat(under) > SUITS[suit].fly!.cruise * 0.4, `${suit} under a roof at ${flat(under)}`);
+    yard([-10, 10, 0, 20, -40, -20]);
+    const over = body(suit, 0, 19.2, 0);
+    over.flying = true;
+    over.vel.z = -SUITS[suit].fly!.cruise;
+    let least = Infinity;
+    play(over, 60, 1.6, run(0, -1), {}, () => (least = Math.min(least, flat(over))));
+    assert.ok(least > SUITS[suit].fly!.cruise * 0.9, `${suit} over an edge at ${least}`);
+  }
+});
+
+test('thrusters that ran dry stay out until landing, unless jump is pressed again', () => {
+  yard();
+  const far = () => {
+    const b = body('wraith', 0, 70, 140);
+    b.energy = 20;
+    return b;
+  };
+  const seen = play(far(), 60, 5, run(0, -1), { jump: [0] });
+  assert.equal(seen.filter((m) => m === 'spent').length, 1, seen.join());
+  assert.equal(play(far(), 60, 5, run(0, -1), { jump: [0, 3.5] }).filter((m) => m === 'takeoff').length, 2);
+});
+
+test('a kick goes the way someone wants to go, and posts are not walls to run along', () => {
+  const kicked = (away: number) => {
+    yard([2, 4, 0, 30, -200, 200]);
+    const b = body('marine', 1.5, 0, 0);
+    b.vel.z = -12;
+    play(b, 60, 0.6, run(0.3, -1), { jump: [0.05] });
+    play(b, 60, 1 / 60, (c) => run(-Math.sin(away), -Math.cos(away))(c), { jump: [0] });
+    return b;
+  };
+  const [on, off] = [kicked(0.1), kicked(1.4)];
+  assert.ok(-off.vel.x > -on.vel.x + 3 && Math.abs(flat(on) - flat(off)) < 0.5, `${on.vel.x} ${off.vel.x}`);
+  yard([2, 4, 0, 30, -5, -3.6]);
+  const b = body('marine', 1.5, 0, 0);
+  b.vel.z = -12.75;
+  assert.ok(!play(b, 60, 1, run(0, -1), { jump: [0.02] }).includes('wallRun'));
+});
+
+test('a mech with a toe on one crate does not go straight on up the next, and nobody gets onto the outer walls', () => {
+  // Two crates side by side, walked at so that both corners are met
+  yard([-3, 0, 0, 1.2, -6, -3], [0, 3, 0, 2.4, -6, -3]);
+  for (const suit of CALLABLE)
+    for (const x of [-0.6, -0.3, 0, 0.3]) {
+      const b = body(suit, x, 0, 0);
+      const ys: number[] = [0];
+      play(b, 60, 2, run(0.35, -1), {}, () => ys.push(b.pos.y));
+      const most = Math.max(...ys.map((y, i) => y - ys[Math.max(0, i - 6)]));
+      assert.ok(most < 1.3, `${suit} at ${x}: ${most} m at once`);
+    }
+  yard([150, 154, 0, 18, -150, 150]);
+  const b = body('marine', 149.6, 17.8, 0);
+  b.airT = 1;
+  play(b, 60, 1, run(1, 0));
+  assert.ok(b.pos.y < 14 || b.grounded, String(b.pos.y));
 });

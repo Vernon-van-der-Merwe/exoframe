@@ -371,7 +371,8 @@ export class Fx {
     const p = feet.clone().setY(feet.y + height * 0.64);
     p.x += Math.sin(yaw) * (half + 0.3);
     p.z += Math.cos(yaw) * (half + 0.3);
-    for (const [size, power] of [[0.36, 3], [0.17, 9]] as const) this.add({ shape: PUFF, light: true, p, color: hot(0xff3b1f, power), life: dt * 3, size: [size, size] });
+    // Pure red, and no brighter than the page can show as red: more of it turns yellow, then white
+    for (const [size, power] of [[0.4, 0.9], [0.2, 2]] as const) this.add({ shape: PUFF, light: true, p, color: hot(0xff0a06, power), life: dt * 3, size: [size, size] });
   }
 
   /** One small solid thing thrown from a gun. */

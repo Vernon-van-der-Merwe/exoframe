@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { MAPS } from '../src/maps/index.ts';
 import { Bots } from '../src/bots.ts';
-import { mechFits } from '../src/nav.ts';
+import { lookFrom, mechFits, mechOutside, openAhead } from '../src/nav.ts';
 import { CALLABLE, SIZES, type Size } from '../src/suits.ts';
 import { boxes, current, GRAVITY, launch, loadMap, moveAndCollide, pickSpawn, rayBox, rayWorld, roomAt, PAD, padAt, STEP_UP } from '../src/world.ts';
 
@@ -211,6 +211,11 @@ for (const map of MAPS) test(`${map.name}: nobody spawns in view of the core or 
   }
 });
 
+for (const map of MAPS) test(`${map.name}: whoever starts looks into the open, not at a wall`, () => {
+  loadMap(map.id);
+  for (const s of current.spawns) assert.ok(openAhead(s, lookFrom(s)) > 5, `${s}: ${openAhead(s, lookFrom(s)).toFixed(1)} m of room`);
+});
+
 test('stairs are walked up and down without jumping, and walls still stop you', () => {
   loadMap('kiln');
   const walk = (p: THREE.Vector3, x: number, z: number, frames: number) => {
@@ -286,6 +291,13 @@ test('jumping with the head against a ceiling does not push anyone through the f
       assert.ok(p.y > y - 0.01, `fell from ${y} to ${p.y}`);
     }
   }
+});
+
+test('the air above the thin walls under the aqueduct is no shelter, and inside a store still is', () => {
+  loadMap('kiln');
+  for (const y of [3.4, 4.5, 7]) for (const x of [-12, -6.2, 14, 20.5]) assert.ok(mechOutside(new THREE.Vector3(x, y, 46)), `${x}, ${y}`);
+  assert.ok(!mechOutside(new THREE.Vector3(49, 0, 15.5)));
+  assert.ok(!mechOutside(new THREE.Vector3(0, 0, 22)));
 });
 
 test('people arriving together get different spawns', () => {

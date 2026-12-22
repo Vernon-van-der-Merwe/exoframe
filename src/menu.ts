@@ -108,7 +108,7 @@ function startSolo() {
 
 let roomCode = '';
 
-/** How often to try a room before saying it does not work. Every try is a fresh load of the page: Playroom starts only once in each. */
+/** How often to try a room before saying it does not work. */
 const TRIES = 3;
 
 async function openRoom(code?: string, attempt = 1) {
@@ -117,24 +117,22 @@ async function openRoom(code?: string, attempt = 1) {
   el.retry.hidden = true;
   show('main', 'busy');
   setWho(settings.name || `Pilot ${10 + Math.floor(Math.random() * 90)}`, COLORS[settings.color] ?? COLORS[0]);
-  const slow = setTimeout(() => (el.busyText.textContent = 'The room service is slow right now. Still trying…'), 7000);
-  const thisTry = `${code ?? 'new'} ${attempt}`;
+  const slow = setTimeout(() => (el.busyText.textContent = 'The room service is slow right now. Still trying…'), 4000);
   try {
+    if (code && code.length !== 4) throw new Error('code');
     if (!navigator.onLine) throw new Error('offline');
     // Everyone in a room should have the same version
     if (await outdated()) return leaveTo(code ?? 'new');
-    note(TRYING, thisTry);
-    roomCode = await connect(code);
-    note(TRYING, '');
+    roomCode = await connect(code, thrownOut);
     show('main', 'setup');
     // On a phone that would put the keyboard over the room
     if (!settings.name && !S.touch && !S.gamepad) el.name.select();
   } catch (err) {
     const why = (err as Error).message;
-    // With the note still there, the next load carries on with the next try
-    if (why === 'timeout' && attempt < TRIES && note(TRYING, thisTry)) return location.reload();
-    note(TRYING, '');
-    roomFailed(code, why);
+    if (why !== 'timeout' || attempt >= TRIES) return roomFailed(code, why);
+    await new Promise((r) => setTimeout(r, 1500));
+    // Unless they went back in the meantime
+    if (trail.includes('busy')) openRoom(code, attempt + 1);
   } finally {
     clearTimeout(slow);
   }
@@ -142,11 +140,20 @@ async function openRoom(code?: string, attempt = 1) {
 
 /** Title and text for each reason a room did not open. */
 const FAILURES: Record<string, [string, string]> = {
-  ROOM_LIMIT_EXCEEDED: ['That room is full', 'A room holds 8 people. Ask them to make space, or create your own.'],
-  QUOTA_EXCEEDED: ['No places left today', 'The service that runs our rooms lets in only so many players a day, and today is full. Nothing is wrong on your side. Come back tomorrow, or play solo now.'],
+  code: ['That link is not complete', 'A room code has 4 letters or numbers. Ask for the link again, or type in the code.'],
+  full: ['That room is full', 'A room holds 8 people. Ask them to make space, or create your own.'],
+  spent: ['No rooms left today', 'Our rooms are free up to so many hours of play a day, and today is used up. Nothing is wrong on your side. It starts again at midnight UTC. You can play solo now.'],
+  idle: ['The room was closed', 'It had been open for hours. Try again opens it anew.'],
+  flood: ['Too much at once', 'The room service got too many messages from here. Wait a minute and try again.'],
   offline: ['You are offline', 'Connect to the internet and try again. Playing solo works without it.'],
   timeout: ['No answer', `The room service did not answer after ${TRIES} tries. Wait a minute and try again. Playing solo works without it.`],
 };
+
+/** Out of the room for good. Loading the page again stops the game; it then says why. */
+function thrownOut(why: string) {
+  note(OUT, `${roomCode} ${why}`);
+  location.reload();
+}
 
 function roomFailed(code?: string, why = 'timeout') {
   show('main', 'busy');
@@ -165,8 +172,8 @@ function readCode(text: string) {
 // Notes to the next load of the page in this tab: a room code, or 'new'
 /** open this room */
 const JOIN = 'exoframe-join';
-/** Connecting to this room had not finished, and which try it was. Playroom reloads the page by itself when its server turns it away. */
-const TRYING = 'exoframe-trying';
+/** thrown out of this room, and why */
+const OUT = 'exoframe-out';
 
 /** Leaves a note, or picks one up when no text is given. */
 function note(key: string, text?: string) {
@@ -183,7 +190,6 @@ function note(key: string, text?: string) {
 
 /** Reloads the page: into a room, or to the main menu. */
 function leaveTo(room?: string) {
-  note(TRYING, '');
   note(JOIN, room);
   const rest = location.search.slice(1).split('&').filter((part) => part && !part.startsWith('offline'));
   history.replaceState(null, '', location.pathname + (rest.length ? '?' + rest.join('&') : ''));
@@ -215,13 +221,10 @@ function drawColors() {
 export function startMenu() {
   document.body.classList.remove('loading');
   drawColors();
-  const [failed, attempt] = note(TRYING).split(' ');
+  const [left, why] = note(OUT).split(' ');
   const join = location.hash.includes('r=R') ? readCode(location.hash) : note(JOIN);
-  if (failed) {
-    const code = failed === 'new' ? undefined : failed;
-    if (Number(attempt) < TRIES) openRoom(code, Number(attempt) + 1);
-    else roomFailed(code);
-  } else if (join) openRoom(join === 'new' ? undefined : join);
+  if (left) roomFailed(left, why);
+  else if (join) openRoom(join === 'new' ? undefined : join);
   // ?dev&offline opens on the solo setup, for quick tests
   else if (dev && query.has('offline')) show('main', 'setup');
   else {

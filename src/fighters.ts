@@ -9,7 +9,7 @@ import { burst } from './plates.ts';
 import { MOVES } from './moves.ts';
 import type { Rig } from './rig.ts';
 import { FIELD, fields, type Field } from './rules.ts';
-import { type Remote, type Drone, remotes, S } from './state.ts';
+import { type Remote, type Drone, names, remotes, S } from './state.ts';
 import { scene, fx } from './scene.ts';
 import { feed } from './hud.ts';
 import { swapAvatar } from './view.ts';
@@ -47,6 +47,18 @@ export function removeFighter(id: string) {
   feed(`${r.name} left`);
 }
 
+/** Someone's name or colour turned out different: what others know of them can lag behind when they enter. */
+export function renameFighter(id: string, name: string, color: number) {
+  const r = remotes.get(id);
+  if (!r || (r.name === name && r.color === color)) return;
+  r.name = name;
+  names.set(id, name);
+  if (r.color === color) return;
+  r.color = color;
+  giveBack(id);
+  r.avatar = swapAvatar(r.holder, r.avatar, r.suit, color);
+}
+
 export function addFighter(id: string, name: string, color: number, bot: boolean, packet: Remote['packet'], shared: Remote['shared']) {
   const holder = new THREE.Group();
   const avatar = buildAvatar('marine', color);
@@ -55,6 +67,7 @@ export function addFighter(id: string, name: string, color: number, bot: boolean
   holder.add(shield);
   holder.visible = false;
   scene.add(holder);
+  names.set(id, name);
   remotes.set(id, {
     bot,
     packet,
@@ -146,7 +159,7 @@ export function updateRemotes(dt: number) {
       fell(id, r, speed.subVectors(r.target, r.pos).multiplyScalar(12).clampLength(0, 14));
       play('death', { at: r.pos });
     }
-    // Cloaked players (flag 8) are not drawn at all
+    // Of cloaked players (flag 8) only a shimmer is left, see bodies.ts
     r.shield.visible = (s[6] & 4) === 4;
     r.protected = (s[6] & 16) === 16;
     r.cloaked = (s[6] & 8) === 8;

@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { FOOT, SIZES, SLAM, SUIT_UP, SUITS, type Flight, type SuitDef, type SuitId } from './suits.ts';
-import { contact, GRAVITY, groundWithin, launch, moveAndCollide, padAt, roomAt, wallBeside } from './world.ts';
+import { contact, current, GRAVITY, groundWithin, launch, moveAndCollide, padAt, roomAt, wallBeside, type Wall } from './world.ts';
 import { FIELD, heavyAt } from './rules.ts';
 import type { Move } from './moves.ts';
 
@@ -19,8 +19,9 @@ export interface Controls {
   jump: boolean;
   /** sprint key held */
   fast: boolean;
-  /** slide and dash key just pressed */
+  /** slide and dash key just pressed, and held */
   burst: boolean;
+  low?: boolean;
   /** jump at this speed instead of the usual, for bots that know how high they have to go */
   hop?: number;
 }
@@ -81,24 +82,30 @@ export function newBody() {
     climbT: 0,
     climbTop: 0,
     climbSpeed: 0,
+    /** how fast it was going until just now, for what comes over an edge after a wall stopped it */
+    came: 0,
 
     // In a suit
     flying: false,
     /** thrusters were cut on purpose, so held keys do not light them again */
     cut: false,
+    /** ran out of energy in the air: held keys do not light the thrusters again until it has landed */
+    dry: false,
     /** holds what is left of a dash, how long until the next, and the speed it goes back to */
     dashT: 0,
     dashRest: 0,
     dashKeep: 0,
+    /** what it is up against: -1 or 1 away from a wall, -1 down from a roof, going back to 0 in a tenth of a second */
+    blocked: { x: 0, y: 0, z: 0 },
   };
 }
 export type Body = ReturnType<typeof newBody>;
 
 /** Ends everything a body was in the middle of, for a respawn or when it loses its suit. */
 export function settle(b: Body) {
-  b.slideT = b.wallT = b.wallGrace = b.climbT = b.dashT = b.ride = b.thrown = b.jumpAsk = b.burstAsk = b.markT = b.airT = b.jumps = 0;
+  b.slideT = b.wallT = b.wallGrace = b.climbT = b.dashT = b.ride = b.thrown = b.jumpAsk = b.burstAsk = b.markT = b.airT = b.jumps = b.came = 0;
   b.lastWall.x = b.lastWall.z = 0;
-  b.flying = b.cut = b.thrusting = false;
+  b.flying = b.cut = b.dry = b.thrusting = false;
   b.move = 'none';
 }
 
@@ -186,6 +193,8 @@ function tick(b: Body, c: Controls, h: number) {
   b.move = 'none';
   b.thrusting = false;
   for (const t of ['jumpAsk', 'burstAsk', 'thrown', 'ride', 'markT', 'slideRest', 'wallGrace', 'dashRest'] as const) b[t] -= h;
+  // Presses during a dash wait for its end
+  if (b.dashT > 0) (b.jumpAsk += h), (b.burstAsk += h);
   if (!b.grounded) b.airT += h;
   if (suit !== 'marine') b.slideT = b.wallT = b.climbT = 0;
   else b.flying = false;
@@ -199,9 +208,21 @@ function tick(b: Body, c: Controls, h: number) {
 
   const falling = v.y;
   const wasGrounded = b.grounded;
-  const flat = Math.hypot(v.x, v.z);
-  b.grounded = moveAndCollide(b.pos, v, h, SIZES[b.suit]);
+  b.came = Math.max(Math.hypot(v.x, v.z), b.came - 30 * h);
+  // The faster it flies, the higher an edge it is carried over. Hovering up to one, it has to rise by itself
+  const lift = b.flying ? Math.max(FOOT.climb.lip, Math.min(SIZES[b.suit].step, Math.hypot(v.x, v.z) * 0.1)) : FOOT.climb.lip;
+  b.grounded = moveAndCollide(b.pos, v, h, SIZES[b.suit], lift);
   b.rose += contact.step;
+  b.blocked.x = contact.nx || toward(b.blocked.x, 0, h * 10);
+  b.blocked.y = contact.roof ? -1 : toward(b.blocked.y, 0, h * 10);
+  b.blocked.z = contact.nz || toward(b.blocked.z, 0, h * 10);
+  // Onto an edge it was stopped by a moment ago: gets back what the edge took
+  const pace = Math.hypot(v.x, v.z);
+  const want = Math.hypot(c.wish.x, c.wish.z);
+  if (!wasGrounded && contact.step > 0 && want > 0.5 && pace < b.came * 0.95) {
+    v.x = (c.wish.x / want) * b.came * 0.95;
+    v.z = (c.wish.z / want) * b.came * 0.95;
+  }
   // Stairs under a slide speed it up on the way down and slow it down on the way up
   if (b.slideT > 0 && contact.step) {
     const now = Math.hypot(v.x, v.z);
@@ -211,11 +232,11 @@ function tick(b: Body, c: Controls, h: number) {
   // Flying flat out along a floor skims it. Pointing down at it, or easing off, lands
   if (b.grounded && b.flying && c.fast && c.look.y > -0.35 && falling > -9) b.grounded = false;
   if (!b.grounded) {
-    if (suit === 'marine' && b.ride <= 0) walls(b, c, heavy, flat, h);
+    if (suit === 'marine' && b.ride <= 0) walls(b, c, heavy, h);
   } else {
     if (!wasGrounded) touchDown(b, c, def, falling);
     b.airT = b.jumps = 0;
-    b.flying = b.cut = false;
+    b.flying = b.cut = b.dry = false;
     b.wallT = b.climbT = 0;
     b.lastWall.x = b.lastWall.z = 0;
     const pad = padAt(b.pos);
@@ -248,6 +269,8 @@ function touchDown(b: Body, c: Controls, def: SuitDef, falling: number) {
     v.x *= k;
     v.z *= k;
   }
+  // Holding the key all the way down slides too
+  if (c.low && !def.fly && b.slideT <= 0) b.burstAsk = Math.max(b.burstAsk, 0.02);
   if (b.slideT > 0 || (b.burstAsk > 0 && !def.fly && c.wish.lengthSq() > 0)) {
     // Dropping into a slide turns part of the fall into speed
     const speed = Math.hypot(v.x, v.z);
@@ -274,8 +297,8 @@ function jumpOff(b: Body, up: number) {
 /** Whether it can jump from the ground: it is standing, or only just walked off an edge. */
 const footed = (b: Body) => b.grounded || (b.jumps === 0 && b.airT < FOOT.late);
 
-/** Pushes off the wall just touched, keeping the speed along it. */
-function kick(b: Body) {
+/** Pushes off the wall just touched, keeping the speed along it. Someone who wants to go straight away from it gets further out. */
+function kick(b: Body, c: Controls) {
   const { x, z } = b.wallN;
   const v = b.vel;
   const into = v.x * x + v.z * z;
@@ -285,6 +308,15 @@ function kick(b: Body) {
   const next = Math.max(along, Math.min(FOOT.top, along + FOOT.wall.gain));
   if (along > 2) (ax *= next / along), (az *= next / along);
   v.set(ax + x * FOOT.wall.out, FOOT.wall.kick, az + z * FOOT.wall.out);
+  const away = Math.max(0, Math.min(1, (c.wish.x * x + c.wish.z * z - 0.3) / 0.6));
+  if (away > 0) {
+    // The same speed, pointed further out
+    const whole = Math.hypot(v.x, v.z);
+    const out = Math.min(whole, FOOT.wall.out + away * FOOT.wall.aside);
+    const on = along > 0.1 ? Math.sqrt(whole * whole - out * out) / Math.hypot(ax, az) : 0;
+    v.x = ax * on + x * out;
+    v.z = az * on + z * out;
+  }
   // Kicks do not add up past the top speed
   const speed = Math.hypot(v.x, v.z);
   if (speed > FOOT.top) (v.x *= FOOT.top / speed), (v.z *= FOOT.top / speed);
@@ -321,8 +353,11 @@ function onFoot(b: Body, c: Controls, def: SuitDef, heavy: boolean, h: number) {
     }
     b.climbT = 0;
     if (left <= 0.01) {
-      // Over the edge, with most of the speed it came with
-      v.set(-b.wallN.x * b.climbSpeed, 0, -b.wallN.z * b.climbSpeed);
+      // Over the edge with most of the speed it came with, the way it wants to go
+      const into = -(b.wallN.x * c.wish.x + b.wallN.z * c.wish.z);
+      const len = Math.hypot(c.wish.x, c.wish.z);
+      if (into > len * 0.3) v.set(c.wish.x / len, 0, c.wish.z / len).multiplyScalar(b.climbSpeed);
+      else v.set(-b.wallN.x * b.climbSpeed, 0, -b.wallN.z * b.climbSpeed);
       show(b, 'mantle', 0.2);
     }
   }
@@ -336,7 +371,7 @@ function onFoot(b: Body, c: Controls, def: SuitDef, heavy: boolean, h: number) {
     const az = b.wallN.x * s;
     const speed = Math.abs(-b.wallN.z * v.x + b.wallN.x * v.z);
     const next = speed < w.speed ? Math.min(w.speed, speed + w.accel * h) : speed - w.bleed * h;
-    if (b.jumpAsk > 0) return kick(b);
+    if (b.jumpAsk > 0) return kick(b, c);
     if (b.wallT > 0 && speed > w.min * 0.7 && ax * c.wish.x + az * c.wish.z > 0.2 && !heavy) {
       v.set(ax * next - b.wallN.x, v.y - w.gravity * h, az * next - b.wallN.z);
       b.move = wallSide(b);
@@ -389,7 +424,7 @@ function onFoot(b: Body, c: Controls, def: SuitDef, heavy: boolean, h: number) {
   v.y -= gravity * h;
   if (b.jumpAsk > 0) {
     if (footed(b)) jumpOff(b, c.hop ?? def.jump);
-    else if (b.wallGrace > 0) kick(b);
+    else if (b.wallGrace > 0) kick(b, c);
     // Just above the ground, the press waits for the landing
     else if (b.jumps < 2 && !heavy && !(v.y < 0 && groundWithin(b.pos, -v.y * 0.09, SIZES[b.suit]))) {
       v.y = def.jump;
@@ -403,8 +438,8 @@ function onFoot(b: Body, c: Controls, def: SuitDef, heavy: boolean, h: number) {
   }
 }
 
-/** Starts and ends wall runs and climbs, after moving. `came` is the speed before the wall stopped it. */
-function walls(b: Body, c: Controls, heavy: boolean, came: number, h: number) {
+/** Starts and ends wall runs and climbs, after moving. */
+function walls(b: Body, c: Controls, heavy: boolean, h: number) {
   const v = b.vel;
   if (b.climbT > 0) return;
   const w = FOOT.wall;
@@ -418,7 +453,7 @@ function walls(b: Body, c: Controls, heavy: boolean, came: number, h: number) {
     b.wallGrace = 0.2;
     return;
   }
-  if (!wall) return;
+  if (climbs(b, c, wall, heavy) || !wall) return;
   const into = -(wall.nx * c.wish.x + wall.nz * c.wish.z);
   const { nx, nz } = wall;
   const along = Math.abs(-nz * v.x + nx * v.z);
@@ -429,36 +464,45 @@ function walls(b: Body, c: Controls, heavy: boolean, came: number, h: number) {
     b.wallN.set(nx, 0, nz);
     b.wallGrace = 0.2;
   }
-  const reach = wall.top - b.pos.y;
-  if (into > 0.6 && wall.gap < 0.1 && reach > size.step * 0.5 && reach < FOOT.climb.reach && v.y > -14 && !heavy) {
-    const over = probe.set(b.pos.x - nx * (size.half + 0.2), wall.top + 0.02, b.pos.z - nz * (size.half + 0.2));
-    // Free all the way up, or it would hang under a roof
-    if (roomAt(over, size) && roomAt(b.pos, { ...size, height: reach + size.height + 0.02 })) {
-      b.wallN.set(nx, 0, nz);
-      b.climbT = 0.6;
-      b.climbTop = wall.top;
-      b.climbSpeed = Math.min(12, Math.max(5.5, came * 0.85));
-      b.wallGrace = 0;
-      b.slideT = 0;
-      b.jumps = 1;
-      b.moments.push('climb');
-      return;
-    }
-  }
   b.wallN.set(nx, 0, nz);
   if (heavy || b.thrown > 0 || along < w.min || into > 0.85 || into < -0.35 || b.airT < 0.08 || v.y < -13 || (same && b.pos.y > last.y - 2.5)) return;
   if (groundWithin(b.pos, 0.35, size)) return;
   const s = Math.sign(-nz * v.x + nx * v.z);
   if (s * (-nz * c.wish.x + nx * c.wish.z) < 0.3) return;
+  // Not on a post or the last bit of a wall, which it would only trip over
+  const on = wallBeside(probe.set(b.pos.x - nz * s * w.length, b.pos.y, b.pos.z + nx * s * w.length), 0.6, size);
+  if (on?.nx !== nx || on.nz !== nz) return;
   b.wallT = w.seconds;
   b.wallGap = 0;
   b.slideT = 0;
   b.jumps = 1;
   // A run into the wall at a slant keeps most of its speed along it
-  const speed = Math.max(along, Math.min(came * 0.95, FOOT.top));
+  const speed = Math.max(along, Math.min(b.came * 0.95, FOOT.top));
   v.set(-nz * s * speed, v.y < -3 ? 0.5 : Math.min(w.rise + 1.5, Math.max(w.rise, v.y)), nx * s * speed);
   b.move = wallSide(b);
   b.moments.push('wallRun');
+}
+
+/** Starts a climb onto an edge in front that hands can reach. Edges lower than the hips are not walls to run along. */
+function climbs(b: Body, c: Controls, wall: Wall | undefined, heavy: boolean) {
+  const size = SIZES[b.suit];
+  const high = wall && wall.gap < 0.1;
+  const ledge = high ? wall : wallBeside(b.pos, 0.1, size, size.step + 0.01);
+  if (!ledge || heavy || b.vel.y < -14) return false;
+  const { nx, nz, top } = ledge;
+  const reach = top - b.pos.y;
+  if (-(nx * c.wish.x + nz * c.wish.z) < (high ? 0.6 : 0.35) || reach < 0.1 || reach > FOOT.climb.reach) return false;
+  const over = probe.set(b.pos.x - nx * (size.half + 0.2), top + 0.02, b.pos.z - nz * (size.half + 0.2));
+  // Free all the way up, or it would hang under a roof
+  if (Math.max(Math.abs(over.x), Math.abs(over.z)) > current.half - size.half || !roomAt(over, size) || !roomAt(b.pos, { ...size, height: reach + size.height + 0.02 })) return false;
+  b.wallN.set(nx, 0, nz);
+  b.climbT = 0.6;
+  b.climbTop = top;
+  b.climbSpeed = Math.min(12, Math.max(5.5, b.came * (high ? 0.85 : 0.95)));
+  b.wallGrace = b.slideT = 0;
+  b.jumps = 1;
+  b.moments.push('climb');
+  return true;
 }
 
 // ---- in a suit
@@ -530,7 +574,7 @@ function inSuit(b: Body, c: Controls, def: SuitDef, f: Flight, heavy: boolean, h
   }
   if (b.jumpAsk > 0) {
     if (footed(b)) return jumpOff(b, c.hop ?? def.jump);
-    if (f.wallDash && b.wallGrace > 0) return kick(b);
+    if (f.wallDash && b.wallGrace > 0) return kick(b, c);
   }
   if (f.wallDash && !b.grounded) {
     const wall = wallBeside(b.pos, 0.3, SIZES[b.suit]);
@@ -541,7 +585,7 @@ function inSuit(b: Body, c: Controls, def: SuitDef, f: Flight, heavy: boolean, h
   }
   // ---- take off: press jump again, or keep a key held out of a jump
   const pressed = b.jumpAsk > 0;
-  const held = !b.cut && ((c.up && b.airT > FOOT.late + 0.2) || (c.fast && b.airT > FOOT.late + 0.08));
+  const held = !b.cut && !b.dry && ((c.up && b.airT > FOOT.late + 0.2) || (c.fast && b.airT > FOOT.late + 0.08));
   if (b.grounded || heavy || !(pressed || held) || b.energy < 6) return;
   b.flying = true;
   b.cut = false;
@@ -557,13 +601,14 @@ function fly(b: Body, c: Controls, def: SuitDef, f: Flight, over: number, loose:
   const flat = Math.hypot(v.x, v.z);
   b.jumpAsk = 0;
   if (b.energy <= 0) {
-    b.flying = false;
-    b.cut = false;
+    b.flying = b.cut = false;
+    b.dry = true;
     b.moments.push('spent');
     return;
   }
   if (c.fast) {
-    cruise(v, aimed(c), f, over, loose, h);
+    const to = aimed(c);
+    cruise(v, to, f, over * along(to, b.blocked), loose, h);
     const climb = v.y / (v.length() || 1);
     b.energy -= f.burn * Math.max(0.25, 1 + 0.7 * climb) * h;
     b.thrusting = true;
@@ -590,6 +635,19 @@ function aimed(c: Controls) {
   dir.z += (c.look.x / len) * side * 0.6;
   if (c.up) dir.y += 0.8;
   return dir.normalize();
+}
+
+/**
+ * Pushing at a wall or a roof goes along it instead, or the push would be spent on the wall. Turns `to` that way and
+ * says what share of its speed it can still reach.
+ */
+function along(to: THREE.Vector3, blocked: Body['blocked']) {
+  const free = (k: 'x' | 'y' | 'z') => (to[k] * blocked[k] < 0 ? 0 : to[k]);
+  const left = Math.hypot(free('x'), free('y'), free('z'));
+  // Head on there is nowhere to go
+  if (left < 0.05) return 1;
+  to.set(free('x'), free('y'), free('z')).divideScalar(left);
+  return Math.min(1, Math.sqrt(left));
 }
 
 /**

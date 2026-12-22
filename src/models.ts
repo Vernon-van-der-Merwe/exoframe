@@ -609,6 +609,54 @@ export function setGhost(avatar: THREE.Object3D, on: boolean) {
   });
 }
 
+/**
+ * What others see of a cloaked suit: thin light that ripples along its edges. It moves with the bones of `avatar`, which
+ * stays hidden, and has no outline, shadow or lamps.
+ */
+export function makeShimmer(avatar: THREE.Object3D): THREE.SkinnedMesh {
+  const body = avatar.children.find((o) => (o as THREE.SkinnedMesh).isSkinnedMesh) as THREE.SkinnedMesh;
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { strength: { value: 0 }, time: { value: 0 } },
+    vertexShader: `
+      #include <common>
+      #include <skinning_pars_vertex>
+      varying vec3 vRest, vN, vEye;
+      void main(){
+        vRest = position;
+        #include <beginnormal_vertex>
+        #include <skinbase_vertex>
+        #include <skinnormal_vertex>
+        #include <begin_vertex>
+        #include <skinning_vertex>
+        vec4 at = modelViewMatrix * vec4(transformed, 1.);
+        vN = normalMatrix * objectNormal;
+        vEye = -at.xyz;
+        gl_Position = projectionMatrix * at;
+      }`,
+    fragmentShader: `
+      uniform float strength, time;
+      varying vec3 vRest, vN, vEye;
+      void main(){
+        float edge = 1. - abs(dot(normalize(vN), normalize(vEye)));
+        // Two slow waves that never line up, so it looks like heat in the air and not like a pattern
+        float wave = sin(vRest.y * 9. + vRest.x * 5. - time * 5.) * sin(vRest.y * 4. - vRest.z * 6. + time * 3.1);
+        float lit = (.12 + .88 * edge * edge) * (.35 + .65 * smoothstep(-.3, .8, wave));
+        gl_FragColor = vec4(mix(vec3(.45, .3, .95), vec3(.85, .85, 1.), edge), lit * strength);
+      }`,
+    transparent: true,
+    depthWrite: false,
+  });
+  const m = new THREE.SkinnedMesh(body.geometry, mat);
+  m.bind(body.skeleton, new THREE.Matrix4());
+  m.boundingSphere = body.boundingSphere;
+  m.visible = false;
+  return m;
+}
+
+/** How clearly a cloaked suit shows, 0 to 1: more when it is near (metres) or moves fast (metres a second). */
+export const shimmerAt = (away: number, speed: number) =>
+  (0.2 + 0.4 * Math.min(1, speed / 16)) * (0.4 + 0.9 * (1 - THREE.MathUtils.smoothstep(away, 4, 32)));
+
 /** Translucent bubble shown around a fortified suit. */
 export function makeShield(): THREE.Mesh {
   const m = new THREE.Mesh(

@@ -31,7 +31,7 @@ kbd { font: 600 13px/1.4 var(--display); }
 #hud { position: fixed; inset: 0; pointer-events: none; }
 .fresh #hud { display: none; }
 /* Behind the pause menu only the clock and the scores stay up */
-.in-menu :is(#crosshair, #hitmark, #reload, #low, #backhit, #toast, #status, #suits, #dead, #results, #hurt, #hurtdir, #room) { display: none !important; }
+.in-menu :is(#crosshair, #hitmark, #reload, #low, #fuel, #backhit, #foe, #toast, #tip, #status, #suits, #dead, #results, #hurt, #hurtdir, #room) { display: none !important; }
 
 #crosshair { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px;
   border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px rgba(0,0,0,.5), 0 0 10px rgba(255,255,255,.6); }
@@ -40,8 +40,15 @@ kbd { font: 600 13px/1.4 var(--display); }
   border: 2.5px solid #ff5a5a; border-radius: 50%; box-shadow: 0 0 0 1.5px #0b0e14, inset 0 0 0 1.5px #0b0e14; opacity: 0; transition: opacity .25s; }
 #hitmark.on { opacity: 1; transition: none; }
 #hitmark.back { width: 44px; height: 44px; margin: -22px 0 0 -22px; border: 4px solid var(--amber); }
-#hitmark.back::after { content: 'BACK HIT'; position: absolute; left: 50%; bottom: 46px; transform: translateX(-50%); white-space: nowrap;
+#hitmark.back::after { content: attr(data-where); position: absolute; left: 50%; bottom: 46px; transform: translateX(-50%); white-space: nowrap;
   font: 700 15px var(--display); color: var(--amber); text-shadow: var(--edge); }
+/* Hits that hardly scratch a suit */
+#hitmark.weak { width: 16px; height: 16px; margin: -8px 0 0 -8px; border-color: #c6cedb; }
+/* The armour left on the suit this player hit last */
+#foe { position: absolute; left: 50%; top: calc(50% + 46px); width: 132px; margin-left: -66px; text-align: center; opacity: 0; transition: opacity .3s;
+  font: 600 13px var(--display); text-shadow: var(--edge); }
+#foe.on { opacity: 1; transition: none; }
+#foe .bar { height: 7px; margin: 0 0 1px; }
 #hurt { position: absolute; inset: 0; opacity: 0; box-shadow: inset 0 0 160px 40px rgba(255,40,40,.75); }
 #hurtdir { position: absolute; left: 50%; top: 50%; width: 220px; height: 220px; margin: -110px 0 0 -110px; opacity: 0;
   border-radius: 50%; border: 7px solid transparent; border-top-color: #ff4d4d; }
@@ -53,6 +60,10 @@ kbd { font: 600 13px/1.4 var(--display); }
 #toast { position: absolute; left: 0; right: 0; top: 27%; text-align: center; font: 700 27px var(--display);
   letter-spacing: .05em; text-shadow: var(--edge); opacity: 0; transition: opacity .4s; }
 #toast.on { opacity: 1; }
+#tip { position: absolute; left: 0; right: 0; top: calc(27% - 46px); text-align: center; opacity: 0; transition: opacity .3s; }
+#tip.on { opacity: 1; }
+#tip span { display: inline-block; padding: 6px 16px 7px; font-size: 17px; background: rgba(10,14,22,.82); clip-path: var(--cut); }
+#tip kbd { margin-right: 10px; font-size: 17px; color: var(--amber); }
 #room { position: absolute; left: 20px; top: 16px; font: 600 14px var(--display); text-shadow: var(--edge); }
 #match { position: absolute; left: 0; right: 0; top: 12px; text-align: center; font: 700 26px/1.2 var(--display);
   text-shadow: var(--edge); font-variant-numeric: tabular-nums; }
@@ -80,6 +91,10 @@ kbd { font: 600 13px/1.4 var(--display); }
 #reload { position: absolute; left: 50%; top: calc(50% + 26px); width: 64px; height: 5px; margin-left: -32px; opacity: 0;
   background: linear-gradient(90deg, var(--amber) calc(var(--k, 0) * 100%), rgba(10,14,22,.7) 0); box-shadow: 0 0 0 1px rgba(0,0,0,.45); }
 #reload.on { opacity: 1; }
+#fuel { position: absolute; left: 50%; top: calc(50% + 40px); width: 64px; height: 3px; margin-left: -32px; opacity: 0; transition: opacity .2s;
+  background: linear-gradient(90deg, #f2ead0 calc(var(--k, 0) * 100%), rgba(10,14,22,.7) 0); box-shadow: 0 0 0 1px rgba(0,0,0,.45); }
+#fuel.on { opacity: 1; }
+#fuel.few { background-image: linear-gradient(90deg, #ff6b5a calc(var(--k, 0) * 100%), rgba(10,14,22,.7) 0); }
 #low { position: absolute; left: 50%; top: calc(50% + 18px); width: 60px; margin-left: -30px; text-align: center;
   font: 700 18px var(--display); color: #ff8b7c; text-shadow: var(--edge); }
 #hint { font-size: 13px; font-weight: 600; margin-top: 9px; white-space: nowrap; text-shadow: var(--edge); }
@@ -133,7 +148,7 @@ kbd { font: 600 13px/1.4 var(--display); }
 /* A replay: the picture sits in a film strip, so it is never taken for the game itself */
 #replay { position: absolute; inset: 0; display: none; box-shadow: inset 0 64px 0 rgba(8,11,17,.86), inset 0 -92px 0 rgba(8,11,17,.86); }
 .replay #replay { display: block; }
-.replay :is(#score, #match, #backhit, #crosshair, #hitmark, #reload, #low, #toast, #status, #suits, #dead, #results, #hurt, #hurtdir, #room, #info) { display: none !important; }
+.replay :is(#score, #match, #backhit, #crosshair, #hitmark, #reload, #low, #fuel, #foe, #toast, #tip, #status, #suits, #dead, #results, #hurt, #hurtdir, #room, #info) { display: none !important; }
 .in-menu #replay { display: none; }
 #replaytag { position: absolute; left: 24px; top: 17px; font: 700 22px var(--display); color: var(--amber); }
 #replaytag::before { content: ''; display: inline-block; width: 0; height: 0; margin-right: 23px; border: solid transparent; border-width: 9px 13px 9px 0; border-right-color: var(--amber); filter: drop-shadow(12px 0 0 var(--amber)); }
@@ -225,7 +240,7 @@ kbd { font: 600 13px/1.4 var(--display); }
 
 /* The corners belong to the thumbs, so what there is to read moves to the top and the middle */
 .touch :is(#hint, #skills, #cards, #room, #arms), .touch:not(.in-menu) #score { display: none; }
-.touch #hud:not(:has(#suits.suited)) :is(.armor, .energy) { display: none; }
+.touch #hud:not(:has(#suits.suited)) #status :is(.armor, .energy) { display: none; }
 .touch #status { left: calc(var(--sl) + 14px); top: calc(var(--st) + 9px); bottom: auto; width: 112px; }
 .touch #suitname { font-size: 13px; }
 /* Small lettering takes a thinner edge, and icons only stand where they take no room */
@@ -252,6 +267,8 @@ kbd { font: 600 13px/1.4 var(--display); }
 .touch #suits .bar { height: 4px; margin: 2px 0 0; }
 .touch #chargelabel { font-size: 10.5px; line-height: 1.2; }
 .touch #toast { top: 20%; font-size: 15px; }
+.touch #tip { top: calc(20% - 32px); }
+.touch #tip span { padding: 4px 12px 5px; font-size: 13px; }
 .touch #dead { font-size: 36px; }
 .touch #results { top: calc(50% - 26px); padding: 14px 22px; max-height: calc(100vh - 80px); overflow: hidden; }
 .touch #results h2 { font-size: 26px; margin-bottom: 4px; }
@@ -474,8 +491,3 @@ body:not(.touch) .fingers, body:not(.touch, .gamepad) .thumbs, .touch .mouse { d
 .gamepad.touch .card { flex: none; margin: 0; padding: 3px 7px 4px; border-top-width: 2px; font-size: 0; background: rgba(14, 18, 26, .5) !important; }
 .gamepad.touch .card b { display: inline; font-size: 11px; }
 .gamepad.touch .card kbd { float: none; margin-right: 5px; padding: 0 4px; font-size: 11px; }
-
-/* Playroom's own notice covers the whole page. The menu says the same in our words */
-#full-room-popup {
-  display: none !important;
-}

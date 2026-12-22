@@ -3,9 +3,9 @@ import { CALLABLE, PIERCER, PROJ, SIZES, SLUG, SUITS, SUIT_ORDER, type SuitId, t
 import { GRAVITY, current, fitNear, groundWithin, inCore, pickSpawn, rayWorld, roomAt } from './world.ts';
 import { controls, newBody, settle, shove, stepBody, suitUp, type Body, type Controls } from './body.ts';
 import { MOVES } from './moves.ts';
-import { canFire, gunOf, newArms, PAUSE, rearm, roundsIn, spend, startReload, stopReload, SWAP, swap, tickReload, type Arms } from './ammo.ts';
-import { findPath, mechFits, mechOutside, pathToSky } from './nav.ts';
-import { CHARGE, chargeRate, FIELD, fields, groundBelow, heavyAt, isBehind, pelletDir, reward, shotHarm, soak, worth, type Harm } from './rules.ts';
+import { canFire, gunOf, newArms, PAUSE, rearm, refill, roundsIn, spend, startReload, stopReload, SWAP, swap, tickReload, type Arms } from './ammo.ts';
+import { findPath, lookFrom, mechFits, mechOutside, pathToSky } from './nav.ts';
+import { CHARGE, chargeRate, FIELD, fields, FORTIFY, groundBelow, heavyAt, isBehind, isHead, pelletDir, reward, shotHarm, soak, worth, type Harm } from './rules.ts';
 import type { MapDef } from './maps/kit.ts';
 
 /** Computer-controlled fighters. They run on the room host only and play by the same rules as people. */
@@ -42,11 +42,15 @@ export interface BotWorld {
 }
 
 export const LEVELS = ['Easy', 'Normal', 'Hard'];
-/** Reaction time (s), aim error (radians), turn speed (radians/s) and rest between bursts (s). */
-const SKILL = [
-  { react: 0.9, err: 0.1, turn: 3.5, rest: 1 },
-  { react: 0.5, err: 0.06, turn: 6, rest: 0.6 },
-  { react: 0.25, err: 0.03, turn: 10, rest: 0.3 },
+/**
+ * Reaction time (s), aim error (radians), turn speed (radians/s) and rest between bursts (s). `late` is how old their picture
+ * of a moving target is (s): they allow for where it was heading, so a dash or a sudden turn throws them off as it does people.
+ * `lead` is how well they aim slow shots ahead of someone, 0 to 1.
+ */
+export const SKILL = [
+  { react: 0.9, err: 0.065, turn: 3.5, rest: 1, late: 0.17, lead: 0.3 },
+  { react: 0.5, err: 0.045, turn: 6, rest: 0.6, late: 0.12, lead: 0.7 },
+  { react: 0.25, err: 0.025, turn: 10, rest: 0.3, late: 0.06, lead: 1 },
 ];
 
 const ROSTER: [string, number][] = [
@@ -171,6 +175,8 @@ export class Bots {
   fighting = true;
   private world: BotWorld;
   private now = 0;
+  /** where everyone was over the last half second, oldest first */
+  private seen = new Map<string, { t: number; p: THREE.Vector3 }[]>();
 
   constructor(world: BotWorld) {
     this.world = world;
@@ -266,8 +272,8 @@ export class Bots {
   damage(id: string, harm: Harm, from: string) {
     const b = this.list.find((x) => x.id === id);
     if (!b || b.dead || b.protT > 0 || !this.fighting) return;
-    if (harm.push) shove(b, harm.push, b.fortT > 0 ? 0.4 : 1);
-    const cut = b.fortT > 0 ? 0.4 : 1;
+    if (harm.push) shove(b, harm.push, b.fortT > 0 ? FORTIFY.push : 1);
+    const cut = b.fortT > 0 ? FORTIFY.damage : 1;
     b.hurtAt = this.now;
     if (from !== id) {
       b.attacker = from;
@@ -301,6 +307,13 @@ export class Bots {
 
   update(dt: number) {
     this.now += dt;
+    for (const a of this.world.actors()) {
+      const list = this.seen.get(a.id) ?? this.seen.set(a.id, []).get(a.id)!;
+      // Nobody moves this fast: they started again somewhere else
+      if (list.length && list.at(-1)!.p.distanceTo(a.pos) > 4) list.length = 0;
+      list.push({ t: this.now, p: a.pos.clone() });
+      while (list[0].t < this.now - 0.5) list.shift();
+    }
     for (const b of this.list) {
       if (b.dead) {
         if (this.now >= b.respawnAt) this.spawn(b);
@@ -308,6 +321,19 @@ export class Bots {
       }
       this.step(b, dt);
     }
+  }
+
+  /** Where someone seems to be, for a bot that sees them `late` seconds late, and how fast they seem to go. */
+  private track(a: Actor, late: number): [at: THREE.Vector3, speed: THREE.Vector3] {
+    const list = this.seen.get(a.id) ?? [];
+    let i = list.length - 1;
+    while (i > 0 && list[i].t > this.now - late) i--;
+    let j = i;
+    while (j > 0 && list[j].t > list[i].t - 0.1) j--;
+    const speed = new THREE.Vector3();
+    if (i < 1 || j === i) return [a.pos.clone(), speed];
+    speed.subVectors(list[i].p, list[j].p).divideScalar(list[i].t - list[j].t);
+    return [list[i].p.clone().addScaledVector(speed, this.now - list[i].t), speed];
   }
 
   private make(id: string, name: string, color: number): Bot {
@@ -328,10 +354,11 @@ export class Bots {
   private spawn(b: Bot) {
     this.toFoot(b);
     const others = this.world.actors().filter((a) => a.id !== b.id && !a.dead);
-    const [x, z] = pickSpawn(others.map((a) => a.pos));
+    const spot = pickSpawn(others.map((a) => a.pos));
+    const [x, z] = spot;
     b.pos.set(x, 0, z);
     b.vel.set(0, 0, 0);
-    b.yaw = Math.atan2(x, z);
+    b.yaw = lookFrom(spot);
     b.pitch = 0;
     b.hp = 100;
     b.protT = 2;
@@ -403,10 +430,11 @@ export class Bots {
     let aimed = false;
     let dist = Infinity;
     let elevation = 0;
+    const [there, going] = target ? this.track(target, skill.late) : [b.pos, b.vel];
     if (target) {
-      const dx = target.pos.x - eye.x;
-      const dy = target.pos.y + SIZES[target.suit].height * b.aimPart - eye.y;
-      const dz = target.pos.z - eye.z;
+      const dx = there.x - eye.x;
+      const dy = there.y + SIZES[target.suit].height * b.aimPart - eye.y;
+      const dz = there.z - eye.z;
       const flat = Math.hypot(dx, dz);
       dist = Math.hypot(flat, dy);
       if (now >= b.errAt) {
@@ -445,8 +473,13 @@ export class Bots {
       const dz = (target.pos.z - b.pos.z) / (dist || 1);
       const push = dist < want * 0.6 ? -0.7 : dist > want ? 0.7 : 0;
       wish.set(-dz * b.strafe + dx * push, 0, dx * b.strafe + dz * push).normalize();
+      // Unseen, it goes round to the back
+      if (b.cloakT > 0) {
+        wish.copy(this.behind(target, 4.5)).sub(b.pos).setY(0);
+        if (wish.lengthSq() > 1) wish.normalize();
+      }
       // Turn back before a strafe goes behind a wall
-      if (b.suit !== 'marine' && b.grounded && now >= b.peekAt) {
+      else if (b.suit !== 'marine' && b.grounded && now >= b.peekAt) {
         b.peekAt = now + 0.25;
         const there = eye.clone().addScaledVector(wish, 2.2);
         const way = target.pos.clone().setY(target.pos.y + SIZES[target.suit].height * 0.6).sub(there);
@@ -541,10 +574,17 @@ export class Bots {
     };
     // From above, blasts are best aimed at the ground someone stands on
     const atFeet = target ? Math.atan2(target.pos.y + 0.1 - eye.y, Math.hypot(target.pos.x - eye.x, target.pos.z - eye.z)) - elevation : 0;
+    /** Aimed ahead of someone who is moving, for what takes a while to get there. */
+    const ahead = (kind: number, extra = 0) => {
+      const d = aim(extra);
+      if (!target) return d;
+      const wait = (dist / PROJ[kind].speed) * skill.lead;
+      return d.multiplyScalar(dist).add(spot.copy(going).setY(target.pos.y > 0.5 ? going.y : 0).multiplyScalar(wait)).normalize();
+    };
     if (b.salvo > 0 && now >= b.salvoNext) {
       b.salvo--;
       b.salvoNext = now + 0.11;
-      this.world.launch(muzzle, this.scatter(aim(b.grounded ? 0 : atFeet), 0.035), 1, b.id);
+      this.world.launch(muzzle, this.scatter(ahead(1, b.grounded ? 0 : atFeet), 0.035), 1, b.id);
     }
     if (!target || !aimed || now < b.reactAt) return;
     if (b.suitT < 1) return this.burst(b, muzzle, aim(), gunOf(b), dist, skill.rest);
@@ -553,8 +593,10 @@ export class Bots {
       b.cloakT = 5;
       b.cdE = def.ability.cd;
     }
-    // Stay hidden while closing in
-    if (b.cloakT > 0 && dist > 8) return;
+    // Stay hidden while closing in, and until the weak spot shows
+    if (b.cloakT > 0 && (dist > 8 || (b.cloakT > 0.8 && target.suit !== 'marine' && !isBehind(target.yaw, target.pos, b.pos)))) return;
+    // Best with the gun nearly empty, since it fills it
+    if (b.suit === 'kestrel' && b.cdE <= 0 && roundsIn(b) < gunOf(b).mag * 0.3) this.overdrive(b);
 
     if (b.suit === 'gyre' && b.cdE <= 0) {
       // Worth it for two people, or for one who is right here
@@ -570,16 +612,16 @@ export class Bots {
       b.protT = 0;
       // Lob: aim high enough for the grenade to drop onto the target
       const lift = 0.5 * Math.asin(Math.min(1, (PROJ[2].gravity * dist) / PROJ[2].speed ** 2));
-      this.world.launch(muzzle, aim(lift), 2, b.id);
+      this.world.launch(muzzle, ahead(2, lift), 2, b.id);
       return;
     }
     if (b.cd2 <= 0 && b.suit !== 'marine' && dist > 6 && !(b.suit === 'gyre' && dist > 26)) {
       b.cd2 = def.secondary.cd + rand(0, 3);
       stopReload(b);
       if (b.suit === 'kestrel') b.salvo = 4;
-      else if (b.suit === 'bastion') this.world.launch(muzzle, aim(), 0, b.id);
+      else if (b.suit === 'bastion') this.world.launch(muzzle, ahead(0, b.grounded ? 0 : atFeet), 0, b.id);
       else if (b.suit === 'wraith') this.shoot(b, muzzle, aim(), SLUG);
-      else this.world.launch(muzzle, aim(atFeet + 0.5 * Math.asin((PROJ[3].gravity * dist) / PROJ[3].speed ** 2)), 3, b.id);
+      else this.world.launch(muzzle, ahead(3, atFeet + 0.5 * Math.asin((PROJ[3].gravity * dist) / PROJ[3].speed ** 2)), 3, b.id);
       return;
     }
     this.burst(b, muzzle, aim(), gunOf(b), dist, skill.rest);
@@ -660,10 +702,6 @@ export class Bots {
       b.flight = 'climb';
       b.flyTo = Math.min(current.ceiling - 4, Math.max(target.pos.y, b.pos.y) + (b.suit === 'bastion' ? rand(9, 13) : rand(4, 11)));
       c.jump = true;
-      if (b.suit === 'kestrel' && b.cdE <= 0) {
-        b.overT = 4;
-        b.cdE = SUITS.kestrel.ability.cd;
-      }
     }
     if (b.flight === 'climb') {
       c.up = true;
@@ -681,6 +719,12 @@ export class Bots {
       c.look.copy(target.pos).sub(b.pos).normalize();
       b.burstAt = now + rand(4, 8);
     }
+  }
+
+  private overdrive(b: Bot) {
+    b.overT = 4;
+    b.cdE = SUITS.kestrel.ability.cd;
+    refill(b);
   }
 
   /** Cuts the thrusters. Holding a direction would make it a dash. */
@@ -925,19 +969,21 @@ export class Bots {
   private shoot(b: Bot, muzzle: THREE.Vector3, dir: THREE.Vector3, w: Weapon) {
     b.protT = b.cloakT = 0;
     const ends: THREE.Vector3[] = [];
-    const dealt = new Map<string, number>();
+    const actors = this.world.actors();
+    const dealt = new Map<string, [pellets: number, heads: number]>();
     for (let i = 0; i < w.pellets; i++) {
       const d = pelletDir(dir, w, i);
       const hit = this.world.ray(muzzle, d, w.range, b.id);
       ends.push(muzzle.clone().addScaledVector(d, hit.t));
-      if (hit.id) dealt.set(hit.id, (dealt.get(hit.id) ?? 0) + 1);
+      const a = hit.id && actors.find((x) => x.id === hit.id);
+      if (!a) continue;
+      const [pellets, heads] = dealt.get(a.id) ?? [0, 0];
+      dealt.set(a.id, [pellets + 1, heads + (isHead(a, ends[i].y) ? 1 : 0)]);
     }
     this.world.shot(muzzle, ends, w, b.id);
-    const actors = dealt.size ? this.world.actors() : [];
-    for (const [id, pellets] of dealt) {
-      const a = actors.find((x) => x.id === id);
-      if (!a) continue;
-      const harm = shotHarm(w, pellets, isBehind(a.yaw, a.pos, b.pos));
+    for (const [id, [pellets, heads]] of dealt) {
+      const a = actors.find((x) => x.id === id)!;
+      const harm = shotHarm(w, pellets, isBehind(a.yaw, a.pos, b.pos), heads);
       this.addCharge(b, worth(harm, a.suit, 1) * CHARGE.damage);
       this.world.hurt(id, harm, b.id);
     }
