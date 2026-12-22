@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { SUITS, SUIT_ORDER } from './suits.ts';
 import { current } from './world.ts';
-import { buildAvatar, disposeAvatar, setFlames, makeShield, makeField, addOutline } from './models.ts';
+import { buildAvatar, disposeAvatar, makeShield, makeField, addOutline } from './models.ts';
 import { animateAvatar } from './animate.ts';
 import { MOVES } from './moves.ts';
 import { FIELD, fields, type Field } from './rules.ts';
@@ -140,8 +140,7 @@ export function updateRemotes(dt: number) {
     r.cloaked = (s[6] & 8) === 8;
     r.holder.position.copy(r.pos);
     r.avatar.rotation.y = r.yaw;
-    if (r.holder.visible) animateAvatar(r.avatar, r, S.now);
-    setFlames(r.avatar, r.thrusting, S.now);
+    if (r.holder.visible) animateAvatar(r.avatar, r, S.now, { armour: r.armor01, fort: r.shield.visible && !r.protected, over: r.overT > 0 });
   }
   drawFields();
 }

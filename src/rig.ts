@@ -1,7 +1,12 @@
 /** Jointed bodies: armour shapes made in code, merged into one skinned mesh per character. */
 import * as THREE from 'three';
+import { MOVES } from './moves.ts';
 
 export type V3 = [number, number, number];
+
+/** Everything a body can be blended towards: the shared moves, and what animate.ts works out by itself. */
+export const POSES = [...MOVES, 'slide', 'fly', 'carry', 'fort', 'over', 'salvo', 'siege', 'throw', 'slug', 'lob', 'field', 'suitUp'] as const;
+export type Pose = (typeof POSES)[number];
 
 /** Joints every character has. Suits add armour pieces, and some add wings, tails or a ring. */
 export interface Dims {
@@ -59,9 +64,12 @@ export interface Piece {
   breakAt: number;
   /** where it flies in from, seen from the body */
   from: THREE.Vector3;
+  /** closed over the pilot; false before it locks and after it broke off */
   on: boolean;
   /** 1 as it locks on, then fades */
   flash: number;
+  /** joints that move with it, such as the flaps on a wing */
+  parts: string[];
 }
 
 export type JetKind = 'hand' | 'foot' | 'back';
@@ -78,6 +86,7 @@ export interface Foot {
   k: number;
   k0: number;
   /** height of the ground it is heading for */
+  floor: number;
   tip: number;
 }
 
@@ -90,8 +99,6 @@ export interface Rig {
   skeleton: THREE.Skeleton;
   hull: THREE.BufferGeometry;
   pieces: Piece[];
-  /** the wearer's own gear, which makes room when a piece closes over it */
-  covers: { bone: THREE.Bone; piece: Piece }[];
   /** light of the seams and heat of the plates, by bone */
   plates: Float32Array;
   jets: { bone: THREE.Bone; kind: JetKind; size: number; index: number }[];
@@ -127,8 +134,14 @@ export interface Rig {
   /** height lost to steps underfoot, catching up */
   step: number;
   /** one-off actions such as a throw: how long ago each began */
-  acts: Record<string, number>;
+  acts: Partial<Record<Pose, number>>;
   suitT: number;
+  /** the person inside, while they can be seen */
+  pilot?: THREE.Group;
+  /** nothing has been drawn yet, so missing plates went missing earlier */
+  fresh: boolean;
+  /** how hard each kind of thruster works */
+  jet: Record<JetKind, number>;
   /** odds and ends the extras remember */
   aux: Record<string, number>;
 }
@@ -225,7 +238,6 @@ export class Body {
   jets: { kind: JetKind; size: number; color: number }[] = [];
   joints: Joint[] = [];
   pieces: { name: string; lock: number; breakAt: number; from: V3 }[] = [];
-  covers: [joint: string, piece: string][] = [];
   extra?: Rig['extra'];
   dims: Dims;
   style: Style;
@@ -245,7 +257,6 @@ export class Body {
       const n = sideName(s);
       this.joint('arm' + n, 'aim', [s * shoulder[0], shoulder[1], shoulder[2]]);
       this.joint('fore' + n, 'arm' + n, [s * shoulder[0], shoulder[1] - arm[0], shoulder[2]]);
-      this.joint('hand' + n, 'fore' + n, [s * shoulder[0], shoulder[1] - arm[0] - arm[1], shoulder[2]]);
       this.joint('leg' + n, 'hips', [s * hip[0], hip[1], hip[2]]);
       this.joint('shin' + n, 'leg' + n, [s * hip[0], hip[1] - leg[0], hip[2]]);
       this.joint('foot' + n, 'shin' + n, [s * hip[0], hip[1] - leg[0] - leg[1], hip[2]]);
@@ -448,7 +459,7 @@ function plated<T extends THREE.Material>(mat: T, plates: { value: Float32Array 
       'varying vec2 vPlate;\n' +
       (glow
         ? s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vPlate.x;')
-        : s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += (diffuseColor.rgb * .8 + vec3(1., .62, .3)) * vPlate.y;'));
+        : s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += (diffuseColor.rgb * 1.6 + vec3(.5, .3, .12)) * vPlate.y;'));
   };
   mat.customProgramCacheKey = () => (glow ? 'plates-glow' : 'plates');
   return mat;
@@ -463,7 +474,7 @@ export function skin(geo: THREE.BufferGeometry, mat: THREE.Material, skeleton: T
   return m;
 }
 
-const newFoot = (): Foot => ({ p: new THREE.Vector3(), yaw: 0, down: false, from: new THREE.Vector3(), fromYaw: 0, k: 1, k0: 0, tip: 0 });
+const newFoot = (): Foot => ({ p: new THREE.Vector3(), yaw: 0, down: false, from: new THREE.Vector3(), fromYaw: 0, k: 1, k0: 0, floor: 0, tip: 0 });
 
 /** Puts a body together: bones, meshes and flames. The rig is left in `userData.rig` for animate.ts. */
 export function assemble(body: Body, baked: Baked, metal: number): THREE.Group {
@@ -501,14 +512,14 @@ export function assemble(body: Body, baked: Baked, metal: number): THREE.Group {
   const index = (n: string) => body.joints.findIndex((j) => j.name === n);
   const pieces: Piece[] = body.pieces.map((p) => ({
     name: p.name, bone: bones[p.name], index: index(p.name), rest: rest[p.name], lock: p.lock, breakAt: p.breakAt, from: new THREE.Vector3(...p.from).normalize(), on: true, flash: 0,
+    parts: [p.name, ...body.joints.filter((j) => j.loose && j.name !== p.name && j.parent === p.name && !body.pieces.some((x) => x.name === j.name)).map((j) => j.name)],
   }));
   avatar.userData.rig = {
     bones, rest, skeleton, dims: body.dims, style: body.style, hull: baked.hull, extra: body.extra, pieces, body, baked,
-    covers: body.covers.map(([j, p]) => ({ bone: bones[j], piece: pieces.find((x) => x.name === p)! })),
     plates: plates.value,
     jets: body.jets.map((f, i) => ({ bone: bones['jet' + i], kind: f.kind, size: f.size, index: i })),
     at: -9, vel: new THREE.Vector3(), slow: new THREE.Vector3(), phase: 0, feet: [newFoot(), newFoot()], airT: 0, air: 0, fallen: 0, landT: 9, landed: 0, recoil: 0, calm: 9,
-    w: {}, dip: [0, 0], hitX: [0, 0], hitZ: [0, 0], turnLag: [0, 0], turn: 0, yaw: 0, step: 0, acts: {}, suitT: 1, aux: {},
+    w: Object.fromEntries(POSES.map((p) => [p, 0])), dip: [0, 0], hitX: [0, 0], hitZ: [0, 0], turnLag: [0, 0], turn: 0, yaw: 0, step: 0, acts: {}, suitT: 1, fresh: true, jet: { hand: 0, foot: 0, back: 0 }, aux: {},
   } satisfies Rig;
   return avatar;
 }
