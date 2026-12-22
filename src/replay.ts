@@ -10,7 +10,7 @@ import { rocketGeo, UPV } from './combat.ts';
 import { el } from './dom.ts';
 import { startFall, stepFall, type Fall } from './falls.ts';
 import { poseField } from './fighters.ts';
-import { Fx } from './fx.ts';
+import { CLOSES, Fx } from './fx.ts';
 import { makeGun, type Gun } from './gun.ts';
 import { makeVisor, muzzleOf, otherHands, plateOf, poseHands, seamOf, spentOf, throwHand, type Visor } from './hands.ts';
 import { span } from './hud.ts';
@@ -436,6 +436,7 @@ function run(s: Show, now: number) {
     const left = FIELD.seconds - (s.at - f.t);
     f.g.visible = left > 0;
     if (f.g.visible) poseField(f.g, left, s.at);
+    if (left > CLOSES) fx.weigh(f.g.position, dt, f);
   }
   mark(s);
   if (s.final) hint();
@@ -540,6 +541,7 @@ function pose(s: Show, a: Actor, dt: number, first: boolean) {
   a.holder.position.copy(look.pos);
   a.avatar.rotation.y = look.yaw;
   a.shield.visible = look.shielded;
+  fx.follow(a.id, { ...look, fort: look.shielded && !look.protected, over: look.overT > 0 }, dt);
   // The killer's cloak has done its work; anyone else's still hides them
   const show = killer || a.id === s.clip.m.victim;
   a.holder.visible = !look.dead && (!look.cloaked || show) && !(killer && s.clip.viewAt(s.at) === 'killer' && (first || cam.position.distanceTo(look.pos) < 2.6));

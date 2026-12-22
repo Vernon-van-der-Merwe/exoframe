@@ -4,9 +4,11 @@ import { act, animateAvatar, recoil } from '/src/animate.ts';
 import { buildAvatar, disposeAvatar, fitShield, makeField, makeShield } from '/src/models.ts';
 import { FIGHTERS } from '/src/post.ts';
 import { camera, canvas, fx, render, renderer, scene } from '/src/scene.ts';
-import { me, S } from '/src/state.ts';
+import { me, rockets, S } from '/src/state.ts';
+import { updatePads } from '/src/pads.ts';
+import { addField, FIELD, fields, tickFields } from '/src/rules.ts';
 import { PROJ, SIZES, SUITS, SLUG } from '/src/suits.ts';
-import { rayWorld } from '/src/world.ts';
+import { current, launch, rayWorld } from '/src/world.ts';
 
 export const TINTS = { marine: 0x4cc9f0, kestrel: 0xffd166, bastion: 0x3ddc84, wraith: 0xff5d73, gyre: 0xff8fd8 };
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -38,8 +40,87 @@ export function add(suit, at, yaw = 0, o = {}) {
   for (let i = 0; i < secs * 60; i++) stepOne(f, 1 / 60);
   f.vel.set(0, 0, 0);
   if (o.act) act(avatar, o.act);
+  f.cloaked = false;
+  // Seen once as they are, so only what changes from here on shows
+  if (!o.fresh) follow(f, 1 / 60);
   return f;
 }
+
+/** The stage's fighters are not players, so the effects are told about them here. */
+function follow(f, dt) {
+  fx.follow('stage' + cast.indexOf(f), { suit: f.suit, pos: f.who.pos, move: f.who.move, grounded: f.who.grounded, dead: false, fort: f.state.fort, over: f.state.over, cloaked: f.cloaked }, dt);
+  f.avatar.visible = !f.cloaked;
+}
+
+/** Changes what a fighter is doing: a move with a speed, or an ability going on or off. */
+export function set(f, { move, vel, fort, over, cloaked, grounded }) {
+  if (move) f.who.move = move;
+  if (vel) f.vel.set(...vel);
+  if (fort !== undefined) {
+    f.state.fort = fort;
+    if (!f.shield) {
+      f.shield = makeShield();
+      fitShield(f.shield, f.suit);
+      f.holder.add(f.shield);
+    }
+    f.shield.visible = fort;
+  }
+  if (over !== undefined) f.state.over = over;
+  if (cloaked !== undefined) f.cloaked = cloaked;
+  if (grounded !== undefined) f.who.grounded = grounded;
+}
+
+/** Sends a projectile on its way, as combat.ts does. */
+export function rocket(kind, from, to) {
+  const P = PROJ[kind];
+  const dir = v(...to).sub(v(...from)).normalize();
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 0.7, 8), new THREE.MeshBasicMaterial({ color: P.color }));
+  mesh.scale.setScalar(P.size);
+  scene.add(mesh);
+  rockets.push({ mesh, pos: v(...from), vel: dir.clone().multiplyScalar(P.speed), dir, auth: false, ownerId: '', life: 9, kind });
+}
+
+const UP = v(0, 1, 0);
+function stepRockets(dt) {
+  for (const r of rockets) {
+    r.vel.y -= PROJ[r.kind].gravity * dt;
+    r.dir.copy(r.vel).normalize();
+    r.pos.addScaledVector(r.vel, dt);
+    r.mesh.position.copy(r.pos);
+    r.mesh.quaternion.setFromUnitVectors(UP, r.dir);
+  }
+}
+
+/** Heavy ground, drawn the way fighters.ts draws it. */
+let column;
+export function field(at) {
+  addField(v(...at), 'stage');
+  column = makeField(FIELD.radius, FIELD.height, SUITS.gyre.color);
+  column.position.set(...at);
+  scene.add(column);
+}
+function drawColumn() {
+  if (!column || !fields.length) return;
+  const left = fields[0].left;
+  const size = Math.min(1, (FIELD.seconds - left) * 5 + 0.1, left * 4 + 0.05);
+  column.scale.set(size, 1, size);
+  column.userData.rings.forEach((ring, i, all) => {
+    const k = (S.now * 0.7 + i / all.length) % 1;
+    ring.position.y = FIELD.height * (1 - k) ** 2;
+    ring.material.opacity = 0.65 * Math.min(1, k * 4);
+  });
+}
+
+/** Lets a launch pad of the arena go off as if someone had just left it. */
+export function pad(i) {
+  const at = v(...current.pads[i].at);
+  const way = v(0, 0, 0);
+  launch(current.pads[i], at, way);
+  fx.padLaunch(at, way, new THREE.Color(0x9dff57));
+}
+/** Where a level line along -z meets a wall. */
+export const wallAt = ([x, y, z]) => [z - rayWorld(v(x, y, z), v(0, 0, -1))];
+export const pads = () => current.pads.map((p) => p.at);
 
 function stepOne(f, dt) {
   f.t += dt;
@@ -49,10 +130,32 @@ function stepOne(f, dt) {
   animateAvatar(f.avatar, f.who, f.t, f.state);
 }
 
+let view;
+/** Puts the camera where a picture is taken from. The game's own loop keeps moving it back to the player. */
+function look({ at, look, yaw = 0, pitch = 0, fov = 50 }) {
+  camera.position.set(...at);
+  camera.rotation.set(pitch, yaw, 0, 'YXZ');
+  if (look) {
+    const d = v(...look).sub(camera.position);
+    camera.rotation.set(Math.atan2(d.y, Math.hypot(d.x, d.z)), Math.atan2(-d.x, -d.z), 0, 'YXZ');
+  }
+  camera.fov = fov;
+  camera.updateProjectionMatrix();
+}
+
 export const step = (secs) => {
+  if (view) look(view);
   for (let left = secs; left > 1e-6; left -= 1 / 60) {
     const dt = Math.min(left, 1 / 60);
-    for (const f of cast) stepOne(f, dt);
+    S.now += dt;
+    for (const f of cast) {
+      stepOne(f, dt);
+      follow(f, dt);
+    }
+    stepRockets(dt);
+    tickFields(dt);
+    drawColumn();
+    updatePads(dt);
     fx.update(dt);
   }
 };
@@ -62,31 +165,40 @@ export function clear() {
     scene.remove(f.holder);
     disposeAvatar(f.avatar);
   }
-  fx.update(9);
+  for (const r of rockets.splice(0)) scene.remove(r.mesh);
+  fields.length = 0;
+  column?.removeFromParent();
+  column = undefined;
+  fx.update(30);
   fx.newMap();
   seed = 5;
 }
 
+let last;
+/** The picture just taken, smaller, for a sheet of many. */
+export function thumb(w = 640) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = (last.height * w) / last.width;
+  c.getContext('2d').drawImage(last, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.9);
+}
+
 /** Draws once through the game's own renderer and returns part of the picture. */
-export async function snap({ at, look, yaw = 0, pitch = 0, fov = 50, clip }) {
+export async function snap(from) {
+  view = from;
   for (let i = 0; i < 400; i++) {
-    camera.position.set(...at);
-    camera.rotation.set(pitch, yaw, 0, 'YXZ');
-    if (look) {
-      const d = v(...look).sub(camera.position);
-      camera.rotation.set(Math.atan2(d.y, Math.hypot(d.x, d.z)), Math.atan2(-d.x, -d.z), 0, 'YXZ');
-    }
-    camera.fov = fov;
-    camera.updateProjectionMatrix();
+    look(view);
     fx.shake = 0;
     const was = renderer.info.render.frame;
     render();
     if (renderer.info.render.frame !== was) {
-      const [x, y, w, h] = clip ?? [0, 0, canvas.width, canvas.height];
+      const [x, y, w, h] = view.clip ?? [0, 0, canvas.width, canvas.height];
       const c = document.createElement('canvas');
       c.width = w;
       c.height = h;
       c.getContext('2d').drawImage(canvas, x, y, w, h, 0, 0, w, h);
+      last = c;
       return c.toDataURL('image/png');
     }
     await new Promise((r) => setTimeout(r, 4));
@@ -104,6 +216,14 @@ export const around = (at, angle, distance, height, up = 0) => {
 export function behind(suit, at, yaw = 0) {
   const [side, back, up] = SUITS[suit].camera;
   return { at: [at[0] + side * Math.cos(yaw) + back * Math.sin(yaw), at[1] + SIZES[suit].height * 0.86 + up, at[2] - side * Math.sin(yaw) + back * Math.cos(yaw)], yaw, fov: 72 };
+}
+
+/** A shot that ends on a fighter on the stage. */
+export function hit(f, at) {
+  const from = f.who.pos.clone().setY(f.who.pos.y + 2.2);
+  const end = v(...at).addScaledVector(from.clone().sub(v(...at)).normalize(), 0.45);
+  fx.gun = () => ({ p: f.avatar.userData.rig.bones.muzzle.getWorldPosition(v(0, 0, 0)), suit: f.suit });
+  fx.shot(from, [end], SUITS[f.suit].weapon.color);
 }
 
 /** Fires what a suit has in hand, as everyone sees it. */

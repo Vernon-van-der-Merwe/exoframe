@@ -1,11 +1,11 @@
 // The same pictures every time, for comparing how the game looks:  node playtest/gallery.mjs folder [group,group ...]
-// groups: mechs, guns, behind, marine, hands, tower, kiln, fight, moments, menu. Leave out for all of them.
+// groups: mechs, guns, behind, marine, hands, tower, kiln, fight, blasts, shots, powers, flying, menu. Leave out for all of them.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { clock, open, outside, ready, serve, sheet, wait } from './lib.mjs';
 
 const [folder = 'shots', only] = process.argv.slice(2);
 mkdirSync(folder, { recursive: true });
-const groups = only ? only.split(',') : ['mechs', 'guns', 'behind', 'marine', 'hands', 'tower', 'kiln', 'fight', 'moments', 'menu'];
+const groups = only ? only.split(',') : ['mechs', 'guns', 'behind', 'marine', 'hands', 'tower', 'kiln', 'fight', 'blasts', 'shots', 'powers', 'flying', 'menu'];
 const MECHS = ['kestrel', 'bastion', 'wraith', 'gyre'];
 const site = await serve();
 const p = await open({ width: 1920, height: 1080 });
@@ -26,6 +26,8 @@ async function stage(map) {
 
 /** Open ground on the tower map with the lit city behind. */
 const SPOT = [36, 0, 33];
+/** Looking from here along -z there is a plain wall. */
+const WALL = [46, 2, 34];
 /** Views of each arena: eye, yaw and pitch in degrees. */
 const VIEWS = {
   tower: [
@@ -122,6 +124,7 @@ const DO = {
     for (const [n, eye, yaw, pitch] of [[1, [40, 1.62, 44], 0.18, 0.05], [2, [44, 8, 42], 0.4, -0.3]])
       save(`fight-${n}`, png(await p.evaluate(async ([eye, yaw, pitch]) => {
         G.clear();
+        await G.snap({ at: eye, yaw, pitch, fov: 82, clip: [0, 0, 8, 8] });
         const { v, fx } = G;
         const k = G.add('kestrel', [34, 5, 24], 2.6, { air: true, move: 'hover', thrust: true });
         const b = G.add('bastion', [41, 0, 28], -2.6, { vel: [0, 0, 3] });
@@ -141,46 +144,53 @@ const DO = {
         return G.snap({ at: eye, yaw, pitch, fov: 82 });
       }, [eye, yaw, pitch])));
   },
-  async moments() {
-    await stage('tower');
-    const at = SPOT;
-    const run = (name, code, times, cam) => [name, code, times, cam];
-    const list = [
-      run('rocket blast', 'G.fx.explosion(G.v(36,.4,33),5.5,0)', [0.03, 0.12, 0.25, 0.45]),
-      run('lift blast', 'G.fx.explosion(G.v(36,.4,33),6,3)', [0.03, 0.12, 0.25, 0.45]),
-      run('suit drop', 'G.fx.suitDrop(G.v(36,0,33),0x35b8ff)', [0.03, 0.12, 0.25, 0.45]),
-      run('suit break', 'G.fx.suitBreak(G.v(36,0,33),0xff8a3d)', [0.03, 0.12, 0.25, 0.45]),
-      ...MECHS.map((s) => run(`${s} fires`, `G.shoot(G.add('${s}',[36,0,33],-1.9),[62,3,25])`, [0.016, 0.05], 5)),
-      run('wraith slug', `(f=>{G.shoot(f,[62,3,25],G.SLUG)})(G.add('wraith',[36,0,33],-1.9,{act:'slug'}))`, [0.016, 0.05], 5),
-      run('marine fires', `G.shoot(G.add('marine',[36,0,33],-1.9),[62,3,25])`, [0.016, 0.05], 4),
-      run('fortify', `G.add('bastion',[36,0,33],2.6,{fort:true})`, [0.1], 7),
-      run('overdrive', `G.add('kestrel',[36,0,33],2.6,{over:true})`, [0.1], 6),
-      run('dead weight', `(()=>{G.add('gyre',[36,0,33],2.6,{act:'field'});const g=G.makeField(7,9,0xa8e03a);g.position.set(36,0,33);g.name='field';G.scene.add(g)})()`, [0.3], 15),
-      run('kestrel flies', `G.add('kestrel',[36,5,33],1.2,{air:true,move:'cruise',thrust:true,vel:[-20,0,-7]})`, [0.02], 8),
-      run('bastion hovers', `G.add('bastion',[36,3,33],2.2,{air:true,move:'hover',thrust:true})`, [0.02], 7),
-      run('wall hits', `(f=>{for(let i=0;i<5;i++)G.shoot(f,[38.2,8+i*.5,13+i])})(G.add('kestrel',[30,4,16],-1.6,{air:true,move:'hover'}))`, [0.02, 0.12], 6),
-    ];
-    const shots = [];
-    for (const [name, code, times, far = 9] of list) {
-      // The camera has to be there first: sound words choose their place by it
-      await p.evaluate(async ([at, far, code]) => {
-        G.clear();
-        await G.snap({ at: [at[0] - far * 0.45, 1.7 + far * 0.12, at[2] + far * 0.9], look: [at[0], 1.5, at[2]], fov: 60, clip: [0, 0, 8, 8] });
-        (0, eval)(code);
-      }, [at, far, code]);
-      let was = 0;
-      for (const t of times) {
-        shots.push([`${name} ${t}`, png(await p.evaluate(async ([at, gap, far, wall, high]) => {
-          G.step(gap);
-          return G.snap(wall ? { at: [31, 6.5, 19], look: [38, 9, 15], fov: 60, clip: [480, 270, 960, 540] } : { at: [at[0] - far * 0.45, (high ?? 0) + 1.7 + far * 0.12, at[2] + far * 0.9], look: [at[0], (high ?? 0) + 1.5, at[2]], fov: 60, clip: [480, 270, 960, 540] });
-        }, [at, t - was, far, name === 'wall hits', /flies/.test(name) ? 5 : /hovers/.test(name) ? 3 : 0]))]);
-        was = t;
-      }
-      await p.evaluate(() => G.scene.getObjectByName('field')?.removeFromParent());
-    }
-    await sheet(p, shots.slice(0, 16), `${folder}/blasts.png`, 4, 480);
-    await sheet(p, shots.slice(16), `${folder}/shots.png`, 4, 480);
-  },
+  /** Everything that goes off. */
+  blasts: () =>
+    moments('blasts', [
+      ['rocket', 'G.fx.explosion(G.v(36,.4,33),5.5,0)', BURST, { far: 14 }],
+      ['missile', 'G.fx.explosion(G.v(36,.4,33),2.8,1)', BURST],
+      ['grenade', 'G.fx.explosion(G.v(36,.1,33),4.5,2)', BURST, { far: 12 }],
+      ['in the air', 'G.fx.explosion(G.v(36,5,33),5.5,0)', BURST, { far: 14, high: 4 }],
+      ['lift charge', 'G.fx.explosion(G.v(36,.4,33),6,3)', BURST, { far: 14 }],
+      ['drone', "G.fx.explosion(G.v(36,3,33),2.5,'drone')", BURST],
+      ['slam', "G.add('bastion',[36,0,33],2.6),G.fx.explosion(G.v(36,.15,33),2.6,'drone')", BURST, { far: 12 }],
+      ['suit drop', 'G.fx.suitDrop(G.v(36,0,33),0x35b8ff)', BURST, { far: 12 }],
+      ['suit break', 'G.fx.suitBreak(G.v(36,0,33),0xff8a3d)', BURST, { far: 11 }],
+      ['death', 'G.fx.death(G.v(36,0,33))', BURST],
+    ], 4),
+  /** Weapons going off, and where the shots land. */
+  shots: () =>
+    moments('shots', [
+      ...MECHS.map((s) => [`${s} fires`, `G.shoot(G.add('${s}',[36,0,33],-1.9),[62,3,25])`, [0.016, 0.05], { far: 5 }]),
+      ['wraith slug', "(f=>{G.shoot(f,[62,3,25],G.SLUG)})(G.add('wraith',[36,0,33],-1.9,{act:'slug'}))", [0.016, 0.09], { far: 9 }],
+      ['marine fires', "G.shoot(G.add('marine',[36,0,33],-1.9),[62,3,25])", [0.016, 0.05], { far: 4 }],
+      ['wall hits', "(f=>{for(let i=0;i<4;i++)G.shoot(f,[45+i*.7,1.6+i*.35,10])})(G.add('kestrel',[45,0,38],0))", [0.02, 0.1, 0.2, 1.5], { wall: WALL }],
+      ['heavy wall hits', "(f=>{for(let i=0;i<4;i++)G.shoot(f,[45+i*.7,1.6+i*.35,10])})(G.add('bastion',[45,0,38],0))", [0.02, 0.1, 0.2, 1.5], { wall: WALL }],
+      ['fighter hit', "(f=>{G.add('marine',[36,0,33],2.6);G.hit(f,[36,1.2,33])})(G.add('kestrel',[40,0,44],.35))", [0.016, 0.1], { far: 6 }],
+      ['shield hit', "(f=>{G.add('bastion',[36,0,33],2.6,{fort:true});G.step(.8);G.hit(f,[36,1.6,33])})(G.add('kestrel',[40,0,44],.35))", [0.016, 0.1, 0.25, 0.4], { far: 9 }],
+    ], 4),
+  /** Every ability and move of every suit. */
+  powers: () =>
+    moments('powers', [
+      ['fortify', "(f=>{G.step(.02);G.set(f,{fort:true})})(G.add('bastion',[36,0,33],2.6))", [0.06, 0.16, 0.5, 1.5], { far: 9 }],
+      ['fortify ends', "(f=>{G.set(f,{fort:true});G.step(1);G.set(f,{fort:false})})(G.add('bastion',[36,0,33],2.6))", [0.05, 0.15], { far: 9 }],
+      ['overdrive', "(f=>{G.set(f,{over:true})})(G.add('kestrel',[36,0,33],2.6))", [0.05, 0.6], { far: 8 }],
+      ['overdrive flight', "(f=>{G.set(f,{over:true,vel:[-24,0,0]});G.step(.5)})(G.add('kestrel',[48,4,33],1.57,{air:true,move:'cruise',thrust:true,vel:[-24,0,0]}))", [0.02], { far: 11, high: 3 }],
+      ['cloak', "(f=>{G.set(f,{cloaked:true})})(G.add('wraith',[36,0,33],2.6))", [0.04, 0.14, 0.26], { far: 8 }],
+      ['cloak ends', "(f=>{G.set(f,{cloaked:true});G.step(1);G.set(f,{cloaked:false})})(G.add('wraith',[36,0,33],2.6))", [0.08], { far: 8 }],
+      ['dead weight', "G.add('gyre',[36,0,33],2.6,{act:'field'}),G.add('marine',[39,0,36],1),G.field([36,0,33])", [0.06, 0.3, 1.2, 3], { far: 17 }],
+      ...MECHS.map((s) => [`${s} dash`, `(f=>{G.set(f,{move:'dash',vel:[-26,0,3]})})(G.add('${s}',[39,0,32.6],1.7))`, [0.05, 0.16], { far: 10 }]),
+      ...['kestrel', 'bastion', 'wraith', 'gyre'].map((s) => [`${s} flies`, `(f=>{G.set(f,{vel:[-22,0,0]});G.step(.5)})(G.add('${s}',[47,4,33],1.57,{air:true,move:'cruise',thrust:true,vel:[-22,0,0]}))`, [0.02], { far: 11, high: 3 }]),
+      ['takeoff', "(f=>{G.set(f,{move:'takeoff',vel:[0,7,0]})})(G.add('bastion',[36,0,33],2.6,{thrust:true}))", [0.05, 0.2], { far: 11 }],
+      ['air jump', "(f=>{G.fx.airJump(G.v(36,1.5,33),0x6b7a5a)})(G.add('marine',[36,1.5,33],2.6,{air:true,move:'doubleJump'}))", [0.05, 0.16], { far: 7 }],
+    ], 4),
+  /** Projectiles on their way, and launch pads. */
+  flying: () =>
+    moments('flying', [
+      ...['rocket', 'missile', 'grenade', 'lift charge'].map((n, k) => [n, `G.rocket(${k},[45,1.6,34],[25,${k > 1 ? 9 : 4},31]),G.step(.016)`, [k > 1 ? 0.3 : 0.14, k > 1 ? 0.42 : 0.2], { far: 11, high: 2 }]),
+      ['pad at rest', '0', [0.4, 0.8], { pad: 0 }],
+      ['pad', 'G.pad(0)', [0.04, 0.12, 0.24, 0.4], { pad: 0 }],
+    ], 4),
   async menu() {
     const shots = [];
     await p.goto(`${site.url}?dev`);
@@ -206,6 +216,44 @@ const DO = {
     await sheet(p, shots, `${folder}/menu.png`, 2, 960);
   },
 };
+
+const BURST = [0.03, 0.12, 0.25, 0.45];
+
+/** One picture per moment: [name, what happens, seconds after it, where the camera is]. Each is kept at full size too. */
+async function moments(sheetName, list, columns) {
+  await stage('tower');
+  mkdirSync(`${folder}/${sheetName}`, { recursive: true });
+  const shots = [];
+  for (const [name, code, times, view = {}] of list) {
+    // The camera has to be there first: sound words choose their place by it
+    const cam = await p.evaluate(async ([code, { far = 9, high = 0, at, look, pad, wall }, [x, , z]]) => {
+      G.clear();
+      if (pad !== undefined) {
+        look = G.pads()[pad];
+        at = [look[0] + 6, look[1] + 3, look[2] + 6];
+        look = [look[0], look[1] + 1.5, look[2]];
+      }
+      if (wall) {
+        const [z] = G.wallAt(wall);
+        at = [wall[0] - 1.5, wall[1] + 0.2, z + 3];
+        look = [wall[0] + 0.6, wall[1], z];
+      }
+      far *= 0.62;
+      const cam = { at: at ?? [x - far * 0.45, high + 1.7 + far * 0.12, z + far * 0.9], look: look ?? [x, high + 1.5, z], fov: 60 };
+      await G.snap(cam);
+      (0, eval)(code);
+      return cam;
+    }, [code, view, SPOT]);
+    let was = 0;
+    for (const t of times) {
+      const [data, small] = (await p.evaluate(async ([cam, gap]) => (G.step(gap), [await G.snap(cam), G.thumb()]), [cam, t - was])).map(png);
+      save(`${sheetName}/${name.replaceAll(' ', '-')}-${t}`, data);
+      shots.push([`${name} ${t}`, small]);
+      was = t;
+    }
+  }
+  await sheet(p, shots, `${folder}/${sheetName}.png`, columns, 480);
+}
 
 async function arena(map) {
   await stage(map);
