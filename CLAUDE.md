@@ -22,6 +22,7 @@ Browser arena shooter: fight on foot, earn a mech suit, lose it, keep fighting. 
 | `src/pads.ts` | Launch pads as seen and heard |
 | `src/arena.ts`, `src/bake.ts`, `src/sky.ts`, `src/textures.ts` | Draws any map from its data: surfaces and strips, baked light, sky and skyline, textures |
 | `src/scene.ts`, `src/post.ts` | Renderer, lights and quality; the comic-page look (ink, dots, outlines on fighters) |
+| `src/pace.ts` | How much is drawn on slower graphics cards, and waiting for the card so the view never trails the mouse |
 | `src/view.ts`, `src/gun.ts` | Camera feel and recoil; first-person gun model |
 | `src/fx.ts`, `src/particles.ts`, `src/words.ts` | Effects by moment; pooled particles and marks; pop-up sound words |
 | `src/sound.ts` | `play(name, { at, kind })` and `updateSound(dt)` |
@@ -52,6 +53,11 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `node playtest/pads.mjs [map] [folder]` rides every launch pad of an arena and flies the Kestrel over it
 - `node playtest/moves.mjs [folder]` does every move with real keys and measures it; `node playtest/seen.mjs` checks how a fast mover looks to someone else, and that shots at it count
 - `node playtest/gyre.mjs` checks the Gyre's shove and heavy ground reach another player
+- `node playtest/lag.mjs [url]` measures how far the picture trails the mouse at growing loads
 - `node playtest/models.mjs <folder>` takes pictures of every character in every pose
 - `node playtest/balance.mjs [runs] [bots] [difficulty]` compares the suits over many bot matches
 - Open test browsers only through `playtest/lib.mjs`. It fakes pointer lock; without that, tests capture the real mouse.
+
+## Test links
+
+Push a branch named `preview/x`, then run `gh workflow run deploy.yml`. It goes up at `/exoframe/preview/x/` beside the live game, which stays as it is. Delete the branch and run it again to take the link down. Test versions share saved settings with the live game on the same device.

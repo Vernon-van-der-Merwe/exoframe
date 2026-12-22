@@ -29,6 +29,21 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      # Test links: every branch named preview/x is also served at /preview/x/. A broken one is left out; the live game still goes up
+      - name: Build test versions
+        run: |
+          git fetch --depth 1 origin '+refs/heads/preview/*:refs/remotes/origin/preview/*'
+          for ref in $(git for-each-ref --format='%(refname:lstrip=3)' refs/remotes/origin/preview); do
+            dir=$RUNNER_TEMP/$ref
+            if git worktree add --detach "$dir" "origin/$ref" &&
+              sed -i 's|<title>|<title>TEST |' "$dir/index.html" &&
+              (cd "$dir" && npm ci && npm run build); then
+              mkdir -p "dist/$ref" && cp -r "$dir/dist/." "dist/$ref/"
+              echo "### $ref is up" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::warning::$ref did not build and has no test link"
+            fi
+          done
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

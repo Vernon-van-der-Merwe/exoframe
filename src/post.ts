@@ -194,11 +194,11 @@ export class Post {
   });
 
   private renderer: THREE.WebGLRenderer;
-  /** `low` keeps the comic look but drops the extra smoothing. */
-  constructor(renderer: THREE.WebGLRenderer, low: boolean) {
+  /** `samples` smooths the edges of shapes; 0 leaves that to the last pass. */
+  constructor(renderer: THREE.WebGLRenderer, samples: number) {
     this.renderer = renderer;
     const depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
-    this.main = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: low ? 0 : 4, depthTexture });
+    this.main = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples, depthTexture });
     const u = this.comic.uniforms;
     u.src.value = this.main.texture;
     u.depth.value = this.stencil.uniforms.depth.value = depthTexture;

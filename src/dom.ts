@@ -39,6 +39,7 @@ export const el = {
   continue: button('continue'),
   continueWhat: $('continuewhat'),
   record: $('record'),
+  nocard: $('nocard'),
   joinForm: $('joinform') as HTMLFormElement,
   code: input('code'),
   busyTitle: $('busytitle'),
@@ -75,6 +76,6 @@ export const el = {
   music: input('music'),
   fov: input('fov'),
   motion: input('motion'),
-  quality: select('quality'),
+  graphics: select('graphics'),
   keys: $('keys'),
 };
