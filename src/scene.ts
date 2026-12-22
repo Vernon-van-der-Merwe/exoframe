@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { buildArena, type Arena } from './arena.ts';
 import { Fx } from './fx.ts';
 import { HIGH, LOW, Queue, TIERS, Watch } from './pace.ts';
+import { hideShell } from './halo.ts';
 import { FIGHTERS, Post } from './post.ts';
 import { remotes, saveSettings, settings, S } from './state.ts';
 import { current } from './world.ts';
@@ -143,6 +144,7 @@ export function render() {
   if (wait) return;
   renderer.shadowMap.needsUpdate = pictures++ % TIERS[tier].every === 0;
   for (const { avatar } of remotes.values()) {
+    hideShell(avatar);
     if (marked.has(avatar)) continue;
     marked.add(avatar);
     avatar.traverse((o) => {
