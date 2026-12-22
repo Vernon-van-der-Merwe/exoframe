@@ -137,6 +137,8 @@ kbd { font: 600 13px/1.4 var(--display); }
 #info .entry kbd { color: var(--amber); padding-top: 2px; }
 #info .entry b { display: block; font: 600 15px var(--display); }
 #info .entry span { font-size: 13px; color: #c6cedb; }
+/* Low windows: closer rows, so all of it stays on screen */
+@media (max-height: 800px) { #info { padding: 12px 26px; } #info .role { margin-bottom: 6px; } #info .entry { padding: 4px 0; } #info .entry span { display: block; line-height: 1.35; } }
 
 #results { top: 46%; width: min(560px, 92vw); padding: 24px 30px 26px; border-top: 4px solid var(--amber); }
 #results h2 { margin: 0 0 12px; font: 700 38px/1.1 var(--display); }

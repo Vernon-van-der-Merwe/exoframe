@@ -66,7 +66,7 @@ try {
   const place = async (side) => {
     await b.evaluate(() => (exo.me.pos.set(42, 0, 0), exo.me.vel.set(0, 0, 0), Object.assign(exo.me, { yaw: 0, pitch: 0, armor: 325, protT: 0, cdE: 9 })));
     await a.evaluate((side) => (exo.me.pos.set(42, 0, side), exo.me.vel.set(0, 0, 0), Object.assign(exo.me, { yaw: side > 0 ? 0 : Math.PI, pitch: 0, protT: 0, hp: 100 })), side);
-    await until(async () => (await mine(a)).reloadT === 1 && (await mine(a)).ammo.Piercer !== 1, 5000);
+    await until(async () => (await mine(a)).reloadT === 1 && (await mine(a)).ammo.Piercer === undefined, 5000);
     await wait(400);
   };
   /** One shot by A: what it took off B, on both screens. */

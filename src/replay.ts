@@ -252,6 +252,7 @@ function begin(from: Tape, kill: Kill, final: boolean) {
   if (!final) me.respawnAt = Math.max(kill.at + RESPAWN, S.now + lengthOf(clip, clip.start, false));
   for (const t of from.tracks) if (t.count && (t.id === m.victim || from.look(t.id, clip.start, newLook()) || from.look(t.id, m.t, newLook()))) enter(t.id, t.color);
   for (const e of from.between(clip.start - FIELD.seconds, clip.start)) if (e.kind === 'field') raise(e);
+  // As in the live fight: the same number of lights keeps every material as it is
   fx.setQuality(!!plain);
   fx.newMap();
   fx.shake = 0;

@@ -126,7 +126,7 @@ async function duo(site) {
     const place = async (gap, hp = 100) => {
       await until(a, () => !exo.me.dead);
       await b.evaluate((gap) => (exo.me.pos.set(-38, 0, 26 + gap), exo.me.vel.set(0, 0, 0), Object.assign(exo.me, { protT: 0, cd2: 0, cdE: 0, hp: 63, hurtAt: exo.S.now })), gap);
-      await a.evaluate((hp) => (exo.me.pos.set(-38, 0, 26), exo.me.vel.set(0, 0, 0), Object.assign(exo.me, { hp, protT: 0, yaw: Math.PI })), hp);
+      await a.evaluate((hp) => (exo.me.pos.set(-38, 0, 26), exo.me.vel.set(0, 0, 0), Object.assign(exo.me, { hp, hurtAt: exo.S.now, protT: 0, yaw: Math.PI })), hp);
       // Long enough for the last few seconds to be worth seeing
       await wait(1300);
     };
@@ -423,6 +423,89 @@ async function solo(site) {
   await p.quit();
 }
 
+/** A bot's grenade, then a whole round won against bots: the same things as between two people, without the room service. */
+async function round(site) {
+  const p = await start();
+  try {
+    await p.goto(`${site.url}?dev&offline&kills=90`);
+    await ready(p);
+    await p.selectOption('#bots', '1');
+    await p.click('#go');
+    await wait(1500);
+    await load(p);
+    await wait(1500);
+    // Holds the bot still in the open, looking away, with its gun empty
+    await p.evaluate(async () => {
+      watch.combat = await import('/src/combat.ts');
+      const [bot] = exo.bots.list;
+      const spot = exo.me.pos.clone().set(-38, 0, 35);
+      const hold = () => {
+        if (watch.hold && !bot.dead) bot.pos.copy(spot), bot.vel.set(0, 0, 0), (bot.yaw = 3), (bot.nextShot = Infinity);
+        requestAnimationFrame(hold);
+      };
+      watch.hold = true;
+      hold();
+      exo.me.pos.set(-38, 0, 26);
+    });
+    await wait(1500);
+    await p.evaluate(() => {
+      const { me } = exo;
+      Object.assign(me, { hp: 12, hurtAt: exo.S.now, protT: 0 });
+      const from = me.pos.clone().set(-38, 1.5, 34.5);
+      watch.combat.spawnRocket(from, me.pos.clone().sub(from).setY(0.5).normalize(), true, exo.bots.list[0].id, 2);
+    });
+    await pictures(p, 'bot-grenade', [-0.1, 0.3]);
+    await until(p, () => !exo.me.dead && !watch.replay.show);
+    const hit = await last(p);
+    const seen = hit.at?.filter((f) => f.t < 0).at(-1);
+    check(hit.how === 'blast' && hit.weapon === 'Frag grenade' && seen.mark, `a bot's grenade: "${hit.card}", seen ${seen?.view} with the victim in the picture, back after ${(hit.back - hit.died).toFixed(2)} s`);
+
+    // One kill from winning
+    await p.evaluate(async () => {
+      const { rules } = await import('/src/state.ts');
+      // The bot has one already, so the player needs two
+      exo.me.kills = 1;
+      rules.kills = 2;
+      Object.assign(exo.bots.list[0], { hp: 40, protT: 0 });
+      exo.me.pos.set(-38, 0, 26);
+      const turn = () => {
+        const [r] = exo.remotes.values();
+        const q = r.pos.clone();
+        q.y += 1;
+        if (!r.dead) Object.assign(exo.me, watch.tape.aimAt(exo.me, 1.62, q));
+        requestAnimationFrame(turn);
+      };
+      turn();
+    });
+    await until(p, () => !exo.bots.list[0].dead);
+    await wait(1500);
+    await p.mouse.move(640, 360);
+    await p.mouse.down();
+    await until(p, () => exo.match().phase === 'end', undefined, 15000);
+    await p.mouse.up();
+    const hidden = () => p.evaluate(() => getComputedStyle(document.querySelector('#results')).display === 'none');
+    check(await hidden(), 'the results wait for the winning kill');
+    await until(p, () => watch.replay.show?.final);
+    await until(p, () => !watch.replay.show, undefined, 12000);
+    const win = await last(p);
+    const at = win.at.filter((f) => f.t < 0).at(-1);
+    check(win.final && win.how === 'shot' && win.card.includes('You ▸') && at.off < 0.05, `the winning kill is on target (${at.off} m off): "${win.card}", ${(win.ended - win.began).toFixed(1)} s`);
+    check(!(await hidden()), 'and the results follow by themselves');
+    if (shots) await p.screenshot({ path: `${shots}/results.png` });
+    await p.keyboard.press('KeyR');
+    await until(p, () => exo.match().n === 2 && exo.match().phase === 'play');
+    await wait(400);
+    check(await p.evaluate(() => !exo.me.dead && !document.body.classList.contains('replay') && !watch.scene.stage.on), 'the rematch key starts the next round, with nothing left over');
+  } catch (e) {
+    check(false, `a round: ${e.message}`);
+    if (shots) await p.screenshot({ path: `${shots}/failed-round.png` }).catch(() => {});
+  }
+  if (p.errors.length) check(false, `PAGE ERRORS ${[...new Set(p.errors)]}`);
+  await p.quit();
+}
+
 const site = await serve();
-await Promise.all([only !== 'solo' && duo(site), only !== 'duo' && solo(site)]);
+// Never more than three browsers at once
+const alone = only === 'solo' ? () => Promise.all([solo(site), round(site)]) : () => solo(site).then(() => round(site));
+await Promise.all([only !== 'solo' && duo(site), only !== 'duo' && alone()]);
 await site.close();
