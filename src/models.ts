@@ -168,18 +168,3 @@ export function makeShield(): THREE.Mesh {
   m.visible = false;
   return m;
 }
-
-/** First-person carbine, parented to the camera. */
-export function makeViewGun(): THREE.Group {
-  const g = new THREE.Group();
-  part(g, 0.07, 0.1, 0.55, 0x4a515c, 0, 0, 0, { metal: 0.4 });
-  part(g, 0.05, 0.05, 0.3, 0x2a2f38, 0, 0.02, -0.4, { metal: 0.8 });
-  part(g, 0.06, 0.16, 0.08, 0x3a4048, 0, -0.12, 0.12, { metal: 0.4 });
-  part(g, 0.05, 0.14, 0.07, 0x3d4630, 0, -0.11, -0.08);
-  part(g, 0.02, 0.04, 0.02, 0xffe08a, 0, 0.07, -0.2, { emissive: 0xffe08a });
-  g.scale.setScalar(0.62);
-  g.traverse((o) => {
-    o.castShadow = false;
-  });
-  return g;
-}

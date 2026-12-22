@@ -41,61 +41,6 @@ export function pickSpawn(enemies: THREE.Vector3[]): [number, number] {
   return best[Math.floor(Math.random() * 3)];
 }
 
-/** Everything you see of the loaded map. */
-export function buildArena(): THREE.Group {
-  const group = new THREE.Group();
-  const { half, look, core } = current;
-  const size = half * 2 + 4;
-  const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(size, size),
-    new THREE.MeshStandardMaterial({ color: look.floor, roughness: 0.9, metalness: 0.1 }),
-  );
-  floor.rotation.x = -Math.PI / 2;
-  floor.receiveShadow = true;
-  group.add(floor);
-
-  const grid = new THREE.GridHelper(size, size / 2, ...look.grid);
-  grid.position.y = 0.02;
-  group.add(grid);
-
-  // Power core: a lit floor and a light shaft you can see from anywhere
-  const glow = (geo: THREE.BufferGeometry, y: number, opacity: number) => {
-    const m = new THREE.Mesh(
-      geo,
-      new THREE.MeshBasicMaterial({
-        color: look.core,
-        transparent: true,
-        opacity,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      }),
-    );
-    m.position.set(core.x, y, core.z);
-    group.add(m);
-  };
-  glow(new THREE.PlaneGeometry(core.half * 1.85, core.half * 1.85).rotateX(-Math.PI / 2), core.floor + 0.03, 0.22);
-  glow(new THREE.CylinderGeometry(0.9, 0.9, 30, 16, 1, true), core.floor + 19, 0.16);
-  current.decorate?.(group);
-
-  for (const b of boxes) {
-    const size = new THREE.Vector3().subVectors(b.max, b.min);
-    const geo = new THREE.BoxGeometry(size.x, size.y, size.z);
-    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: b.color, roughness: 0.75, metalness: 0.25 }));
-    mesh.position.addVectors(b.min, b.max).multiplyScalar(0.5);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    group.add(mesh);
-    const edges = new THREE.LineSegments(
-      new THREE.EdgesGeometry(geo),
-      new THREE.LineBasicMaterial({ color: b.glow, transparent: true, opacity: 0.55 }),
-    );
-    edges.position.copy(mesh.position);
-    group.add(edges);
-  }
-  return group;
-}
-
 function overlaps(p: THREE.Vector3, b: Box) {
   return (
     p.x + PR > b.min.x &&

@@ -1,7 +1,7 @@
 /** Starts the game and runs the frame loop. */
 import { SUITS } from './suits.ts';
 import { me, remotes, rockets, standings, dev, S } from './state.ts';
-import { renderer, scene, camera, fx } from './scene.ts';
+import { render, fx } from './scene.ts';
 import { drawMatch, drawScore, drawHud } from './hud.ts';
 import { el } from './dom.ts';
 import { input } from './input.ts';
@@ -47,7 +47,7 @@ function frame(t: number) {
   sync();
   drawHud();
 
-  renderer.render(scene, camera);
+  render();
   requestAnimationFrame(frame);
 }
 

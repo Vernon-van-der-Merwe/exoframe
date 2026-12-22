@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { type SuitId } from './suits.ts';
 import { DEFAULT_RULES, newMatch, type Rules } from './match.ts';
 
-export const settings = { sens: 1, vol: 1, music: 0.6, bots: 2, level: 1, map: 'tower' };
+export const settings = { sens: 1, vol: 1, music: 0.6, bots: 2, level: 1, map: 'tower', quality: 'high' as 'low' | 'high' };
 
 try {
   Object.assign(settings, JSON.parse(localStorage.getItem('exoframe') ?? '{}'));
