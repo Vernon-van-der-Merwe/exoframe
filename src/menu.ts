@@ -9,7 +9,7 @@ import { hosting } from './session.ts';
 import { respawn } from './combat.ts';
 import { current } from './world.ts';
 import { profileLine, watchProfile } from './profile.ts';
-import { play, unlockAudio, type SoundName } from './sound.ts';
+import { play, unlockAudio } from './sound.ts';
 
 type Screen = 'main' | 'friends' | 'busy' | 'setup' | 'settings' | 'help' | 'pause';
 
@@ -52,9 +52,6 @@ function say(text: string, seconds = 0) {
   el.note.textContent = text;
   if (seconds) noteTimer = window.setTimeout(() => (el.note.textContent = ''), seconds * 1000);
 }
-
-// The sound agent is adding these two names
-const sound = (name: 'click' | 'hover') => play(name as SoundName);
 
 // ---- getting into a game
 
@@ -329,7 +326,7 @@ el.menu.addEventListener('click', (e) => {
   const b = (e.target as Element).closest('button');
   if (!b) return;
   unlockAudio();
-  sound('click');
+  play('click');
   DO[b.dataset.do ?? '']?.();
 });
 
@@ -355,7 +352,7 @@ el.menu.addEventListener('mousemove', (e) => {
   const b = (e.target as Element).closest<HTMLElement>('.item, .plate, .quiet');
   if (b && b !== document.activeElement && !document.activeElement?.matches('input, select')) b.focus({ preventScroll: true });
 });
-el.menu.addEventListener('focusin', () => sound('hover'));
+el.menu.addEventListener('focusin', () => play('hover'));
 
 /** Moves a drop-down one step, like its arrow buttons do. */
 function stepSelect(box: HTMLSelectElement, by: number) {
@@ -465,7 +462,7 @@ for (const key of SLIDERS) {
   });
 }
 // A click at the new volume, so it can be judged
-el.vol.addEventListener('change', () => sound('click'));
+el.vol.addEventListener('change', () => play('click'));
 
 el.invertY.addEventListener('change', () => {
   settings.invertY = el.invertY.checked;

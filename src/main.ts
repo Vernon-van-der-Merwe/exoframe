@@ -45,7 +45,7 @@ function frame(t: number) {
     step(dt);
   }
   last = t;
-  updateSound(S.paused ? 0 : dt);
+  updateSound(dt);
   if (S.now - lastScore > 0.5) {
     lastScore = S.now;
     drawScore();
