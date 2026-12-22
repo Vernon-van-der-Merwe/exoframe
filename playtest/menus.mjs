@@ -1,8 +1,10 @@
-// Goes through every menu path, solo and online:  node playtest/menus.mjs [folder for screenshots]
+// Goes through every menu path, solo and online:  node playtest/menus.mjs [solo] [folder for screenshots]
+// With `solo` it leaves the room service alone.
 import assert from 'node:assert/strict';
 import { createRoom, escape, open, ready, serve, state, wait } from './lib.mjs';
 
-const [shots] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const shots = args.find((a) => a !== 'solo');
 const site = await serve();
 const p = await open();
 const pages = [p];
@@ -168,6 +170,7 @@ try {
     await wait(500);
   });
 
+  if (args.includes('solo')) throw 'solo';
   const [q, r] = await Promise.all([open(), open()]);
   pages.push(q, r);
   let code;
@@ -260,9 +263,11 @@ try {
     assert.match(await text('#setuptitle', r), new RegExp(code));
   });
 } catch (e) {
-  console.log('FAILED', e.stack.split('\n').slice(0, 14).join('\n'));
-  for (const [i, page] of pages.entries()) await shot(`failed-${i}`, page);
-  process.exitCode = 1;
+  if (e !== 'solo') {
+    console.log('FAILED', e.stack.split('\n').slice(0, 14).join('\n'));
+    for (const [i, page] of pages.entries()) await shot(`failed-${i}`, page);
+    process.exitCode = 1;
+  }
 }
 for (const page of pages) {
   if (page.errors.length) (console.log('PAGE ERRORS', [...new Set(page.errors)]), (process.exitCode = 1));
