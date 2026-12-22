@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CALLABLE, PROJ, SLUG, SUITS, SUIT_ORDER, type SuitId, type Weapon } from './suits.ts';
-import { GRAVITY, current, inCore, moveAndCollide, pickSpawn, rayWorld } from './world.ts';
+import { GRAVITY, current, inCore, moveAndCollide, pickSpawn, rayWorld, STEP_UP } from './world.ts';
 import { findPath } from './nav.ts';
 
 /** Computer-controlled fighters. They run on the room host only and play by the same rules as people. */
@@ -367,7 +367,7 @@ export class Bots {
         wish.set(next.x - b.pos.x, 0, next.z - b.pos.z);
         const near = wish.length();
         const rise = next.y - b.pos.y;
-        if (rise > 0.3 && near < 1.7) hop = Math.sqrt(2 * GRAVITY * (rise + 0.5));
+        if (rise > STEP_UP && near < 1.7) hop = Math.sqrt(2 * GRAVITY * (rise + 0.5));
         if (near > 0.01) wish.divideScalar(near);
         if (!target) b.yaw = wrap(b.yaw + toward(0, wrap(Math.atan2(-wish.x, -wish.z) - b.yaw), 6 * dt));
       }

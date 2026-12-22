@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PH, PR, boxes, current } from './world.ts';
+import { PH, PR, boxes, current, type Box } from './world.ts';
 
 /**
  * Walkable map for bots. The arena is a 1 m grid where each cell can hold several standing heights
@@ -26,13 +26,12 @@ let run = 0;
 const cellOf = (x: number, z: number) => (z + R) * SIZE + (x + R);
 const inside = (x: number, z: number) => Math.abs(x) <= R && Math.abs(z) <= R;
 
-/** Whether a character standing at this height in this spot touches nothing. */
-function clear(x: number, z: number, y: number) {
-  const r = PR - 0.001;
-  return !boxes.some(
-    (b) =>
-      x + r > b.min.x && x - r < b.max.x && z + r > b.min.z && z - r < b.max.z && y + PH > b.min.y && y + 0.01 < b.max.y,
-  );
+/** Boxes a character standing in each cell could touch, so a check does not go through the whole arena. */
+let near: Box[][] = [];
+
+/** Whether a character in this spot touches nothing, with their feet anywhere from y up to top. */
+function clear(x: number, z: number, y: number, top = y) {
+  return !near[cellOf(x, z)].some((b) => top + PH > b.min.y && y + 0.01 < b.max.y);
 }
 
 /** Maps out the loaded arena. */
@@ -42,11 +41,18 @@ function build() {
   SIZE = R * 2 + 1;
   [nx, ny, nz, links, costs] = [[], [], [], [], []];
   cells = Array.from({ length: SIZE * SIZE }, () => []);
+  near = Array.from({ length: SIZE * SIZE }, () => []);
+  const r = PR - 0.001;
+  for (const b of boxes) {
+    for (let z = Math.max(-R, Math.ceil(b.min.z - r)); z <= Math.min(R, b.max.z + r); z++) {
+      for (let x = Math.max(-R, Math.ceil(b.min.x - r)); x <= Math.min(R, b.max.x + r); x++) near[cellOf(x, z)].push(b);
+    }
+  }
 
   for (let z = -R; z <= R; z++) {
     for (let x = -R; x <= R; x++) {
       const levels = new Set([0]);
-      for (const b of boxes) if (x >= b.min.x && x <= b.max.x && z >= b.min.z && z <= b.max.z) levels.add(b.max.y);
+      for (const b of near[cellOf(x, z)]) if (x >= b.min.x && x <= b.max.x && z >= b.min.z && z <= b.max.z) levels.add(b.max.y);
       for (const y of levels) {
         if (!clear(x, z, y)) continue;
         cells[cellOf(x, z)].push(nx.length);
@@ -71,7 +77,8 @@ function build() {
           // Cut corners only on open, level ground
           if (diagonal && (Math.abs(up) > 0.3 || !flatAt(nx[i] + dx, nz[i]) || !flatAt(nx[i], nz[i] + dz))) continue;
           if (up > 0.05 && !clear(nx[i], nz[i], ny[j])) continue;
-          if (up < -0.05 && !clear(nx[j], nz[j], ny[i])) continue;
+          // Nothing in the way of the drop, such as a floor in between
+          if (up < -0.05 && !clear(nx[j], nz[j], ny[j], ny[i])) continue;
           out.push(j);
           cost.push((diagonal ? 1.41 : 1) + Math.max(0, up));
         }
@@ -93,7 +100,8 @@ function nearest(p: THREE.Vector3): number {
   const cz = Math.round(p.z);
   let best = -1;
   let bestD = Infinity;
-  for (let r = 0; r <= 4 && best < 0; r++) {
+  // Keep looking further out while all there is lies overhead, such as the roof of the tunnel someone is in
+  for (let r = 0; r <= 4 && bestD >= 20; r++) {
     for (let x = cx - r; x <= cx + r; x++) {
       for (let z = cz - r; z <= cz + r; z++) {
         if (!inside(x, z)) continue;
@@ -111,13 +119,25 @@ function nearest(p: THREE.Vector3): number {
   return best;
 }
 
+/**
+ * Some areas cost more to cross than others, and which ones changes every so often. Without this every bot takes the
+ * one shortest way and the rest of the arena stays empty.
+ */
+const AREA = 7;
+const LEVEL = 3.5;
+const DETOUR = 1.5;
+const RESHUFFLE = 60;
+let mood: number[] = [];
+const moodAt = (i: number) =>
+  mood[(Math.floor((nx[i] + R) / AREA) * 31 + Math.floor((nz[i] + R) / AREA) * 17 + Math.floor(ny[i] / LEVEL) * 7) % mood.length];
+
 /** Waypoints from one place to another. If the goal cannot be walked to, leads as close as possible. */
 export function findPath(from: THREE.Vector3, to: THREE.Vector3): THREE.Vector3[] {
   if (built !== current.id) build();
   const start = nearest(from);
   const goal = nearest(to);
   if (start < 0 || goal < 0) return [];
-  run++;
+  if (run++ % RESHUFFLE === 0) mood = Array.from({ length: 211 }, () => 1 + Math.random() * DETOUR);
   const h = (i: number) => Math.hypot(nx[i] - nx[goal], nz[i] - nz[goal]) + Math.abs(ny[i] - ny[goal]);
   // Binary heap of [priority, node]
   const heap: [number, number][] = [[h(start), start]];
@@ -149,7 +169,7 @@ export function findPath(from: THREE.Vector3, to: THREE.Vector3): THREE.Vector3[
     if (i === goal) break;
     for (let n = 0; n < links[i].length; n++) {
       const j = links[i][n];
-      const cost = g[i] + costs[i][n];
+      const cost = g[i] + costs[i][n] * moodAt(j);
       if (seen[j] === run && cost >= g[j]) continue;
       seen[j] = run;
       g[j] = cost;

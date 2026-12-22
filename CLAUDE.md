@@ -34,4 +34,6 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `npx tsc --noEmit --noUnusedLocals`, `npm test`, `npm run build`
 - `node playtest/solo.mjs [map] [screenshot folder]` plays offline against bots; look at the screenshots
 - `node playtest/duo.mjs` plays two people through the real lobby, then drops the host
+- `node playtest/maps.mjs [solo|room]` switches arenas before and during a round, with a guest and a late joiner
+- `node playtest/look.mjs map folder [x,y,z,yaw,pitch ...]` takes pictures of an empty arena from above and at eye height
 - Open test browsers only through `playtest/lib.mjs`. It fakes pointer lock; without that, tests capture the real mouse.

@@ -1,7 +1,7 @@
 /** Camera, first-person gun and the local player model. */
 import * as THREE from 'three';
 import { SUITS, type SuitId } from './suits.ts';
-import { rayWorld } from './world.ts';
+import { contact, rayWorld } from './world.ts';
 import { buildAvatar, disposeAvatar, setFlames, setGhost, makeShield, makeViewGun } from './models.ts';
 import { me, S } from './state.ts';
 import { scene, camera } from './scene.ts';
@@ -64,6 +64,9 @@ export let eye = 1.62;
 
 export let ghost = false;
 
+/** How far the camera trails behind after walking up a step, so stairs feel like a slope. */
+let trail = 0;
+
 export function updateCamera() {
   const fp = me.suit === 'marine';
   const fov = fp ? (me.ads ? 46 : 82) : 72;
@@ -72,17 +75,18 @@ export function updateCamera() {
     camera.updateProjectionMatrix();
   }
 
+  trail = (trail + (me.dead ? 0 : contact.step)) * 0.78;
   let dist = 0;
   if (fp) {
     // On foot: first person, eye drops while sliding
     eye += ((me.slideT > 0 ? 0.95 : 1.62) - eye) * 0.3;
     camPos.copy(me.pos);
-    camPos.y += eye;
+    camPos.y += eye - trail;
     pivot.copy(camPos);
   } else {
     // In a suit: over the right shoulder, further out for the bulky suit, so it never covers the crosshair
     pivot.copy(me.pos);
-    pivot.y += 1.55;
+    pivot.y += 1.55 - trail;
     const [side, back, up] = SUITS[me.suit].camera;
     tmp.copy(right).multiplyScalar(side).addScaledVector(fwd, -back);
     tmp.y += up;
