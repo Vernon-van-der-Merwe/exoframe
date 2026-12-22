@@ -1,6 +1,6 @@
 /** Playroom connection and messages between players. */
 import { SUIT_ORDER } from './suits.ts';
-import { insertCoin, onPlayerJoin, myPlayer, RPC, getRoomCode, getState, setState, type PlayerState } from 'playroomkit';
+import { insertCoin, onDisconnect, onPlayerJoin, myPlayer, RPC, getRoomCode, getState, setState, type PlayerState } from 'playroomkit';
 import { me, type Shared, myShared, arr, vec, remotes, S } from './state.ts';
 import { fx } from './scene.ts';
 import { el } from './dom.ts';
@@ -87,18 +87,29 @@ export function connectSolo() {
   el.room.textContent = 'SOLO';
 }
 
-/** Opens a room, or joins the one with this code, and gives back its code. A code in the address (#r=RCODE) wins. */
+/** The game's id at Playroom, once it has one. Without it, Playroom counts players per web address and lets few in each day. */
+const GAME_ID = '';
+
+/**
+ * Opens a room, or joins the one with this code, and gives back its code. A code in the address (#r=RCODE) wins.
+ * Fails with 'timeout', or with Playroom's own reason: ROOM_LIMIT_EXCEEDED, or QUOTA_EXCEEDED when the day's players are used up.
+ */
 export async function connect(roomCode?: string) {
   // Playroom gives no answer at all when its server cannot be reached
   await Promise.race([
-    insertCoin({ maxPlayersPerRoom: 8, skipLobby: true, roomCode }),
-    new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 15000)),
+    insertCoin({ maxPlayersPerRoom: 8, skipLobby: true, roomCode, gameId: GAME_ID || undefined }),
+    new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 20000)),
   ]);
   joinedAt = Date.now();
   me.id = myPlayer().id;
   S.online = true;
   setWho(me.name, me.color);
   share();
+  // Thrown out for good. Playroom reloads for most reasons but only shows a notice for some; loading again rejoins, or says why not
+  onDisconnect(() => {
+    S.online = false;
+    location.reload();
+  });
 
   onPlayerJoin((p) => {
     people.set(p.id, p);
