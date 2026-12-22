@@ -49,10 +49,58 @@ try {
   await fire(a, 5200);
   check(await until(async () => (await mine(a)).reloadT < 1, 800), 'an empty gun reloads by itself');
   await a.keyboard.press('KeyQ');
-  await wait(300);
-  check((await mine(a)).held === 1 && (await other(b)).held === 1, 'both screens show the piercer in hand');
+  check(await until(async () => (await mine(a)).held === 1 && (await other(b)).held === 1), 'both screens show the piercer in hand');
   check((await mine(a)).reloadT === 1, 'and swapping stopped the reload');
   await shot(a, 'piercer');
+
+  // ---- a suit against someone on foot. B wears a Bastion and A stands behind it, then in front
+  await b.evaluate(() => (exo.me.charge = 100));
+  await b.keyboard.press('Digit2');
+  check(await until(async () => (await mine(b)).suitT === 1 && (await other(a)).suit === 'bastion', 5000), 'key 2 calls the Bastion, seen on both screens');
+  await a.evaluate(() => (exo.me.charge = 0));
+  const before = await mine(a);
+  await wait(2000);
+  const gained = (await mine(a)).charge - before.charge;
+  check(gained > 12 && gained < 30, `charge comes faster while an enemy wears a suit: ${(gained / 2).toFixed(1)} a second`);
+  /** Stands B in the open with full armour and A `side` metres behind it, with A's crosshair on it. */
+  const place = async (side) => {
+    await b.evaluate(() => (exo.me.pos.set(42, 0, 0), exo.me.vel.set(0, 0, 0), Object.assign(exo.me, { yaw: 0, pitch: 0, armor: 325, protT: 0, cdE: 9 })));
+    await a.evaluate((side) => (exo.me.pos.set(42, 0, side), exo.me.vel.set(0, 0, 0), Object.assign(exo.me, { yaw: side > 0 ? 0 : Math.PI, pitch: 0, protT: 0, hp: 100 })), side);
+    await until(async () => (await mine(a)).reloadT === 1 && (await mine(a)).ammo.Piercer !== 1, 5000);
+    await wait(400);
+  };
+  /** One shot by A: what it took off B, on both screens. */
+  const hit = async (name) => {
+    await a.mouse.down();
+    await wait(70);
+    await a.mouse.up();
+    await wait(60);
+    await shot(a, name + '-shooter');
+    await wait(140);
+    await shot(b, name + '-wearer');
+    await wait(200);
+    const [real, seen] = [(await mine(b)).armor, (await other(a)).armor01 * 325];
+    check(Math.abs(real - seen) < 5, `both screens show the same armour: ${Math.round(real)} and ${Math.round(seen)}`);
+    return 325 - real;
+  };
+  await place(8);
+  await shot(a, 'weak-spot');
+  const behind = await hit('behind');
+  await place(-8);
+  const front = await hit('front');
+  check(front === 55 && behind === 83, `the piercer does ${front} from in front and ${behind} from behind`);
+
+  // ---- breaking it
+  await place(8);
+  await b.evaluate(() => (exo.me.armor = 30));
+  await a.evaluate(() => (exo.me.charge = 0));
+  await a.mouse.down();
+  await wait(70);
+  await a.mouse.up();
+  check(await until(async () => (await mine(b)).suit === 'marine' && (await other(a)).suit === 'marine'), 'the suit breaks on both screens');
+  check((await mine(b)).hp === 100, 'and whoever wore it is unhurt');
+  check(await until(async () => (await mine(a)).charge >= 50, 1500), `breaking it gives half a suit: ${Math.round((await mine(a)).charge)}`);
+  await shot(a, 'broken');
 } catch (e) {
   console.log('FAILED', e.message);
   process.exitCode = 1;

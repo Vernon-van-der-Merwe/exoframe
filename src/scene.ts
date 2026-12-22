@@ -84,7 +84,8 @@ if (settings.graphics === 'auto' && tier !== settings.tier) {
   settings.tier = tier;
   saveSettings();
 }
-let plain: boolean | undefined;
+/** fewer lights and particles, for everything drawn from here on */
+export let plain: boolean | undefined;
 let pictures = 0;
 
 /** Things the final picture reacts to. view.ts keeps these up to date. */
@@ -133,6 +134,12 @@ export function noCard() {
 }
 applyQuality();
 
+/** Something else to show for now in the same arena: other actors, seen by another camera. Used by the replay. */
+export const stage: { on?: { root: THREE.Object3D; camera: THREE.PerspectiveCamera; fx: Fx } } = {};
+
+/** Everything that moves belongs to the fight going on now; only the arena and its lights are shared with a replay. */
+const scenery = (o: THREE.Object3D) => o === arena?.group || o.userData.scenery || ((o as THREE.Light).isLight && !(o as THREE.PointLight).isPointLight);
+
 /** Avatars already put on the fighters layer. */
 const marked = new WeakSet<THREE.Object3D>();
 
@@ -153,11 +160,16 @@ export function render() {
     });
   }
   arena?.update(S.now);
-  post.rush = mood.rush;
-  post.shake = fx.shake;
-  post.yaw = camera.rotation.y;
-  post.pitch = camera.rotation.x;
-  post.render(scene, camera, S.now);
+  const other = stage.on;
+  const view = other?.camera ?? camera;
+  const hidden = other ? scene.children.filter((o) => o !== other.root && o.visible && !scenery(o)) : [];
+  for (const o of hidden) o.visible = false;
+  post.rush = other ? 0 : mood.rush;
+  post.shake = (other?.fx ?? fx).shake;
+  post.yaw = view.rotation.y;
+  post.pitch = view.rotation.x;
+  post.render(scene, view, S.now);
+  for (const o of hidden) o.visible = true;
   queue.add(now);
 }
 

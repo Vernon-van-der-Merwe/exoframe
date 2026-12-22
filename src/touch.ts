@@ -9,6 +9,8 @@ import { showInfo } from './hud.ts';
 import { captured, control, input, keys } from './input.ts';
 import { asApp } from './install.ts';
 import { share } from './net.ts';
+import { skip } from './replay.ts';
+import { stage } from './scene.ts';
 import { callSuit } from './skills.ts';
 import { handheld, me, remotes, S, settings } from './state.ts';
 import { CALLABLE, PIERCER, SIZES, SUITS } from './suits.ts';
@@ -144,6 +146,7 @@ const BUTTONS: Button[] = [
       share();
     },
   },
+  { id: 'skip', label: () => 'Skip', show: () => !!stage.on, down: skip },
   { id: 'about', label: () => '?', show: alive, down: () => showInfo(!document.getElementById('info')!.classList.contains('on')) },
   { id: 'pause', label: () => 'Menu', show: () => true, down: stopTouch },
 ];

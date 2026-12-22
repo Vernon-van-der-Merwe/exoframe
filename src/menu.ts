@@ -481,7 +481,7 @@ const SLIDERS = ['sens', 'touchSens', 'aimSens', 'vol', 'music', 'fov', 'motion'
 const TABS: Record<string, (keyof typeof DEFAULTS)[]> = {
   controls: ['sens', 'touchSens', 'aimSens', 'invertY', 'aimHelp', 'keys'],
   sound: ['vol', 'music'],
-  video: ['fov', 'motion', 'graphics'],
+  video: ['fov', 'motion', 'graphics', 'replays'],
 };
 
 function drawSettings() {
@@ -493,6 +493,7 @@ function drawSettings() {
   el.invertY.checked = settings.invertY;
   el.aimHelp.checked = settings.aimHelp;
   el.graphics.value = settings.graphics;
+  el.replays.checked = settings.replays;
   el.keys.replaceChildren(
     ...ACTIONS.map(([action, label]) => {
       const b = row('button', waiting === action ? 'Press a key' : keyName(keyFor(action))) as HTMLButtonElement;
@@ -513,7 +514,7 @@ for (const key of SLIDERS) {
 // A click at the new volume, so it can be judged
 el.vol.addEventListener('change', () => play('click'));
 
-for (const key of ['invertY', 'aimHelp'] as const) {
+for (const key of ['invertY', 'aimHelp', 'replays'] as const) {
   el[key].addEventListener('change', () => {
     settings[key] = el[key].checked;
     saveSettings();

@@ -29,7 +29,7 @@ const withKeys = (text: string) =>
 
 /** What the keys in the info panel are called on a touch screen. The other buttons carry the name of what they do. */
 const TOUCH: Record<string, string> = {
-  'Left click': 'Fire', 'Right click': '', E: '', Space: 'Jump', Shift: 'Stick all the way', C: '', 'Shift / C': 'Stick all the way', Forward: 'Stick forward', 'Hold X': 'Hold', '1 to 4': 'Suit buttons',
+  'Left click': 'Fire', 'Right click': '', E: '', Q: '', R: 'Reload', Space: 'Jump', Shift: 'Stick all the way', C: '', 'Shift / C': 'Stick all the way', Forward: 'Stick forward', 'Hold X': 'Hold', '1 to 4': 'Suit buttons',
 };
 
 /** Info panel (hold F1): the current character's weapons and abilities with a line on each. */

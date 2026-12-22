@@ -49,6 +49,13 @@
       <div id="info"></div>
       <div id="dead">YOU DIED<small id="deadby"></small></div>
       <div id="results"></div>
+      <div id="replay">
+        <div id="replaytag">Replay</div>
+        <div id="replaycross"></div>
+        <div id="replaymark"></div>
+        <div id="replaycard"><small id="replaylabel"></small><b id="replayname"></b><span id="replaywhat"></span><div id="replayleft"></div></div>
+        <div id="replayhint"></div>
+      </div>
     </div>
 
     <div id="touch"><div id="stick"><i></i></div></div>
@@ -155,6 +162,7 @@
           <label class="row">Graphics quality <span class="pick"><select id="graphics"><option value="auto">Automatic</option><option value="low">Low</option><option value="high">High</option></select></span></label>
           <p class="mouse">Automatic draws less when your computer can't keep up with the mouse.</p>
           <p class="fingers">Automatic draws less when your phone can't keep up.</p>
+          <label class="row">Replay after you die <input id="replays" type="checkbox" /></label>
         </div>
         <footer>
           <button class="plate dim" data-do="back">Done</button>
@@ -167,7 +175,7 @@
         <div class="cols">
           <div>
             <h2>The idea</h2>
-            <p>You start on foot. Kills fill your suit charge. So does standing alone in the <b>core</b>, under the beam of light. Green pads launch you up and across.</p>
+            <p>You start on foot. Kills fill your suit charge. So does standing alone in the <b>core</b>, under the beam of light. It fills much faster while an enemy wears a suit, and breaking one gives you half of your own. Green pads launch you up and across.</p>
             <p>At full charge, <span id="suitkeys"></span> to call a suit. It takes the damage until its armor is gone, then you are back on foot.</p>
             <p id="goal"></p>
             <h2>Suits</h2>

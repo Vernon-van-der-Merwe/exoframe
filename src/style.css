@@ -100,9 +100,32 @@ kbd { font: 600 13px/1.4 var(--display); }
 #suits.suited #cards { display: none; }
 
 #dead { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column;
-  font: 700 46px var(--display); background: rgba(120,10,10,.28); text-shadow: 0 2px 12px #000; }
+  font: 700 46px var(--display); background: radial-gradient(rgba(120,10,10,.06), rgba(120,10,10,.42)); text-shadow: 0 2px 12px #000; }
 #dead small { font: 16px 'Segoe UI', system-ui, sans-serif; margin-top: 8px; }
 #dead.on { display: flex; }
+
+/* A replay: the picture sits in a film strip, so it is never taken for the game itself */
+#replay { position: absolute; inset: 0; display: none; box-shadow: inset 0 64px 0 rgba(8,11,17,.86), inset 0 -92px 0 rgba(8,11,17,.86); }
+.replay #replay { display: block; }
+.replay :is(#score, #match, #backhit, #crosshair, #hitmark, #reload, #low, #toast, #status, #suits, #dead, #results, #hurt, #hurtdir, #room, #info) { display: none !important; }
+.in-menu #replay { display: none; }
+#replaytag { position: absolute; left: 24px; top: 17px; font: 700 22px var(--display); color: var(--amber); }
+#replaytag::before { content: ''; display: inline-block; width: 0; height: 0; margin-right: 23px; border: solid transparent; border-width: 9px 13px 9px 0; border-right-color: var(--amber); filter: drop-shadow(12px 0 0 var(--amber)); }
+#replaycross { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px rgba(0,0,0,.5); }
+#replaycross::after { content: ''; position: absolute; inset: -11px; border: 2px solid #ff5a5a; border-radius: 50%; opacity: 0; transition: opacity .25s; }
+#replaycross.hit::after { opacity: 1; transition: none; }
+#replaymark { position: absolute; transform: translate(-50%, -100%); padding: 1px 9px 2px; font: 700 15px/1.3 var(--display); color: var(--ink); background: rgba(10,14,22,.8); }
+#replaymark.me { color: #1a1204; background: var(--amber); }
+#replaymark::after { content: ''; position: absolute; left: 50%; top: 100%; margin-left: -6px; border: 6px solid transparent; border-top-color: rgba(10,14,22,.8); }
+#replaymark.me::after { border-top-color: var(--amber); }
+#replaycard { position: absolute; left: 24px; bottom: 14px; display: grid; grid-template-columns: auto auto; align-items: baseline; gap: 0 16px; }
+#replaylabel { grid-column: 1 / -1; font-size: 13px; color: #c6cedb; }
+#replayname { font: 700 30px/1.15 var(--display); }
+#replaywhat { font-size: 16px; }
+#replayleft { position: absolute; left: calc(100% + 34px); bottom: 3px; display: grid; grid-template-columns: 190px auto; align-items: center; gap: 2px 12px; font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#replayleft .bar { margin: 0; }
+#replayhint { position: absolute; right: 24px; bottom: 32px; font-size: 15px; }
+#replayhint kbd { padding: 2px 9px 3px; margin-right: 8px; background: rgba(255,255,255,.14); color: var(--amber); }
 
 #info, #results { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: none;
   background: rgba(14, 18, 26, .94); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 22px), calc(100% - 22px) 100%, 0 100%); }
@@ -152,13 +175,14 @@ kbd { font: 600 13px/1.4 var(--display); }
 #touch :is([data-touch=pause], [data-touch=about]) { top: calc(var(--st) + 8px); bottom: auto; right: calc(var(--sr) + 10px); width: 56px; height: 44px; border-radius: 0; border: 0; background: var(--panel); clip-path: var(--cut); font-size: 14px; }
 #touch [data-touch=about] { right: calc(var(--sr) + 72px); width: 44px; color: var(--amber); font-size: 18px; }
 #touch [data-touch=rematch] { right: 50%; translate: 50%; bottom: calc(var(--sb) + 12px); width: 170px; height: 48px; border: 0; border-radius: 0; background: var(--amber); color: #1a1204; clip-path: var(--cut); font-size: 19px; }
+#touch [data-touch=skip] { right: calc(var(--sr) + 14px); bottom: calc(var(--sb) + 10px); width: 96px; height: 44px; border: 0; border-radius: 0; background: rgba(190, 205, 230, .24); clip-path: var(--cut); font-size: 17px; }
 #suitrow { position: absolute; left: 50%; bottom: calc(var(--sb) + 40px); translate: -50%; display: grid; grid-template-columns: repeat(2, auto); gap: 6px; }
 #suitrow:has(> [data-touch=scrap]:not([hidden])) { display: block; }
 #touch #suitrow button { position: static; width: 84px; height: 46px; border: 0; border-top: 3px solid var(--c, var(--line)); border-radius: 0; background: rgba(24, 30, 42, .88); clip-path: var(--cut); font-size: 14px; }
 #touch #suitrow button.on { background: rgba(236,239,244,.4); }
 #touch #suitrow [data-touch=scrap] { width: 116px; }
 
-#turn, #lost { z-index: 5; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; background: rgba(8,11,17,.94); font: 700 26px/1.2 var(--display); }
+#turn, #lost { z-index: 5; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; background: #080b11; font: 700 26px/1.2 var(--display); }
 #turn::before { content: ''; width: 74px; height: 44px; margin-bottom: 18px; border: 4px solid var(--amber); border-right-width: 12px; animation: turn 2.4s ease-in-out infinite; }
 @keyframes turn { 0%, 20% { rotate: -90deg; } 60%, 100% { rotate: 0deg; } }
 @media (prefers-reduced-motion) { #turn::before { animation: none; } }
@@ -189,6 +213,13 @@ kbd { font: 600 13px/1.4 var(--display); }
 .touch #results h2 { font-size: 26px; margin-bottom: 4px; }
 .touch #results .line { padding: 3px 0; font-size: 13px; }
 .touch #results p { margin-top: 8px; }
+.touch #hud:has(#results.on) :is(#suits, #status, #feed), .touch #hud:has(#results.on) ~ #touch #stick, .replay #stick, .replay.touch :is(#feed, #score) { display: none; }
+.touch #replay { box-shadow: inset 0 calc(52px + var(--st)) 0 rgba(8,11,17,.86), inset 0 calc(-64px - var(--sb)) 0 rgba(8,11,17,.86); }
+.touch #replaytag { left: calc(var(--sl) + 16px); top: calc(var(--st) + 12px); font-size: 18px; }
+.touch #replaycard { left: calc(var(--sl) + 16px); bottom: calc(var(--sb) + 7px); }
+.touch #replayname { font-size: 21px; }
+.touch #replaylabel, .touch #replaywhat { font-size: 12px; }
+.touch #replayleft { grid-template-columns: 110px auto; left: calc(100% + 20px); }
 /* With little height, only the best few and the player */
 @media (max-height: 560px) {
   .touch #score .row:nth-child(n + 5):not(.me) { display: none; }

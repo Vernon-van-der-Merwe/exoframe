@@ -207,9 +207,26 @@ async function suit() {
     await playing(p);
     assert.equal(await p.isVisible('#turn'), false);
   });
+  await test('a replay after dying can be skipped by touch', async () => {
+    await p.evaluate(() => {
+      const [id, r] = [...exo.remotes].find(([, r]) => r.seen && !r.dead);
+      exo.me.protT = 0;
+      exo.me.pos.copy(r.pos).x += 4;
+      exo.me.hp = 1;
+      window.killer = id;
+    });
+    await p.evaluate(() => exo.applyDamage({ foot: 500, suit: 500 }, window.killer));
+    await p.waitForSelector('[data-touch=skip]', { state: 'visible', timeout: 8000 });
+    await wait(500);
+    await shot(p, 'replay-667');
+    await f.tap('skip');
+    await p.waitForSelector('[data-touch=skip]', { state: 'hidden' });
+    await until(p, () => !exo.me.dead, 6000);
+  });
   await test('the end of a round offers a rematch', async () => {
     await p.evaluate(() => (exo.me.kills = 50));
     await p.waitForSelector('[data-touch=rematch]', { state: 'visible' });
+    await wait(700);
     await shot(p, 'results-667');
     const round = (await state(p)).round;
     await f.tap('rematch');

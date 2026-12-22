@@ -151,25 +151,26 @@ export async function connect(roomCode?: string) {
 
 export let lastSend = 0;
 
+/** What others need to draw this player. The record for replays keeps the same numbers, see tape.ts. */
+export const packet = () => [
+  ...arr(me.pos),
+  +me.yaw.toFixed(2),
+  +me.pitch.toFixed(2),
+  SUIT_ORDER.indexOf(me.suit),
+  (me.dead ? 1 : 0) | (me.thrusting ? 2 : 0) | (me.fortT > 0 || me.protT > 0 ? 4 : 0) | (me.cloakT > 0 ? 8 : 0) | (me.protT > 0 ? 16 : 0) | (me.grounded ? 32 : 0) | (me.slideT > 0 ? 64 : 0) | (me.overT > 0 ? 128 : 0),
+  // Changes every second, so someone standing still is sent again too
+  Math.floor(S.now),
+  MOVES.indexOf(me.move),
+  +me.suitT.toFixed(2),
+  +(me.armor / (SUITS[me.suit].armor || 1)).toFixed(2),
+  +me.reloadT.toFixed(2),
+  me.held,
+  // Only for replays
+  Math.round(me.hp),
+];
+
 export function sync() {
   if (!S.online || !me.deployed || S.now - lastSend < 0.05) return;
   lastSend = S.now;
-  myPlayer().setState(
-    's',
-    [
-      ...arr(me.pos),
-      +me.yaw.toFixed(2),
-      +me.pitch.toFixed(2),
-      SUIT_ORDER.indexOf(me.suit),
-      (me.dead ? 1 : 0) | (me.thrusting ? 2 : 0) | (me.fortT > 0 || me.protT > 0 ? 4 : 0) | (me.cloakT > 0 ? 8 : 0) | (me.protT > 0 ? 16 : 0) | (me.grounded ? 32 : 0) | (me.slideT > 0 ? 64 : 0) | (me.overT > 0 ? 128 : 0),
-      // Changes every second, so someone standing still is sent again too
-      Math.floor(S.now),
-      MOVES.indexOf(me.move),
-      +me.suitT.toFixed(2),
-      +(me.armor / (SUITS[me.suit].armor || 1)).toFixed(2),
-      +me.reloadT.toFixed(2),
-      me.held,
-    ],
-    false,
-  );
+  myPlayer().setState('s', packet(), false);
 }

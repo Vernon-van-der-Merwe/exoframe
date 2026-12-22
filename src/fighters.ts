@@ -182,14 +182,18 @@ function drawFields() {
       scene.add(g);
     }
     // Opens fast and closes in the last moments
-    const size = Math.min(1, (FIELD.seconds - f.left) * 5 + 0.1, f.left * 4 + 0.05);
-    g.scale.set(size, 1, size);
-    (g.userData.rings as THREE.Mesh[]).forEach((ring, i, all) => {
-      const k = (S.now * 0.7 + i / all.length) % 1;
-      ring.position.y = FIELD.height * (1 - k) ** 2;
-      (ring.material as THREE.MeshBasicMaterial).opacity = 0.65 * Math.min(1, k * 4);
-    });
+    poseField(g, f.left, S.now);
   }
+}
+
+export function poseField(g: THREE.Group, left: number, now: number) {
+  const size = Math.min(1, (FIELD.seconds - left) * 5 + 0.1, left * 4 + 0.05);
+  g.scale.set(size, 1, size);
+  (g.userData.rings as THREE.Mesh[]).forEach((ring, i, all) => {
+    const k = (now * 0.7 + i / all.length) % 1;
+    ring.position.y = FIELD.height * (1 - k) ** 2;
+    (ring.material as THREE.MeshBasicMaterial).opacity = 0.65 * Math.min(1, k * 4);
+  });
 }
 
 export function updateDrones() {

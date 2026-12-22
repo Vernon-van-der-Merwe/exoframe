@@ -18,6 +18,7 @@ Browser arena shooter: fight on foot, earn a mech suit, lose it, keep fighting. 
 | `src/models.ts`, `src/rig.ts`, `src/animate.ts`, `src/legs.ts` | Character models; armour shapes and skeletons; posing them each frame from how a fighter moves; feet that stay where they were put |
 | `src/plates.ts`, `src/scrap.ts`, `src/falls.ts`, `src/bodies.ts` | A suit going on and coming off piece by piece; loose plates; deaths; ties all of that to the fight |
 | `src/fighters.ts` | Other players, bots and drones as drawn here |
+| `src/tape.ts`, `src/replay.ts` | The last 8 seconds of the fight on record, and finding a kill in them, pure; kill cams drawn from that with stand-ins |
 | `src/bots.ts`, `src/nav.ts` | Bot brains; walkable grid built from the loaded map |
 | `src/world.ts`, `src/maps/` | Collision, spawns and launch pad flights; one file per map, registered in `maps/index.ts` |
 | `src/pads.ts` | Launch pads as seen and heard |
@@ -33,10 +34,11 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 ## Rules
 
 - Modules import each other in circles. That is fine inside functions, but top-level code may only use `dom.ts`, `state.ts`, `scene.ts` and data files, or the game fails to start. Type-checking does not catch this; a playtest does.
-- `body`, `world`, `nav`, `bots`, `match`, `smooth`, `suits`, `rules` and `maps` also run in Node for the tests: no page access, and relative imports end in `.ts`.
+- `body`, `world`, `nav`, `bots`, `match`, `smooth`, `suits`, `rules`, `tape` and `maps` also run in Node for the tests: no page access, and relative imports end in `.ts`.
 - What a fighter is doing (dash, wall run, climb) is one name from `src/moves.ts`: `body.ts` sets it, `animate.ts` shows it.
 - Mechs do not fit into buildings. Openings lower than 5 m are cut to 2.8 m, for people only; anything meant for mechs is higher and at least 4 m wide.
 - Two clients must agree: anything others need to see goes through `net.ts` or the position packet in `sync()`.
+- A replay shows what is on the tape: something new that others can see happen needs a `note()` where it happens and a line in `happen()` in `replay.ts`.
 - Playroom sends nothing when a shared value is the same as before, so a repeat needs something that changes, such as the time.
 - Everything is original. No names, characters, looks, music or levels from existing games or films. No downloaded assets: models, textures and sound are made in code.
 - Text on screen is short and plain.
@@ -46,6 +48,7 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `npx tsc --noEmit --noUnusedLocals`, `npm test`, `npm run build`
 - `node playtest/solo.mjs [map] [screenshot folder]` plays offline against bots; look at the screenshots
 - `node playtest/duo.mjs` plays two people through the real lobby, then drops the host
+- `node playtest/killcam.mjs [folder] [duo|solo]` checks and photographs kill cams, and measures their cost and memory
 - `node playtest/menus.mjs [screenshot folder]` goes through every menu path, solo and online
 - `?dev` opens the main menu, `?dev&offline` the solo setup. Leaving a game reloads the page
 - `node playtest/maps.mjs [solo|room]` switches arenas before and during a round, with a guest and a late joiner

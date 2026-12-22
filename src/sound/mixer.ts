@@ -28,12 +28,18 @@ export interface Place {
   cutoff: number;
 }
 
+/** Who hears it: the player, or the camera of a replay. */
+export interface Ear {
+  pos: THREE.Vector3;
+  yaw: number;
+}
+
 const ear = new THREE.Vector3();
 const dir = new THREE.Vector3();
 
 /** How much the arena is in the way: 0 clear, 0.5 behind something low, 1 behind a wall. */
-function blocked(at: THREE.Vector3) {
-  ear.copy(me.pos);
+function blocked(at: THREE.Vector3, who: Ear = me) {
+  ear.copy(who.pos);
   ear.y += 1.5;
   for (const lift of [0.3, 2.6]) {
     dir.copy(at).sub(ear);
@@ -45,15 +51,15 @@ function blocked(at: THREE.Vector3) {
 }
 
 /** Works out how something sounds from where the player stands and faces. */
-export function place(at: THREE.Vector3, group: Group, wall = blocked(at)): Place {
+export function place(at: THREE.Vector3, group: Group, wall = blocked(at), who: Ear = me): Place {
   const { near, far } = GROUPS[group];
-  const dx = at.x - me.pos.x;
-  const dy = at.y - me.pos.y;
-  const dz = at.z - me.pos.z;
+  const dx = at.x - who.pos.x;
+  const dy = at.y - who.pos.y;
+  const dz = at.z - who.pos.z;
   const flat = Math.hypot(dx, dz);
   const d = Math.hypot(flat, dy);
-  const side = Math.cos(me.yaw) * dx - Math.sin(me.yaw) * dz;
-  const ahead = -Math.sin(me.yaw) * dx - Math.cos(me.yaw) * dz;
+  const side = Math.cos(who.yaw) * dx - Math.sin(who.yaw) * dz;
+  const ahead = -Math.sin(who.yaw) * dx - Math.cos(who.yaw) * dz;
   // Sounds almost on top of the player have no clear side
   const sure = Math.min(1, flat / 2.5);
   const behind = flat > 0.01 ? Math.max(0, -ahead / flat) * sure : 0;
@@ -73,6 +79,7 @@ interface Voice {
   gain: GainNode;
   pan?: StereoPannerNode;
   at?: THREE.Vector3;
+  ear?: Ear;
   level: number;
   wall: number;
   began: number;
@@ -184,7 +191,7 @@ export class Mixer {
   }
 
   /** Plays one sound. Returns the voice, or undefined when it would not be heard. */
-  play(id: string, { at, gain = 1, rate = 1, cutoff = OPEN, pan = 0 }: { at?: THREE.Vector3; gain?: number; rate?: number; cutoff?: number; pan?: number } = {}): Voice | undefined {
+  play(id: string, { at, gain = 1, rate = 1, cutoff = OPEN, pan = 0, ear }: { at?: THREE.Vector3; ear?: Ear; gain?: number; rate?: number; cutoff?: number; pan?: number } = {}): Voice | undefined {
     const recipe = RECIPES[id];
     const buffer = take(id);
     if (!recipe || !buffer) return;
@@ -194,8 +201,8 @@ export class Mixer {
     const now = ctx.currentTime;
     this.voices = this.voices.filter((v) => v.ends > now);
 
-    const wall = at ? blocked(at) : 0;
-    const spot: Place = at ? place(at, group, wall) : { gain: 1, pan, cutoff: OPEN };
+    const wall = at ? blocked(at, ear) : 0;
+    const spot: Place = at ? place(at, group, wall, ear) : { gain: 1, pan, cutoff: OPEN };
     const same = this.voices.filter((v) => v.group === group && v.at);
     // A crowd of the same thing is turned down together, so eight rifles do not bury everything else
     const level = gain * spot.gain * (at ? 1 / Math.sqrt(1 + same.length * 0.3) : 1);
@@ -226,7 +233,7 @@ export class Mixer {
     }
     node = node.connect(amp);
     const front = group === 'ui' || group === 'alert';
-    const voice: Voice = { id, group, src, gain: amp, at: at?.clone(), level, wall, began: now, ends: now + buffer.duration / rate };
+    const voice: Voice = { id, group, src, gain: amp, at: at?.clone(), ear, level, wall, began: now, ends: now + buffer.duration / rate };
     if (at || pan) {
       voice.pan = ctx.createStereoPanner();
       voice.pan.pan.value = spot.pan;
@@ -283,7 +290,7 @@ export class Mixer {
     ease(this.duck.gain, now < this.hushed ? 0.12 : 1 / (1 + 1.1 * this.noise), 0.06);
 
     // Keep sounds in place while the player turns
-    for (const v of this.voices) if (v.pan && v.at) ease(v.pan.pan, place(v.at, v.group, v.wall).pan, 0.02);
+    for (const v of this.voices) if (v.pan && v.at) ease(v.pan.pan, place(v.at, v.group, v.wall, v.ear).pan, 0.02);
 
     const wanted = this.wishes.sort((a, b) => b.heard - a.heard).slice(0, MAX_LOOPS);
     this.wishes = [];

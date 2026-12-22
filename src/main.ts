@@ -14,6 +14,7 @@ import { updateMe } from './movement.ts';
 import { updateCamera } from './view.ts';
 import { updateSound } from './sound.ts';
 import { updateTouch } from './touch.ts';
+import { updateReplay } from './replay.ts';
 import './style.css';
 
 let lastScore = 0;
@@ -33,6 +34,7 @@ function step(dt: number) {
   updateDrones();
   updatePads(dt);
   updateRockets(dt);
+  updateReplay();
   fx.update(dt);
 }
 
