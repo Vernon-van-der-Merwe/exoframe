@@ -115,7 +115,7 @@ try {
     // Over open ground: on a slow computer it flies on for longer and may stop just above a roof, with nothing left to drop
     await p.evaluate(() => {
       window.log = [];
-      exo.me.pos.set(-42.3, 7, -6);
+      exo.me.pos.set(-42.3, 7, -3);
       Object.assign(exo.me, { energy: 80, flying: true, grounded: false });
     });
     await keys.down('KeyA');
