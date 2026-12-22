@@ -61,6 +61,7 @@
           <button class="item" data-do="settings">Settings</button>
           <button class="item" data-do="help">How to play</button>
         </nav>
+        <p id="nocard" hidden>Your browser isn't using your graphics card, so the game will be slow. Turn on graphics acceleration in the browser's settings under System, then restart it.</p>
         <p id="record"></p>
       </section>
 
@@ -132,8 +133,8 @@
         </div>
         <div data-panel="video" hidden>
           <label class="row">Field of view <input id="fov" type="range" min="65" max="105" step="1" /><output></output></label>
-          <label class="row">Graphics quality <span class="pick"><select id="quality"><option value="low">Low</option><option value="high">High</option></select></span></label>
-          <p>Low is faster on older machines.</p>
+          <label class="row">Graphics quality <span class="pick"><select id="graphics"><option value="auto">Automatic</option><option value="low">Low</option><option value="high">High</option></select></span></label>
+          <p>Automatic draws less when your computer can't keep up with the mouse.</p>
         </div>
         <footer>
           <button class="plate dim" data-do="back">Done</button>

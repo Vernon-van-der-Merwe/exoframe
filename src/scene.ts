@@ -2,8 +2,9 @@
 import * as THREE from 'three';
 import { buildArena, type Arena } from './arena.ts';
 import { Fx } from './fx.ts';
+import { HIGH, LOW, Queue, TIERS, Watch } from './pace.ts';
 import { FIGHTERS, Post } from './post.ts';
-import { remotes, settings, S } from './state.ts';
+import { remotes, saveSettings, settings, S } from './state.ts';
 import { current } from './world.ts';
 
 export const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -13,6 +14,8 @@ export const renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high
 renderer.shadowMap.enabled = true;
 
 renderer.shadowMap.type = THREE.PCFShadowMap;
+
+renderer.shadowMap.autoUpdate = false;
 
 renderer.toneMappingExposure = 1.15;
 
@@ -64,40 +67,81 @@ export function showArena() {
   sun.position.set(30, 60, 20).setLength(r + 40);
   Object.assign(sun.shadow.camera, { left: -r, right: r, bottom: -r, top: r, near: 1, far: r * 2 + 60 });
   sun.shadow.camera.updateProjectionMatrix();
+  // The first pictures of a new arena are slow on any machine
+  watch.settle(performance.now(), 2500);
 }
+
+const queue = new Queue(renderer.getContext() as WebGL2RenderingContext);
+const watch = new Watch();
 showArena();
 
 let post: Post;
+
+/** How much is drawn now, see TIERS. Automatic goes down when the card can't keep up, and tries one better on the next visit. */
+let tier = settings.graphics === 'auto' ? Math.min(Math.max(0, settings.tier - 1), TIERS.length - 1) : 0;
+if (settings.graphics === 'auto' && tier !== settings.tier) {
+  settings.tier = tier;
+  saveSettings();
+}
+let plain: boolean | undefined;
+let pictures = 0;
 
 /** Things the final picture reacts to. view.ts keeps these up to date. */
 export const mood = { rush: 0 };
 
 function resize() {
-  renderer.setPixelRatio(settings.quality === 'low' ? Math.min(devicePixelRatio, 1) * 0.85 : Math.min(devicePixelRatio, 1.5));
+  const t = TIERS[tier];
+  renderer.setPixelRatio(Math.min(devicePixelRatio, t.ratio) * t.scale);
   renderer.setSize(innerWidth, innerHeight);
   post.resize(canvas.width, canvas.height);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 }
 
-/** Call after changing settings.quality. Low drops effect lights and fine shadows, and draws fewer pixels. */
+/** Call after changing settings.graphics. */
 export function applyQuality() {
-  const low = settings.quality === 'low';
+  if (settings.graphics !== 'auto') tier = settings.graphics === 'low' ? LOW : HIGH;
+  const t = TIERS[tier];
   post?.dispose();
-  post = new Post(renderer, low);
-  // One map covers the whole arena: about 6 cm per point on high
-  sun.shadow.mapSize.setScalar(low ? 2048 : 4096);
+  post = new Post(renderer, t.samples);
+  // One map covers the whole arena: about 6 cm per point at its finest
+  sun.shadow.mapSize.setScalar(t.shadows);
   sun.shadow.map?.dispose();
   sun.shadow.map = null;
-  fx.setQuality(low);
+  pictures = 0;
+  // Another number of lights means building every material again, which would freeze a fight for a moment
+  if (plain === undefined || !S.locked) fx.setQuality((plain = t.plain));
   resize();
+  watch.settle(performance.now(), 700);
+}
+
+/** Draws less when the card can't keep up. */
+function keepUp(now: number, drew: boolean) {
+  const down = watch.frame(now, drew);
+  if (!down || settings.graphics !== 'auto' || tier === TIERS.length - 1) return;
+  settings.tier = tier = Math.min(tier + down, TIERS.length - 1);
+  saveSettings();
+  applyQuality();
+}
+
+/** Whether the browser draws without the graphics card, which no setting can make fast. */
+export function noCard() {
+  const gl = renderer.getContext();
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  return /swiftshader|llvmpipe|basic render|software/i.test(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
 }
 applyQuality();
 
 /** Avatars already put on the fighters layer. */
 const marked = new WeakSet<THREE.Object3D>();
 
+/** Draws the picture, unless the card is still busy with earlier ones. */
 export function render() {
+  const now = performance.now();
+  const wait = queue.full(now);
+  keepUp(now, !wait);
+  if (wait) return;
+  renderer.shadowMap.needsUpdate = pictures++ % TIERS[tier].every === 0;
   for (const { avatar } of remotes.values()) {
     if (marked.has(avatar)) continue;
     marked.add(avatar);
@@ -112,6 +156,7 @@ export function render() {
   post.yaw = camera.rotation.y;
   post.pitch = camera.rotation.x;
   post.render(scene, camera, S.now);
+  queue.add(now);
 }
 
 addEventListener('resize', resize);
