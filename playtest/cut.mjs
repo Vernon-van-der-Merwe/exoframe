@@ -3,9 +3,6 @@ import { createRoom, open, ready, serve, wait } from './lib.mjs';
 import { drop, dropAll, service } from './rooms.mjs';
 
 service.direct = { delay: 5, jitter: 0, loss: 0 };
-// The first and the third to come cannot reach each other
-let ids = [];
-service.apart = (p, q) => ids.length === 3 ? [p, q].sort().join() === [ids[0], ids[2]].sort().join() : false;
 const site = await serve();
 const pages = await Promise.all([0, 1, 2].map(() => open({ width: 480, height: 270 })));
 const [a, b, c] = pages;
@@ -40,12 +37,23 @@ const word = async (from, ...to) => {
 try {
   await a.goto(`${site.url}?dev&kills=50&seconds=600`);
   await createRoom(a);
-  for (const p of [b, c]) await p.goto(a.url()).then(() => ready(p));
+  await b.goto(a.url());
+  await ready(b);
+  // Whoever comes now cannot reach the first one
+  const [ann, ben] = [await id(a), await id(b)];
+  service.apart = (p, q) => (p === ann && q !== ben) || (q === ann && p !== ben);
+  await c.goto(a.url());
+  await ready(c);
   await a.selectOption('#bots', '1');
-  ids = await Promise.all(pages.map(id));
   for (const p of pages) await p.click('#go');
   check(await until(async () => (await Promise.all(pages.map(people))).join() === '2,2,2'), 'three people in a match');
-  check(await until(async () => (await Promise.all(pages.map(routes))).every((r) => r === 'straight,straight')), 'all connected straight to each other');
+  check(await until(async () => (await Promise.all(pages.map(routes))).join(' ') === 'straight,friend straight,straight friend,straight'), 'two of them cannot reach each other, and the third passes things on');
+  service.messages = 0;
+  check((await seen(a, b, c)) && (await seen(c, a, b)), 'they see each other move');
+  check((await word(a, b, c)) === '1,1' && (await word(c, a, b)) === '1,1', 'a message arrives once');
+  check(service.messages < 40, `with hardly anything through the server: ${service.messages} messages`);
+  service.apart = () => false;
+  check(await until(async () => (await Promise.all(pages.map(routes))).every((r) => r === 'straight,straight'), 45000), 'all connected straight to each other');
   const round = await a.evaluate(() => exo.match().n);
 
   drop(await id(a));
