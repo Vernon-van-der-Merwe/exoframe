@@ -101,7 +101,7 @@ function resize() {
 
 /** Call after changing settings.graphics. */
 export function applyQuality() {
-  if (settings.graphics !== 'auto') tier = settings.graphics === 'low' ? LOW : HIGH;
+  tier = settings.graphics === 'auto' ? Math.min(Math.max(0, settings.tier), TIERS.length - 1) : settings.graphics === 'low' ? LOW : HIGH;
   const t = TIERS[tier];
   post?.dispose();
   post = new Post(renderer, t.samples);

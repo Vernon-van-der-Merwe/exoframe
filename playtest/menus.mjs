@@ -40,6 +40,23 @@ try {
     await at('main');
   });
 
+  await test('Automatic graphics go back to what they were after trying Low', async () => {
+    const drawn = () => p.evaluate(async () => {
+      const { renderer, sun } = await import('/src/scene.ts');
+      return [renderer.getPixelRatio(), sun.shadow.mapSize.x];
+    });
+    await press('settings');
+    await p.click('[data-tab=video]');
+    const before = await drawn();
+    await p.selectOption('#graphics', 'low');
+    assert.notDeepEqual(await drawn(), before);
+    await p.selectOption('#graphics', 'auto');
+    assert.deepEqual(await drawn(), before);
+    await p.click('[data-tab=controls]');
+    await p.keyboard.press('Escape');
+    await at('main');
+  });
+
   await test('settings: tabs, sliders, rebinding by keyboard, reset', async () => {
     await press('settings');
     await shot('settings-controls');
