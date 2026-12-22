@@ -145,7 +145,7 @@ export const SUITS: Record<SuitId, SuitDef> = {
     name: 'Kestrel',
     role: 'Flight suit',
     color: 0x35b8ff,
-    armor: 195,
+    armor: 205,
     speed: 9,
     sprint: 1.35,
     jump: 9,
@@ -175,7 +175,7 @@ export const SUITS: Record<SuitId, SuitDef> = {
       cruise: 20, dive: 38, thrust: 17, turn: 17, pull: 20, scrub: 3, hover: 6.5, rise: 8, brake: 13, steady: 24, glide: 3, catch: 9,
       burn: 19, idle: 17, dash: { speed: 19, seconds: 0.24, cost: 30, rest: 1.3 }, weight: 1.15, fall: 26,
     },
-    weapon: { name: 'Autocannon', damage: 10, vsSuit: 15, rate: 5.5, spread: 0.02, pellets: 1, range: 150, color: 0xffa040, mag: 30, reload: 2.4, casing: 0.13 },
+    weapon: { name: 'Autocannon', damage: 11, vsSuit: 15, rate: 5.5, spread: 0.02, pellets: 1, range: 150, color: 0xffa040, mag: 30, reload: 2.4, casing: 0.13 },
     secondary: { name: 'Siege rocket', cd: 5 },
     ability: { name: 'Fortify', cd: 12 },
     camera: [2.4, 7.6, 1.2],
@@ -195,7 +195,7 @@ export const SUITS: Record<SuitId, SuitDef> = {
       cruise: 21, dive: 29, thrust: 42, turn: 60, pull: 12, scrub: 1, hover: 10, rise: 9, brake: 46, steady: 55, glide: 9, catch: 18,
       burn: 20, idle: 15, dash: { speed: 34, seconds: 0.16, cost: 20, rest: 0.18 }, wallDash: 0.35, weight: 0.9, fall: 16,
     },
-    weapon: { name: 'Scattergun', damage: 4, vsSuit: 8, rate: 1.4, spread: 0.055, pellets: 9, range: 45, color: 0xd9a8ff, mag: 6, reload: 1.8, casing: 0.11 },
+    weapon: { name: 'Scattergun', damage: 5, vsSuit: 8, rate: 1.4, spread: 0.055, pellets: 9, range: 45, color: 0xd9a8ff, mag: 6, reload: 1.8, casing: 0.11 },
     secondary: { name: 'Slug shot', cd: 3.5 },
     ability: { name: 'Cloak', cd: 14 },
     camera: [1.9, 6.6, 0.9],
@@ -228,10 +228,10 @@ export const FOOT = {
   late: 0.12,
   early: 0.15,
   /** the most speed chaining moves can build */
-  top: 21,
+  top: 22,
   slide: { push: 4.5, top: 19, seconds: 1.3, rest: 1.3, drag: 6, turn: 16, end: 6.5 },
   /** `min` starts a run, `speed` is what it builds to; `out`, `kick` and `gain` are the push off: away, up and along */
-  wall: { min: 5, speed: 14.5, accel: 16, bleed: 0.4, seconds: 2, rise: 3, gravity: 3.6, gap: 0.22, out: 7, kick: 8.4, gain: 1.6 },
+  wall: { min: 5, speed: 16, accel: 20, bleed: 0.4, seconds: 2, rise: 3, gravity: 3.6, gap: 0.22, out: 7, kick: 8.4, gain: 2 },
   /** the highest edge that can be reached, in metres above the feet, and the speed up to it */
   climb: { reach: 2.4, speed: 9 },
 };
@@ -270,9 +270,9 @@ export interface Projectile {
 /** Explosive projectiles, by kind: 0 siege rocket, 1 micro missile, 2 frag grenade, 3 lift charge. */
 export const PROJ: Projectile[] = [
   { speed: 60, gravity: 0, damage: 42, vsSuit: 75, heavy: true, splash: 5.5, size: 1, color: 0xffc27a },
-  { speed: 75, gravity: 0, damage: 15, vsSuit: 28, heavy: true, splash: 2.8, size: 0.55, color: 0xffc27a },
+  { speed: 75, gravity: 0, damage: 17, vsSuit: 28, heavy: true, splash: 2.8, size: 0.55, color: 0xffc27a },
   { speed: 27, gravity: 20, damage: 45, vsSuit: 30, splash: 4.5, size: 0.7, color: 0xffc27a },
-  { speed: 36, gravity: 14, damage: 18, vsSuit: 30, heavy: true, splash: 6, size: 0.9, color: 0xd4ff6a, push: 12 },
+  { speed: 36, gravity: 14, damage: 20, vsSuit: 30, heavy: true, splash: 6, size: 0.9, color: 0xd4ff6a, push: 12 },
 ];
 
 /** How much of its height a sliding marine keeps. */
@@ -300,16 +300,16 @@ const dash = (text: string): KitEntry => ({ key: 'C', name: 'Dash', desc: `${tex
 /** What the info panel (hold F1) shows for each character. */
 export const KIT_INFO: Record<SuitId, KitEntry[]> = {
   marine: [
-    { key: 'Left click', name: 'Carbine', desc: 'Light automatic rifle, for people. Weak against suits. Works while you run on walls, slide and climb.' },
-    { key: 'Q', name: 'Piercer', desc: 'Swap to a one-shot gun that breaks suits. Three to six hits do it, fewer from behind, where the red light is.' },
-    { key: 'R', name: 'Reload', desc: 'Empty guns reload by themselves. You can move and sprint meanwhile, but swapping starts it over.' },
+    { key: 'Left click', name: 'Carbine', desc: 'Light automatic rifle. Good against people, weak against suits.' },
+    { key: 'Q', name: 'Piercer', desc: 'One-shot gun that breaks suits in three to six hits. Fewer from behind, where the red light is.' },
+    { key: 'R', name: 'Reload', desc: 'Works on the move. Swapping guns or throwing a grenade stops it.' },
     { key: 'Right click', name: 'Aim', desc: 'Hold to zoom in and tighten your spread.' },
     { key: 'E', name: 'Frag grenade', desc: 'Lobbed explosive that goes off on impact. 8s cooldown.' },
     { key: 'Space', name: 'Wall run', desc: 'Jump along a wall and hold forward to run on it. Jump again to kick off, faster than before. You also jump twice in the air.' },
     { key: 'Shift / C', name: 'Sprint and slide', desc: 'Slide for a push, then jump out of it to keep the speed. Stairs and drops make slides faster.' },
     { key: 'Forward', name: 'Climb', desc: 'Jump at a ledge and hold forward to pull yourself over.' },
-    { key: 'Indoors', name: 'Shelter', desc: 'Suits are too big for doors, and their explosives do little inside. Health comes back after 5 seconds without being hit.' },
-    { key: '1 to 4', name: 'Call a suit', desc: 'When the charge bar is full, and there is room for it. Kills, breaking suits and holding the power core fill the bar. It fills much faster while an enemy wears a suit.' },
+    { key: 'Indoors', name: 'Shelter', desc: 'Suits do not fit in, and their explosives do little inside. Health comes back after 5 seconds without being hit.' },
+    { key: '1 to 4', name: 'Call a suit', desc: 'Kills, broken suits and the core fill the charge bar. So does time, much faster while an enemy wears a suit.' },
   ],
   kestrel: [
     { key: 'Left click', name: 'Pulse repeater', desc: 'Fast, accurate energy rifle.' },

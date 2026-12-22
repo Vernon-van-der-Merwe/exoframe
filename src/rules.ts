@@ -80,7 +80,7 @@ export const CHARGE = {
   slow: 1,
   core: 9,
   /** more per second when everyone else wears a suit, less when only some do */
-  answer: 9,
+  answer: 11,
   /** per point of damage done on foot */
   damage: 0.15,
   /** for breaking a suit and for killing someone, on foot and from inside a suit */
