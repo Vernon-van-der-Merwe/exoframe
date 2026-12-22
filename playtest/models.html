@@ -7,7 +7,8 @@
   // Every character in every motion. models.mjs drives it: `show` freezes one moment, `strip` lays out several side by side,
   // `slide` measures how far planted feet slip and `cost` how long posing eight fighters takes
   import * as THREE from 'three';
-  import { addOutline, buildAvatar, disposeAvatar } from '/src/models.ts';
+  import { buildAvatar, disposeAvatar } from '/src/models.ts';
+  import { FIGHTERS } from '/src/post.ts';
   import * as A from '/src/animate.ts';
   import { startFall, stepFall } from '/src/falls.ts';
   import { burst } from '/src/plates.ts';
@@ -116,7 +117,7 @@
       every: (gap, on, what) => on && Math.floor(f.t / gap) !== Math.floor((f.t - dt) / gap) && what(),
       die([x, z], blast = false, vel = [0, 0, 0]) {
         f.fall = startFall(f.avatar, who.pos, who.yaw, new THREE.Vector3(...vel), new THREE.Vector3(x, 0, z), blast);
-        if (f.avatar.userData.edge) f.avatar.userData.edge.visible = false;
+        f.avatar.traverse((m) => m.layers.disable(FIGHTERS));
       },
       become(next) {
         if (f.avatar) {
@@ -125,7 +126,7 @@
           disposeAvatar(f.avatar);
         }
         f.avatar = buildAvatar(next, TINTS[SUIT_ORDER.indexOf(suit)]);
-        if (outline) addOutline(f.avatar, TINTS[SUIT_ORDER.indexOf(suit)]);
+        if (outline) f.avatar.traverse((m) => m.isMesh && !m.material.transparent && m.layers.enable(FIGHTERS));
         holder.add(f.avatar);
       },
     };

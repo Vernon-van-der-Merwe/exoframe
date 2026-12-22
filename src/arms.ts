@@ -1,6 +1,6 @@
 /** The weapons suits carry: their shapes, and what moves and glows on them as they fire, reload and heat up. */
 import * as THREE from 'three';
-import { BRASS, DARK, fine, STEEL, WHITE } from './armour.ts';
+import { BRASS, DARK, STEEL, WHITE } from './armour.ts';
 import { ball, barrel, block, chip, hoop, plate, type Body, type Rig, type V3 } from './rig.ts';
 import type { Reloading } from './reloads.ts';
 
@@ -28,7 +28,7 @@ export function repeater(b: Body, tint: number, c: number): Extra {
   // Swept sight fin, the highest point of the gun
   b.add('gun', along([[-0.13, 0], [0.05, 0], [0.09, 0.085], [0.03, 0.08]], 0.022), tint, [x, y + 0.088, -0.22]);
   // Cooling fins down both sides
-  for (const s of [1, -1]) for (let i = 0; i < 4; i++) b.add('gun', fine(block(0.05, 0.075, 0.013, { top: [0.7, 1], bevel: 0.004 })), STEEL, [x + s * 0.068, y + 0.012, -0.36 + i * -0.032], [0.2, 0, s * -0.12]);
+  for (const s of [1, -1]) for (let i = 0; i < 4; i++) b.add('gun', block(0.05, 0.075, 0.013, { top: [0.7, 1], bevel: 0.004 }), STEEL, [x + s * 0.068, y + 0.012, -0.36 + i * -0.032], [0.2, 0, s * -0.12]);
   // The rails kick back together
   b.joint('rails', 'gun', [x, y, -0.4], moving);
   for (const s of [1, -1]) {
@@ -36,7 +36,7 @@ export function repeater(b: Body, tint: number, c: number): Extra {
     b.add('rails', block(0.022, 0.026, 0.46, { bevel: 0.006 }), STEEL, [x + s * 0.046, y - 0.026, -0.62]);
     b.add('rails', lying(0.028, 0.24, 0.115, [0.7, 0.4], 0.009), c, [x + s * 0.068, y + 0.013, -0.93], [0, s * -0.2, 0]);
     b.add('rails', chip(0.006, 0.05, 0.15), lit, [x + s * 0.052, y + 0.013, -0.94], [0, s * -0.2, 0], true);
-    for (const z of [-0.43, -0.6, -0.77]) b.add('rails', fine(block(0.034, 0.108, 0.03, { bevel: 0.007 })), DARK, [x + s * 0.046, y + 0.013, z]);
+    for (const z of [-0.43, -0.6, -0.77]) b.add('rails', block(0.034, 0.108, 0.03, { bevel: 0.007 }), DARK, [x + s * 0.046, y + 0.013, z]);
   }
   // The cells light up one after the other towards the muzzle
   for (let i = 0; i < 6; i++) {
@@ -49,7 +49,7 @@ export function repeater(b: Body, tint: number, c: number): Extra {
   b.joint('mag', 'gun', [x, y - 0.09, -0.27], moving);
   b.add('mag', block(0.062, 0.16, 0.1, { top: [0.88, 0.9], bevel: 0.015 }), WHITE, [x, y - 0.115, -0.27], [0.12, 0, 0]);
   b.add('mag', chip(0.068, 0.085, 0.05), lit, [x, y - 0.12, -0.27], [0.12, 0, 0], true);
-  b.add('mag', fine(block(0.07, 0.025, 0.108, { bevel: 0.008 })), DARK, [x, y - 0.19, -0.279], [0.12, 0, 0]);
+  b.add('mag', block(0.07, 0.025, 0.108, { bevel: 0.008 }), DARK, [x, y - 0.19, -0.279], [0.12, 0, 0]);
   return (r) => {
     const firing = Math.max(since(r, 2.5), r.w.over);
     r.bones.rails.position.copy(r.rest.rails).z += Math.min(r.recoil, 1.6) * 0.07;
@@ -67,7 +67,7 @@ export function autocannon(b: Body, tint: number, c: number, deep: number): Extr
   b.add('gun', block(0.21, 0.2, 0.3, { top: [0.86, 0.94], bevel: 0.034, marks: { right: ['B4', 0.14, 0, 0.01], top: ['hazard', 0.13, 0, 0.05] } }), c, [x, y, -0.3]);
   b.add('gun', block(0.225, 0.045, 0.2, { bevel: 0.012 }), deep, [x, y - 0.045, -0.29]);
   // Carrying rail on top, with a sight in the pilot's own colour
-  for (const z of [-0.2, -0.42]) b.add('gun', fine(block(0.026, 0.07, 0.026, { bevel: 0.006 })), STEEL, [x, y + 0.125, z]);
+  for (const z of [-0.2, -0.42]) b.add('gun', block(0.026, 0.07, 0.026, { bevel: 0.006 }), STEEL, [x, y + 0.125, z]);
   b.add('gun', block(0.034, 0.028, 0.32, { bevel: 0.009 }), DARK, [x, y + 0.165, -0.31]);
   b.add('gun', block(0.05, 0.05, 0.06, { top: [0.8, 0.7], bevel: 0.01 }), tint, [x, y + 0.195, -0.24]);
   // Heat shield over the barrels, with slots
@@ -81,7 +81,7 @@ export function autocannon(b: Body, tint: number, c: number, deep: number): Extr
     const a = (i / 6) * Math.PI * 2;
     const [px, py] = [x + Math.cos(a) * 0.058, y + Math.sin(a) * 0.058];
     b.add('spin', barrel(0.021, 0.021, 0.46, 8), STEEL, [px, py, -0.73]);
-    b.add('spin', fine(barrel(0.026, 0.026, 0.05, 8)), DARK, [px, py, -0.95]);
+    b.add('spin', barrel(0.026, 0.026, 0.05, 8), DARK, [px, py, -0.95]);
   }
   b.add('spin', barrel(0.022, 0.022, 0.42, 6), DARK, [x, y, -0.7]);
   for (const z of [-0.64, -0.86]) b.add('spin', barrel(0.09, 0.09, 0.03, 14), z < -0.7 ? c : DARK, [x, y, z]);
@@ -95,7 +95,7 @@ export function autocannon(b: Body, tint: number, c: number, deep: number): Extr
   b.add('mag', barrel(0.028, 0.028, 0.21, 10), ember, [dx, dy, dz], [0, 0, 0], true);
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * Math.PI * 2;
-    b.add('mag', fine(barrel(0.02, 0.02, 0.19, 7)), BRASS, [dx + Math.cos(a) * 0.1, dy + Math.sin(a) * 0.1, dz]);
+    b.add('mag', barrel(0.02, 0.02, 0.19, 7), BRASS, [dx + Math.cos(a) * 0.1, dy + Math.sin(a) * 0.1, dz]);
   }
   // Belt from the drum into the housing
   const belt: [V3, number][] = [[[x + 0.2, y + 0.085, -0.3], 0.5], [[x + 0.16, y + 0.12, -0.3], 1], [[x + 0.115, y + 0.125, -0.3], 1.5]];
@@ -137,11 +137,11 @@ function launcher(b: Body, tint: number, c: number, deep: number, ember: number)
   b.add('launch', barrel(0.1, 0.122, 0.012, 16), DARK, [x, y, 0.412]);
   b.add('launch', barrel(0.05, 0.06, 0.016, 14), ember, [x, y, 0.416], [0, 0, 0], true);
   b.add('launch', block(0.12, 0.045, 0.24, { top: [0.8, 0.9], bevel: 0.012, marks: { top: ['warn', 0.09, 0, 0.03] } }), c, [x, y + 0.105, 0.02]);
-  b.add('launch', fine(block(0.014, 0.075, 0.18, { bevel: 0.004, marks: { left: ['OSTREN', 0.15] } })), deep, [x - 0.102, y, 0.02]);
+  b.add('launch', block(0.014, 0.075, 0.18, { bevel: 0.004, marks: { left: ['OSTREN', 0.15] } }), deep, [x - 0.102, y, 0.02]);
   // Sight box beside it, towards the head
   b.add('launch', block(0.07, 0.07, 0.15, { bevel: 0.013 }), DARK, [x + 0.12, y + 0.075, -0.08]);
   b.add('launch', barrel(0.022, 0.022, 0.012, 10), 0xff5a3c, [x + 0.12, y + 0.08, -0.16], [0, 0, 0], true);
-  b.add('launch', fine(block(0.074, 0.018, 0.08, { bevel: 0.005 })), tint, [x + 0.12, y + 0.116, -0.06]);
+  b.add('launch', block(0.074, 0.018, 0.08, { bevel: 0.005 }), tint, [x + 0.12, y + 0.116, -0.06]);
   b.joint('rocket', 'launch', [x, y, -0.3], moving);
   b.add('rocket', barrel(0.05, 0.075, 0.09, 14), WHITE, [x, y, -0.34]);
   b.add('rocket', barrel(0.012, 0.05, 0.085, 14), 0xe8452c, [x, y, -0.427]);
@@ -165,7 +165,7 @@ export function scattergun(b: Body, tint: number, c: number, shell: number, ink:
   b.add('slug', barrel(0.019, 0.024, 0.72, 9), STEEL, [x, y + 0.083, -0.6]);
   b.add('slug', barrel(0.034, 0.03, 0.12, 9), ink, [x, y + 0.083, -0.98]);
   b.add('slug', barrel(0.036, 0.036, 0.014, 9), lit, [x, y + 0.083, -0.925], [0, 0, 0], true);
-  b.add('slug', fine(block(0.05, 0.03, 0.14, { bevel: 0.008 })), ink, [x, y + 0.092, -0.32]);
+  b.add('slug', block(0.05, 0.03, 0.14, { bevel: 0.008 }), ink, [x, y + 0.092, -0.32]);
   b.joint('muzzleB', 'slug', [x, y + 0.083, -1.06]);
   // The barrels hinge down to take new shells
   b.joint('mag', 'gun', [x, y - 0.02, -0.33], moving);

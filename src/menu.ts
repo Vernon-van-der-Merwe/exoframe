@@ -15,6 +15,9 @@ import { play, unlockAudio } from './sound.ts';
 import { buildAvatar, disposeAvatar } from './models.ts';
 import { animateAvatar, type Mover } from './animate.ts';
 import { dotEdge, icon } from './icons.ts';
+import { install, offer, outdated } from './install.ts';
+import { startPlay } from './touch.ts';
+import { buttonFor, drawPad } from './gamepad.ts';
 
 type Screen = 'main' | 'friends' | 'busy' | 'setup' | 'settings' | 'help' | 'pause';
 
@@ -44,7 +47,7 @@ function show(...next: Screen[]) {
 }
 const returnTo = new Map<Screen, HTMLElement>();
 
-function back() {
+export function back() {
   if (trail.length < 2) return;
   // In a room, or halfway into one, going back means leaving it
   if (!me.deployed && (S.online || trail.includes('busy'))) return toMainMenu();
@@ -55,7 +58,7 @@ function back() {
 
 let noteTimer = 0;
 /** A line at the bottom of the menu. */
-function say(text: string, seconds = 0) {
+export function say(text: string, seconds = 0) {
   clearTimeout(noteTimer);
   el.note.textContent = text;
   if (seconds) noteTimer = window.setTimeout(() => (el.note.textContent = ''), seconds * 1000);
@@ -67,16 +70,17 @@ let entering = false;
 /** Start, Enter the arena and Resume all end here: the game goes on once the mouse is captured. */
 async function enter() {
   if (entering) return;
-  entering = true;
   unlockAudio();
+  if (S.touch || S.gamepad) return startPlay();
+  entering = true;
   const slow = setTimeout(() => say('Taking the mouse back…'), 250);
   const ok = await takeMouse();
   clearTimeout(slow);
   entering = false;
-  if (!ok) say('The browser did not hand over the mouse. Click the button again.');
+  if (!ok) say('requestPointerLock' in document.body ? 'The browser did not hand over the mouse. Click the button again.' : 'This browser cannot use a mouse here. Tap the button with a finger.');
 }
 
-/** The mouse has been captured, so the player is in control. */
+/** The mouse has been captured, or touch play has begun: the player is in control. */
 export function enterArena() {
   S.paused = false;
   show();
@@ -90,7 +94,7 @@ export function enterArena() {
   share();
 }
 
-/** The mouse was let go, by Escape or in any other way. */
+/** The player let go of the game, by Escape, the pause button or in any other way. */
 export function openPause() {
   if (!me.deployed || trail.length) return;
   S.paused = !S.online;
@@ -104,31 +108,49 @@ function startSolo() {
 
 let roomCode = '';
 
-async function openRoom(code?: string) {
+/** How often to try a room before saying it does not work. Every try is a fresh load of the page: Playroom starts only once in each. */
+const TRIES = 3;
+
+async function openRoom(code?: string, attempt = 1) {
   el.busyTitle.textContent = code ? `Joining room ${code}` : 'Creating a room';
-  el.busyText.textContent = 'One moment…';
+  el.busyText.textContent = attempt > 1 ? `The room service did not answer. Trying again, ${attempt} of ${TRIES}…` : 'One moment…';
   el.retry.hidden = true;
   show('main', 'busy');
   setWho(settings.name || `Pilot ${10 + Math.floor(Math.random() * 90)}`, COLORS[settings.color] ?? COLORS[0]);
+  const slow = setTimeout(() => (el.busyText.textContent = 'The room service is slow right now. Still trying…'), 7000);
+  const thisTry = `${code ?? 'new'} ${attempt}`;
   try {
     if (!navigator.onLine) throw new Error('offline');
-    note(TRYING, code ?? 'new');
+    // Everyone in a room should have the same version
+    if (await outdated()) return leaveTo(code ?? 'new');
+    note(TRYING, thisTry);
     roomCode = await connect(code);
     note(TRYING, '');
     show('main', 'setup');
-    if (!settings.name) el.name.select();
+    // On a phone that would put the keyboard over the room
+    if (!settings.name && !S.touch && !S.gamepad) el.name.select();
   } catch (err) {
+    const why = (err as Error).message;
+    // With the note still there, the next load carries on with the next try
+    if (why === 'timeout' && attempt < TRIES && note(TRYING, thisTry)) return location.reload();
     note(TRYING, '');
-    roomFailed(code, (err as Error).message === 'ROOM_LIMIT_EXCEEDED');
+    roomFailed(code, why);
+  } finally {
+    clearTimeout(slow);
   }
 }
 
-function roomFailed(code?: string, full = false) {
+/** Title and text for each reason a room did not open. */
+const FAILURES: Record<string, [string, string]> = {
+  ROOM_LIMIT_EXCEEDED: ['That room is full', 'A room holds 8 people. Ask them to make space, or create your own.'],
+  QUOTA_EXCEEDED: ['No places left today', 'The service that runs our rooms lets in only so many players a day, and today is full. Nothing is wrong on your side. Come back tomorrow, or play solo now.'],
+  offline: ['You are offline', 'Connect to the internet and try again. Playing solo works without it.'],
+  timeout: ['No answer', `The room service did not answer after ${TRIES} tries. Wait a minute and try again. Playing solo works without it.`],
+};
+
+function roomFailed(code?: string, why = 'timeout') {
   show('main', 'busy');
-  el.busyTitle.textContent = full ? 'That room is full' : 'No connection';
-  el.busyText.textContent = full
-    ? 'A room holds 8 people. Ask them to make space, or create your own.'
-    : 'The game server did not answer. Check your connection and try again. Playing solo works without one.';
+  [el.busyTitle.textContent, el.busyText.textContent] = FAILURES[why] ?? FAILURES.timeout;
   el.retry.hidden = false;
   el.retry.onclick = () => leaveTo(code ?? 'new');
   el.retry.focus();
@@ -143,7 +165,7 @@ function readCode(text: string) {
 // Notes to the next load of the page in this tab: a room code, or 'new'
 /** open this room */
 const JOIN = 'exoframe-join';
-/** Connecting to this room had not finished. Playroom reloads the page by itself when its server turns it away. */
+/** Connecting to this room had not finished, and which try it was. Playroom reloads the page by itself when its server turns it away. */
 const TRYING = 'exoframe-trying';
 
 /** Leaves a note, or picks one up when no text is given. */
@@ -191,15 +213,30 @@ function drawColors() {
 
 /** Decides what the page opens on. */
 export function startMenu() {
+  document.body.classList.remove('loading');
   drawColors();
-  const failed = note(TRYING);
+  const [failed, attempt] = note(TRYING).split(' ');
   const join = location.hash.includes('r=R') ? readCode(location.hash) : note(JOIN);
-  if (failed) roomFailed(failed === 'new' ? undefined : failed);
-  else if (join) openRoom(join === 'new' ? undefined : join);
+  if (failed) {
+    const code = failed === 'new' ? undefined : failed;
+    if (Number(attempt) < TRIES) openRoom(code, Number(attempt) + 1);
+    else roomFailed(code);
+  } else if (join) openRoom(join === 'new' ? undefined : join);
   // ?dev&offline opens on the solo setup, for quick tests
   else if (dev && query.has('offline')) show('main', 'setup');
-  else show('main');
+  else {
+    show('main');
+    renew();
+  }
 }
+
+/** Loads the page again when a newer version is live. Only on the main menu, where nothing is lost by it. */
+async function renew() {
+  const idle = () => trail.length && !S.session && !trail.includes('busy');
+  if (idle() && (await outdated()) && idle()) toMainMenu();
+}
+// An installed app can sit in the background for days
+document.addEventListener('visibilitychange', () => !document.hidden && renew());
 
 // An invite link pasted into the address bar of an open game only changes the part after #
 addEventListener('hashchange', () => {
@@ -229,13 +266,17 @@ function refresh() {
         : `Room ${last}`;
     el.record.textContent = profileLine();
     el.nocard.hidden = !noCard();
+    el.install.hidden = offer() !== 'ask';
+    el.installHint.hidden = offer() !== 'hint' || !settings.installHint;
   }
   if (screen === 'pause') {
     el.pauseTitle.textContent = S.online ? 'Menu' : 'Paused';
     el.pauseText.textContent = S.online ? 'The match carries on, and you can still be hit.' : 'The round waits until you are back.';
     el.pauseInvite.hidden = !S.online;
   }
+  if (screen === 'friends') el.paste.hidden = !S.touch || !navigator.clipboard?.readText;
   if (screen === 'setup') drawSetup();
+  el.pauseInvite.textContent = el.roomInvite.textContent = sharing() ? 'Send invite link' : 'Copy invite link';
 }
 
 function drawSetup() {
@@ -396,7 +437,16 @@ const confirmLeave = () => {
   }, 3000);
 };
 
+/** Phones have a share sheet of their own, with friends in it. */
+const sharing = () => S.touch && !!navigator.share;
+
 async function copyInvite() {
+  try {
+    if (sharing()) return await navigator.share({ title: 'EXOFRAME', text: `Join my room: ${roomCode}`, url: location.href });
+  } catch (e) {
+    // Closed without sending it
+    if ((e as Error).name === 'AbortError') return;
+  }
   try {
     await navigator.clipboard.writeText(location.href);
     say('Invite link copied. Send it to a friend.', 4);
@@ -405,7 +455,24 @@ async function copyInvite() {
   }
 }
 
+/** Takes a code or a whole invite link from the clipboard, and goes straight in. */
+async function paste() {
+  try {
+    el.code.value = (await navigator.clipboard.readText()).trim().slice(0, 300);
+    join();
+  } catch {
+    say('Hold a finger on the box to paste.', 4);
+  }
+}
+
 const DO: Record<string, () => void> = {
+  paste,
+  install,
+  nohint: () => {
+    settings.installHint = false;
+    saveSettings();
+    refresh();
+  },
   continue: () => (settings.last === 'solo' ? startSolo() : openRoom(settings.last)),
   solo: () => show(...trail, 'setup'),
   friends: () => show(...trail, 'friends'),
@@ -433,10 +500,14 @@ el.go.addEventListener('click', () => (S.online ? enter() : startSolo()));
 
 el.joinForm.addEventListener('submit', (e) => {
   e.preventDefault();
+  join();
+});
+
+function join() {
   const code = readCode(el.code.value);
   if (code.length === 4) openRoom(code);
   else say('A room code has 4 letters or numbers.');
-});
+}
 
 el.name.addEventListener('input', () => {
   settings.name = el.name.value.trim();
@@ -521,12 +592,13 @@ function showTab(name: string) {
 
 for (const t of el.menu.querySelectorAll<HTMLElement>('[data-tab]')) t.addEventListener('click', () => showTab(t.dataset.tab!));
 
-const SLIDERS = ['sens', 'aimSens', 'vol', 'music', 'fov', 'motion'] as const;
+const SLIDERS = ['sens', 'touchSens', 'touchSize', 'aimSens', 'vol', 'music', 'fov', 'motion', 'padSens', 'padAimSens'] as const;
 
 const TABS: Record<string, (keyof typeof DEFAULTS)[]> = {
-  controls: ['sens', 'aimSens', 'invertY', 'keys'],
+  controls: ['sens', 'touchSens', 'touchSize', 'aimSens', 'invertY', 'aimHelp', 'keys'],
+  controller: ['padSens', 'padAimSens', 'vibrate', 'padNames', 'padSwap', 'padKeys'],
   sound: ['vol', 'music'],
-  video: ['fov', 'motion', 'graphics'],
+  video: ['fov', 'motion', 'graphics', 'replays'],
 };
 
 function drawSettings() {
@@ -535,10 +607,16 @@ function drawSettings() {
     const { min, max } = el[key];
     el[key].style.setProperty('--at', `${((settings[key] - +min) / (+max - +min)) * 100}%`);
     const out = el[key].nextElementSibling as HTMLOutputElement;
-    out.textContent = key === 'fov' ? `${settings.fov}°` : key === 'vol' || key === 'music' || key === 'motion' ? `${Math.round(settings[key] * 100)}%` : settings[key].toFixed(2);
+    out.textContent = key === 'fov' ? `${settings.fov}°` : key === 'vol' || key === 'music' || key === 'motion' || key === 'touchSize' ? `${Math.round(settings[key] * 100)}%` : settings[key].toFixed(2);
   }
   el.invertY.checked = settings.invertY;
+  el.aimHelp.checked = settings.aimHelp;
+  el.vibrate.checked = settings.vibrate;
+  el.padSwap.checked = settings.padSwap;
+  el.padNames.value = settings.padNames;
+  drawPad();
   el.graphics.value = settings.graphics;
+  el.replays.checked = settings.replays;
   el.keys.replaceChildren(
     ...ACTIONS.map(([action, label]) => {
       const b = row('button', waiting === action ? 'Press a key' : keyName(keyFor(action))) as HTMLButtonElement;
@@ -559,10 +637,18 @@ for (const key of SLIDERS) {
 // A click at the new volume, so it can be judged
 el.vol.addEventListener('change', () => play('click'));
 
-el.invertY.addEventListener('change', () => {
-  settings.invertY = el.invertY.checked;
+el.padNames.addEventListener('change', () => {
+  settings.padNames = el.padNames.value;
   saveSettings();
+  drawPad();
 });
+
+for (const key of ['invertY', 'aimHelp', 'replays', 'vibrate', 'padSwap'] as const) {
+  el[key].addEventListener('change', () => {
+    settings[key] = el[key].checked;
+    saveSettings();
+  });
+}
 
 el.graphics.addEventListener('change', () => {
   settings.graphics = el.graphics.value as typeof settings.graphics;
@@ -571,7 +657,7 @@ el.graphics.addEventListener('change', () => {
 });
 
 function resetTab() {
-  for (const key of TABS[tab]) Object.assign(settings, { [key]: key === 'keys' ? {} : DEFAULTS[key] });
+  for (const key of TABS[tab]) Object.assign(settings, { [key]: key === 'keys' || key === 'padKeys' ? {} : DEFAULTS[key] });
   saveSettings();
   drawSettings();
   if (tab === 'video') applyQuality();
@@ -600,7 +686,7 @@ function stopRebinding() {
 
 function drawHelp() {
   const names = CALLABLE.map((_, i) => i + 1);
-  el.suitKeys.textContent = `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
+  el.suitKeys.replaceChildren(...(S.gamepad ? ['press its button'] : S.touch ? ['tap its button'] : ['press ', row('b', `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`)]));
   el.goal.textContent = `First to ${rules.kills} kills wins the round.`;
   el.suitList.replaceChildren(
     ...CALLABLE.map((id) => {
@@ -612,7 +698,36 @@ function drawHelp() {
     }),
   );
   const k = (code: string) => keyName(keyFor(code));
-  const list: [string, string][] = [
+  const fingers: [string, string][] = [
+    ['Left thumb', 'Move. Push all the way to sprint'],
+    ['Right thumb', 'Look. You can also drag from any button'],
+    ['Fire', 'Hold it, and drag to keep aiming'],
+    ['Aim', 'Tap for on, tap again for off'],
+    ['Jump', 'Jump twice, kick off walls. In a suit: take off, hold to rise'],
+    ['Slide, Dash', 'Slide on foot, dash in a suit'],
+    ['Flying', 'Stick forward all the way: fly fast where you look. Fire slows you down to shoot'],
+    ['Suits', 'The buttons show up at full charge'],
+    ['Scrap', 'Hold it to leave your suit for some charge'],
+    ['Your name', 'Tap it, top left, for what your weapons do'],
+    ['II', 'Menu, with everyone\'s score'],
+  ];
+  const b = buttonFor;
+  const pad: [string, string][] = [
+    ['Left stick', `Move. All the way sprints, and so does pressing it (${b('sprint')})`],
+    ['Right stick', 'Look'],
+    [b('fire'), 'Fire'],
+    [b('alt'), 'Aim, or second weapon'],
+    [b('jump'), 'Jump twice, kick off walls. In a suit: take off, hold to rise'],
+    [`${b('burst')} or ${b('burst2')}`, 'Slide on foot, dash in a suit'],
+    [b('ability'), 'Ability'],
+    [b('reload'), 'Reload'],
+    [b('swap'), 'Swap to the Piercer and back. In a suit, hold to scrap it'],
+    [`${b('sprint')} in the air`, 'Fly fast where you look. Fire slows you down to shoot'],
+    ['D-pad', CALLABLE.map((id) => `${b(id)} ${SUITS[id].name}`).join(', ')],
+    [`Hold ${b('info')}`, 'What your weapons do'],
+    [b('pause'), 'Pause'],
+  ];
+  const list: [string, string][] = S.gamepad ? pad : S.touch ? fingers : [
     [['KeyW', 'KeyA', 'KeyS', 'KeyD'].map(k).join(' '), 'Move'],
     ['Left click', 'Fire'],
     ['Right click', 'Aim, or second weapon'],
@@ -628,3 +743,17 @@ function drawHelp() {
   ];
   el.keyList.replaceChildren(...list.flatMap(([key, what]) => [row('dt', row('kbd', key)), row('dd', what)]));
 }
+
+// ---- phones: the keyboard covers half the screen, so the menu shrinks to what is left and keeps the box being typed in there
+
+const seen = window.visualViewport;
+function makeRoom() {
+  const typing = document.activeElement?.matches('input[type=text]') && !!seen && seen.height < innerHeight - 80;
+  el.menu.classList.toggle('typing', !!typing);
+  el.menu.style.height = typing ? `${seen!.height}px` : '';
+  el.menu.style.top = typing ? `${seen!.offsetTop}px` : '';
+  if (typing) document.activeElement!.scrollIntoView({ block: 'center' });
+}
+for (const type of ['resize', 'scroll']) seen?.addEventListener(type, makeRoom);
+el.menu.addEventListener('focusin', makeRoom);
+el.menu.addEventListener('focusout', makeRoom);
