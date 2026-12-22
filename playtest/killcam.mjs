@@ -281,6 +281,20 @@ async function solo(site) {
     const showing = () => until(p, () => watch.replay.show);
     const back = async () => (await p.evaluate(() => (exo.me.respawnAt = 0)), alive());
 
+    // Going down, before the replay
+    const height = () => p.evaluate(() => +(watch.scene.camera.position.y - exo.me.pos.y).toFixed(2));
+    const down = [];
+    for (const motion of [1, 0]) {
+      await p.evaluate((m) => (watch.settings.motion = m), motion);
+      await kill();
+      await until(p, () => exo.me.dead && exo.S.now - watch.deaths.at(-1).died > 0.57);
+      down.push(await height());
+      await alive();
+      await wait(200);
+    }
+    await p.evaluate(() => (watch.settings.motion = 1));
+    check(down[0] < 0.6 && down[1] > 1.3 && (await height()) > 1.3, `the view falls to ${down[0]} m, or stays at ${down[1]} m without camera motion, and is back up afterwards`);
+
     // Blowing yourself up, for real
     await p.evaluate(() => void exo.me.pos.set(34, 0, -10));
     await wait(1000);
@@ -348,7 +362,7 @@ async function solo(site) {
     const memory = async () => {
       await cdp.send('HeapProfiler.collectGarbage');
       const { usedSize } = await cdp.send('Runtime.getHeapUsage');
-      return p.evaluate(async (used) => ({ heap: +(used / 1e6).toFixed(1), ...watch.scene.renderer.info.memory }), usedSize);
+      return p.evaluate(async (used) => ({ heap: +(used / 1e6).toFixed(1), kept: watch.live ? [...watch.live].filter((g) => !g.userData.shared).length : 0, ...watch.scene.renderer.info.memory }), usedSize);
     };
     await p.evaluate(() => (watch.costs.length = 0));
     // Finished bodies are kept, one for each suit and colour: make them all first, so that only real growth counts
@@ -360,6 +374,17 @@ async function solo(site) {
           addOutline(v, color);
           disposeAvatar(v);
         }
+    });
+    // Shapes given to the graphics card and never freed, apart from the models' own cache
+    await p.evaluate(() => {
+      let proto = watch.scene.scene;
+      while (!Object.hasOwn(proto, 'addEventListener')) proto = Object.getPrototypeOf(proto);
+      const live = (watch.live = new Set());
+      const add = proto.addEventListener;
+      proto.addEventListener = function (type, f) {
+        if (type === 'dispose' && this.isBufferGeometry) live.add(this), add.call(this, 'dispose', () => live.delete(this));
+        return add.call(this, type, f);
+      };
     });
     const sizes = [];
     for (let i = 0; i <= 18; i++) {
@@ -373,7 +398,7 @@ async function solo(site) {
     }
     for (const s of sizes) console.log('       after 6 more deaths', JSON.stringify(s));
     const [, one, , three] = sizes;
-    check(three.geometries - one.geometries < 60 && three.textures - one.textures < 6 && three.heap - one.heap < 6, 'nothing piles up over many deaths');
+    check(three.kept - one.kept < 12 && three.textures - one.textures < 6 && three.heap - one.heap < 6, 'nothing piles up over many deaths');
     const costs = await p.evaluate(() => {
       const of = (n) => {
         const l = watch.costs.filter((c) => c[1] === n).map((c) => c[0]).sort((a, b) => a - b);

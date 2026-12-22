@@ -139,12 +139,44 @@ export const firstPerson = () => camOut < 0.5;
 /** How far the camera trails behind after walking up a step, so stairs feel like a slope. */
 let trail = 0;
 
+/** Going down: seconds since this player died, which side they fall to, and how far they are down, 0 to 1. */
+const fall = { t: 0, side: 1, k: 0 };
+/** Seconds until the view has come to rest. The replay takes over soon after, see replay.ts. */
+const FALL = 0.55;
+/** How high the eyes end up, and how far the head tips over. */
+const LYING = { eye: 0.34, roll: 0.42 };
+
+function goDown(dt: number) {
+  const down = me.dead && me.deployed;
+  if (down && !fall.t) fall.side = Math.random() < 0.5 ? -1 : 1;
+  fall.t = down ? fall.t + dt : 0;
+  // Slowly at first, as the knees give, and one small settle at the end. Without camera motion the view stays where it was
+  const k = Math.min(1, fall.t / FALL);
+  fall.k = (k * k * (3 - 2 * k) + Math.sin(THREE.MathUtils.clamp((fall.t - FALL) / 0.18, 0, 1) * Math.PI) * -0.035) * settings.motion;
+}
+
+/** The gun slips out of the hands, which go limp. */
+function dropGun() {
+  const { t, side } = fall;
+  const g = 2.6 * t * t;
+  viewGun.position.x += side * 0.12 * t;
+  viewGun.position.y += (0.25 * t - g) * NEAR;
+  viewGun.position.z -= 0.35 * t * NEAR;
+  viewGun.rotation.x -= 2.2 * t;
+  viewGun.rotation.z += side * 3.4 * t;
+  gun.hands.forEach((h, i) => {
+    h.group.position.x += (i ? -1 : 1) * 0.1 * t;
+    h.group.position.y -= 1.1 * t * t;
+  });
+}
+
 export function updateCamera() {
   camOut = pulledOut(me.suit, me.suitT);
   const fp = firstPerson();
   const dt = Math.min(1 / 30, Math.max(0, S.now - last.now));
   const ease = (rate: number) => 1 - Math.exp(-rate * dt);
   move(dt, ease);
+  goDown(dt);
   const fov = me.ads ? 46 : settings.fov - 10 * camOut;
   baseFov += (fov - baseFov) * ease(17);
   const wide = baseFov + pose.run * 5 + widen * settings.motion - zoom.step(dt);
@@ -172,13 +204,15 @@ export function updateCamera() {
     camPos.addScaledVector(tmp, dist);
   }
   camPos.y += dip.x * settings.motion + Math.abs(Math.sin(stride)) * 0.035 * walking * (1 - pose.aim * 0.8);
+  camPos.y -= (camPos.y - me.pos.y - LYING.eye) * fall.k;
   // Shaking rolls and nudges the camera but never turns it, so the crosshair stays true
   const s = fx.shake * fx.shake;
   const t = S.now;
   camPos.addScaledVector(right, wobble(t, 1) * s * 0.12);
   camPos.y += wobble(t, 2) * s * 0.12;
   camera.position.copy(camPos);
-  camera.rotation.set(me.pitch, me.yaw, wobble(t, 3) * s * 0.075 + lean.x * settings.motion);
+  // Lying down it looks along the ground, not into it
+  camera.rotation.set(THREE.MathUtils.lerp(me.pitch, 0.08, fall.k * 0.7), me.yaw, wobble(t, 3) * s * 0.075 + lean.x * settings.motion + fall.side * LYING.roll * fall.k);
 
   myHolder.position.copy(me.pos);
   myHolder.rotation.y = me.yaw;
@@ -193,10 +227,11 @@ export function updateCamera() {
   }
 
   // The view passes out through the helmet: hands and gun stay behind in the suit
-  viewGun.visible = fp && !me.dead && camOut < 0.12;
+  viewGun.visible = fp && (!me.dead || (fall.t > 0 && fall.t < 0.6)) && camOut < 0.12;
   if (viewGun.visible) poseGun();
   for (const h of gun.hands) h.group.visible = viewGun.visible;
   poseHands(gun, viewGun, NEAR, viewGun.visible);
+  if (viewGun.visible && me.dead) dropGun();
   visor.pose(me.suit === 'marine' || me.dead ? 0 : me.suitT, camOut, camera);
 }
 

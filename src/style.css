@@ -95,7 +95,7 @@ kbd { font: 600 13px/1.4 var(--display); }
 #suits.suited #cards { display: none; }
 
 #dead { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column;
-  font: 700 46px var(--display); background: rgba(120,10,10,.28); text-shadow: 0 2px 12px #000; }
+  font: 700 46px var(--display); background: radial-gradient(rgba(120,10,10,.06), rgba(120,10,10,.42)); text-shadow: 0 2px 12px #000; }
 #dead small { font: 16px 'Segoe UI', system-ui, sans-serif; margin-top: 8px; }
 #dead.on { display: flex; }
 
