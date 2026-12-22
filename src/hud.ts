@@ -1,13 +1,14 @@
 /** Everything drawn over the game in HTML. */
 import { SUITS, CALLABLE, KIT_INFO, PIERCER } from './suits.ts';
 import { inCore } from './world.ts';
-import { me, nameOf, standings, rules, S } from './state.ts';
+import { me, nameOf, remotes, standings, rules, S } from './state.ts';
 import { weaponsLocked, coreContested, enemySuits } from './combat.ts';
 import { gunOf, lastRounds, roundsIn } from './ammo.ts';
 import { play } from './sound.ts';
 import { el } from './dom.ts';
 import { keyFor, keyName } from './input.ts';
 import { buttonFor } from './gamepad.ts';
+import { icon, iconFor, type IconName } from './icons.ts';
 
 CALLABLE.forEach((id, i) => {
   const def = SUITS[id];
@@ -18,7 +19,7 @@ CALLABLE.forEach((id, i) => {
   kbd.textContent = String(i + 1);
   const b = document.createElement('b');
   b.textContent = def.name.toUpperCase();
-  card.append(kbd, b, document.createTextNode(def.role));
+  card.append(kbd, b, span(def.role), icon(id));
   el.cards.append(card);
 });
 
@@ -47,6 +48,8 @@ export function showInfo(on: boolean) {
   const title = document.createElement('h2');
   title.textContent = def.name.toUpperCase();
   title.style.color = '#' + def.color.toString(16).padStart(6, '0');
+  title.prepend(icon(me.suit));
+  el.info.style.setProperty('--c', def.armor ? title.style.color : '');
   const role = document.createElement('div');
   role.className = 'role';
   role.textContent = def.armor ? def.role + ' · ' + def.armor + ' armor' : def.role + ' · 100 health, no armor';
@@ -61,7 +64,8 @@ export function showInfo(on: boolean) {
     const name = document.createElement('b');
     name.textContent = k.name;
     body.append(name, span(S.touch && !S.gamepad && k.name === 'Aim' ? 'Tap to zoom in and tighten your spread, and again to stop.' : k.desc));
-    row.append(kbd, body);
+    // What a suit does by itself carries the suit's own icon
+    row.append(icon(iconFor(k.name) ?? me.suit), kbd, body);
     el.info.append(row);
   }
 }
@@ -99,9 +103,22 @@ export function warnBack() {
   play('hurt', { kind: 'back' });
 }
 
+/** What someone is wearing, by the name shown. */
+const suitOf = (name: string) => (name === me.name ? me.suit : [...remotes.values()].find((r) => r.name === name)?.suit);
+
 export function feed(text: string) {
   const row = document.createElement('div');
   row.textContent = text;
+  // 'A ▸ B' is a kill: between the names goes what A was wearing
+  const [killer, victim] = text.split(' ▸ ');
+  const suit = victim && suitOf(killer);
+  if (suit) {
+    const mark = icon(suit);
+    if (suit !== 'marine') mark.style.color = '#' + SUITS[suit].color.toString(16).padStart(6, '0');
+    row.replaceChildren(span(killer), mark, span(victim));
+    row.classList.add('kill');
+    if (killer === me.name || victim === me.name) row.classList.add(killer === me.name ? 'mine' : 'lost');
+  } else if (text.endsWith(' blew themselves up')) row.prepend(icon('blast'));
   el.feed.prepend(row);
   setTimeout(() => row.remove(), 6000);
   while (el.feed.children.length > 5) el.feed.lastChild!.remove();
@@ -179,6 +196,25 @@ export function span(text: string) {
   return s;
 }
 
+/** What the icons beside the health bars show now, so they are only drawn again when that changes. */
+let drawn = '';
+
+function drawIcons(gun: string) {
+  const def = SUITS[me.suit];
+  if (drawn === me.suit + gun) return;
+  drawn = me.suit + gun;
+  const put = (host: HTMLElement, name: IconName | undefined) => {
+    host.querySelector(':scope > .icon')?.remove();
+    if (name) host.prepend(icon(name));
+  };
+  put(el.suitname.parentElement!, me.suit);
+  put(el.arms, iconFor(gun));
+  put(el.swap, iconFor(me.held ? SUITS.marine.weapon.name : PIERCER.name));
+  put(el.sk2.parentElement!, iconFor(def.secondary.name));
+  put(el.skE.parentElement!, iconFor(def.ability.name));
+  el.suitname.parentElement!.style.setProperty('--c', me.suit === 'marine' ? '' : '#' + def.color.toString(16).padStart(6, '0'));
+}
+
 export function drawHud() {
   const def = SUITS[me.suit];
   const suited = me.suit !== 'marine';
@@ -188,6 +224,7 @@ export function drawHud() {
   const left = roundsIn(me);
   const busy = me.reloadT < 1;
   const few = !busy && (left === 0 || lastRounds(left - 1, gun) > 0);
+  drawIcons(gun.name);
   el.weapon.textContent = gun.name;
   el.ammo.textContent = String(left);
   el.mag.textContent = ` / ${gun.mag}`;
@@ -208,7 +245,10 @@ export function drawHud() {
   el.keyE.textContent = S.gamepad ? buttonFor('ability') : key('KeyE');
   el.hint.textContent = S.gamepad ? `Hold ${buttonFor('info')} for what these do. Press ${buttonFor('pause')} to pause.` : S.touch ? '' : `Hold ${key('F1')} for what these do. Esc for the menu.`;
   const skill = (node: HTMLElement, name: string, cd: number) => {
-    node.textContent = cd > 0 ? `${name} ${Math.ceil(cd)}s` : name;
+    node.textContent = name;
+    // The seconds left stand where the icon was
+    const wait = cd > 0 ? String(Math.ceil(cd)) : '';
+    if (node.parentElement!.dataset.cd !== wait) node.parentElement!.dataset.cd = wait;
     node.parentElement!.classList.toggle('cool', cd > 0);
   };
   skill(el.sk2, def.secondary.name, me.cd2);
