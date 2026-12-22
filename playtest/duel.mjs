@@ -49,8 +49,10 @@ try {
   check(both, `both screens show the reload: ${me.reloadT.toFixed(2)} and ${seen.reloadT.toFixed(2)}`);
   await shot(a, 'reloading');
   check(await until(async () => (await mine(a)).reloadT === 1 && !(await mine(a)).ammo.Carbine), 'and it fills the magazine');
-  await fire(a, 5200);
-  check(await until(async () => (await mine(a)).reloadT < 1, 800), 'an empty gun reloads by itself');
+  // Until it is empty, however long that takes on a busy computer
+  await a.mouse.down();
+  check(await until(async () => (({ reloadT, ammo }) => reloadT < 1 && ammo.Carbine === 0)(await mine(a)), 15000), 'an empty gun reloads by itself');
+  await a.mouse.up();
   await a.keyboard.press('KeyQ');
   check(await until(async () => (await mine(a)).held === 1 && (await other(b)).held === 1), 'both screens show the piercer in hand');
   check((await mine(a)).reloadT === 1, 'and swapping stopped the reload');
