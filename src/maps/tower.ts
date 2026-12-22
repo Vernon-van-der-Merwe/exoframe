@@ -59,6 +59,12 @@ p.block(-24, -6, 38, 39.2, 4, 16, PANEL, BLUE);
 p.block(-23, -21.8, 38, 39.2, 0, 4, STONE, BLUE);
 p.block(-8.2, -7, 38, 39.2, 0, 4, STONE, BLUE);
 
+// Screens to run along, leading from the districts to the core. Neighbours are one kick apart
+p.block(14, 25, -12.2, -11.4, 0, 6.5, PANEL, BLUE);
+p.block(23, 35, -5, -4.2, 0, 6.5, PANEL, BLUE);
+p.block(-10.8, -10, 17, 30, 0, 6.5, PANEL, BLUE);
+p.block(10.5, 11.3, 30, 42, 0, 6.5, PANEL, BLUE);
+
 // ---- East: terraces, three blocks stepping up from 7 to 14 to 22 m, all hollow
 p.room(48, 60, -20, 20, 0, 6.6, { w: [[-14, 3, 3], [-5, 4, 3.4]], n: [[54, 3, 3]], s: [[54, 3, 3]], e: null }, DECK, BLUE);
 p.room(60, 70, -20, 20, 0, 6.6, { w: [[-9, 3, 3], [4, 3, 3], [15, 3, 3]], n: [[65, 3, 3]], s: [[65, 3, 3]], e: null }, DECK, BLUE);

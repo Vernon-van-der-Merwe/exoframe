@@ -144,6 +144,8 @@ part.block(-20, -17, 30, 36, 0, 3.6, CLAY, SAND);
 part.block(-29, -25, 33, 37, 0, 30, BRICK, EMBER);
 part.block(27, 29, 30, 38, 0, 3.4, STEEL, EMBER);
 part.block(5, 7, 28, 30, 0, 14, BRICK, EMBER);
+// A screen to run along, from the far corner towards the hall
+part.block(31, 31.8, 40, 53, 0, 6.5, BRICK, SAND);
 part.room(-20, 14, 52, 62, 0, 5.5, { n: [[-14, 3, 3], [-2, 4, 3.4], [9, 3, 3]], s: [[-8, 3, 3], [5, 3, 3]], w: [[57, 3, 3]], e: [[57, 3, 3]] }, PLASTER, SAND);
 part.wall('z', -5, 52.5, 61.5, 0, 5.5, [[55, 3, 3]], PLASTER, SAND);
 part.wall('z', 5, 52.5, 61.5, 0, 5.5, [[59, 3, 3]], PLASTER, SAND);

@@ -12,6 +12,7 @@ import { suitFx, dropField } from './skills.ts';
 import { recoil } from './animate.ts';
 import { showMySuit } from './view.ts';
 import { play } from './sound.ts';
+import { smooth } from './smooth.ts';
 
 export function send(name: string, data: unknown) {
   if (S.online) RPC.call(name, data, RPC.Mode.OTHERS).catch(() => {});
@@ -78,7 +79,7 @@ function admitPeople() {
     // Name and colour come separately and can be late. They are repeated, so wait: a fighter keeps the ones it starts with
     const who = whoOf(p);
     if (!who) continue;
-    addFighter(id, who.name || 'Pilot', who.color, false, () => p.getState('s') as number[] | undefined, () => sharedBy(p));
+    addFighter(id, who.name || 'Pilot', who.color, false, smooth(() => p.getState('s') as number[] | undefined, () => S.now), () => sharedBy(p));
   }
 }
 
