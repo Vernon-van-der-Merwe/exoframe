@@ -47,9 +47,9 @@ export function showInfo(on: boolean) {
   const def = SUITS[me.suit];
   const title = document.createElement('h2');
   title.textContent = def.name.toUpperCase();
-  title.style.color = '#' + def.color.toString(16).padStart(6, '0');
+  title.style.color = def.armor ? '#' + def.color.toString(16).padStart(6, '0') : '';
   title.prepend(icon(me.suit));
-  el.info.style.setProperty('--c', def.armor ? title.style.color : '');
+  el.info.style.setProperty('--c', title.style.color);
   const role = document.createElement('div');
   role.className = 'role';
   role.textContent = def.armor ? def.role + ' · ' + def.armor + ' armor' : def.role + ' · 100 health, no armor';

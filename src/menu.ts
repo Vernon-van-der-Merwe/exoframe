@@ -393,7 +393,7 @@ function showCrew(stage: Stage) {
   // The same picture whatever field of view is set, smaller where the menu leaves little room
   const menu = innerWidth * 0.06 + 480;
   const free = Math.max(innerWidth * 0.4, innerWidth - menu);
-  const tall = Math.tan((25 * Math.PI) / 180) / Math.min(1, free / innerHeight / 1.15);
+  const tall = Math.tan((25 * Math.PI) / 180) / Math.min(1, free / innerHeight / 1.35);
   const zoom = Math.tan((camera.fov * Math.PI) / 360) / tall;
   if (Math.abs(camera.zoom - zoom) > 0.001) {
     camera.zoom = zoom;
