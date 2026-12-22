@@ -287,7 +287,7 @@ async function solo(site) {
     for (const motion of [1, 0]) {
       await p.evaluate((m) => (watch.settings.motion = m), motion);
       await kill();
-      await until(p, () => exo.me.dead && exo.S.now - watch.deaths.at(-1).died > 0.57);
+      await until(p, () => exo.me.dead && exo.S.now - watch.deaths.at(-1)?.died > 0.57);
       down.push(await height());
       await alive();
       await wait(200);
