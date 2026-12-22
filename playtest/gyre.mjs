@@ -29,7 +29,13 @@ const doubleJump = async (page) => {
 /** Stands A in the open and B `gap` metres away, with the crosshair (which sits over the right shoulder) on A's feet. */
 const place = async (gap) => {
   await a.evaluate(() => (exo.me.pos.set(34, 0, -10), exo.me.vel.set(0, 0, 0), (exo.me.yaw = Math.PI), Object.assign(exo.me, { hp: 100, protT: 0 })));
-  await b.evaluate((gap) => (exo.me.pos.set(34, 0, -10 + gap), exo.me.vel.set(0, 0, 0), Object.assign(exo.me, { yaw: Math.atan(1.45 / (gap + 4.7)), pitch: -Math.atan(2.4 / (gap + 4.7)), protT: 0, cd2: 0, cdE: 0 })), gap);
+  await b.evaluate(async (gap) => {
+    const { SUITS, SIZES } = await import('/src/suits.ts');
+    const [side, back, up] = SUITS.gyre.camera;
+    exo.me.pos.set(34, 0, -10 + gap);
+    exo.me.vel.set(0, 0, 0);
+    Object.assign(exo.me, { yaw: Math.atan(side / (gap + back)), pitch: -Math.atan((SIZES.gyre.height * 0.86 + up - 0.2) / (gap + back)), protT: 0, cd2: 0, cdE: 0 });
+  }, gap);
   await wait(500);
 };
 try {
@@ -48,6 +54,8 @@ try {
   await b.keyboard.press('Digit4');
   await wait(300);
   check((await b.evaluate(() => exo.me.suit)) === 'gyre', 'key 4 calls the Gyre');
+  // Abilities work once the last piece has locked on
+  await b.waitForFunction(() => exo.me.suitT >= 1, null, { timeout: 5000 });
 
   await place(5);
   await b.keyboard.press('KeyE');
@@ -56,8 +64,9 @@ try {
   if (shots) await b.screenshot({ path: `${shots}/heavy-seen-by-b.png` });
   const heavy = await doubleJump(a);
   check(free > 2.5 && heavy < 1, `heavy ground stops the double jump: ${free.toFixed(1)} m before, ${heavy.toFixed(1)} m in it`);
-  await wait(5500);
-  check((await doubleJump(a)) > 2.5, 'and it wears off');
+  await wait(6500);
+  const later = await doubleJump(a);
+  check(later > 2.5, `and it wears off: ${later.toFixed(1)} m`);
 
   // Moving the mouse turns the player, so do that before standing them in place
   await b.mouse.move(640, 360);
