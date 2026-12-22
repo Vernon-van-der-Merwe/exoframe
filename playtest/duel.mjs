@@ -59,7 +59,8 @@ try {
   // ---- a suit against someone on foot. B wears a Bastion and A stands behind it, then in front
   await b.evaluate(() => (exo.me.charge = 100));
   await b.keyboard.press('Digit2');
-  check(await until(async () => (await mine(b)).suitT === 1 && (await other(a)).suit === 'bastion', 5000), 'key 2 calls the Bastion, seen on both screens');
+  // On a busy computer the game runs slower than the clock: at 10 frames a second a suit takes three times as long
+  check(await until(async () => (await mine(b)).suitT === 1 && (await other(a)).suit === 'bastion', 12000), 'key 2 calls the Bastion, seen on both screens');
   await a.evaluate(() => (exo.me.charge = 0));
   const before = await mine(a);
   await wait(2000);
