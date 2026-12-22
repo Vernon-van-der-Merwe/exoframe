@@ -39,6 +39,7 @@ const COMIC = `
 
   vec3 scene(vec2 uv){ return texture2D(src, uv).rgb; }
   float light(vec3 c){ return sqrt(min(dot(c, vec3(.299, .587, .114)), 4.)); }
+  vec3 lamp(vec3 c){ float l = max(c.r, max(c.g, c.b)); return c * smoothstep(1., 2.2, l) / (1. + l * .25); }
 
   ${HALO}
 
@@ -56,7 +57,11 @@ const COMIC = `
     #ifdef BARE
       // No glow to read from: a few looks around do for the lightness
       vec2 o = px * 2.;
-      float around = (light(here) + light(scene(vUv + vec2(o.x, -o.y))) + light(scene(vUv + o)) + light(scene(vUv - o)) + light(scene(vUv + vec2(-o.x, o.y)))) * .2;
+      vec3 e = scene(vUv + vec2(o.x, -o.y)), f = scene(vUv + o), h = scene(vUv - o), i = scene(vUv + vec2(-o.x, o.y));
+      float around = (light(here) + light(e) + light(f) + light(h) + light(i)) * .2;
+      // Lamps shine a little on what is next to them, and keep their colour instead of turning white
+      c += (lamp(e) + lamp(f) + lamp(h) + lamp(i)) * .12;
+      c *= min(1., 1.6 / max(max(c.r, c.g), max(c.b, .01)));
     #else
       vec4 aura = texture2D(glow, vUv);
       float around = aura.a;
@@ -186,7 +191,8 @@ export class Post {
     vec3 s(vec2 o){ return texture2D(page, vUv + o * px).rgb; }
     void main(){
       vec3 m = s(vec2(0.));
-      float nw = l(s(vec2(-1., 1.))), ne = l(s(vec2(1., 1.))), sw = l(s(vec2(-1., -1.))), se = l(s(vec2(1., -1.))), c = l(m);
+      // Between four pixels each, so small windows, stars and dots stay round instead of growing arms
+      float nw = l(s(vec2(-.5, .5))), ne = l(s(vec2(.5, .5))), sw = l(s(vec2(-.5, -.5))), se = l(s(vec2(.5, -.5))), c = l(m);
       float lo = min(c, min(min(nw, ne), min(sw, se))), hi = max(c, max(max(nw, ne), max(sw, se)));
       vec2 dir = vec2((sw + se) - (nw + ne), (nw + sw) - (ne + se));
       dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + max((nw + ne + sw + se) * .03, .008)), -8., 8.);
