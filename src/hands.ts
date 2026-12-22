@@ -5,6 +5,7 @@ import type { Move } from './moves.ts';
 import { me, S } from './state.ts';
 import { GAUNTLETS, SUITS } from './suits.ts';
 import { mix, ramp } from './legs.ts';
+import { reloading, SWAPPED, swapping, type Reloading } from './reloads.ts';
 
 type V3 = [number, number, number];
 /** A hand off the weapon: where the hand and the elbow are, as seen from the eye. Right, up, and back. */
@@ -41,6 +42,25 @@ let last = 0;
 let shown = -9;
 let thrown = -9;
 let hidden = true;
+/** which gun is in the hands, and when that last changed */
+let held = 0;
+let swapped = -9;
+let load: Reloading;
+const target = new THREE.Vector3();
+
+/** Which gun is seen right now: a swap shows the old one until it is down. */
+const heavyNow = () => (S.now - swapped < SWAPPED ? !held : !!held);
+/** Where the shot leaves the gun on screen. */
+export const muzzleOf = (gun: Gun) => (heavyNow() ? gun.lance.muzzle : gun.muzzle);
+
+/** The part a reload throws away, for where the empty one falls from. */
+export const spentOf = (gun: Gun) => (heavyNow() ? gun.lance.dart : gun.mag.children[0]);
+
+/** Where the left hand goes in a reload, in the gun's space: the magazine, the bolt or breech, and the elbow behind it. */
+const CARBINE = { mag: [-0.004, -0.2, -0.045] as V3, bolt: [-0.055, 0.03, 0.0] as V3 };
+const LANCE = { mag: [-0.01, 0.0, 0.2] as V3, bolt: [-0.05, 0.07, 0.24] as V3 };
+/** How both hands hold the lance. */
+const HOLD: [V3, V3] = [[0.026, -0.098, 0.12], [0, -0.1, -0.24]];
 
 export const throwHand = () => void (thrown = S.now);
 
@@ -60,8 +80,19 @@ export function poseHands(gun: Gun, holder: THREE.Object3D, scale: number, visib
     hidden = true;
     return;
   }
-  if (hidden) shown = S.now;
+  if (hidden) {
+    shown = S.now;
+    held = me.held;
+    swapped = -9;
+  }
   hidden = false;
+  if (me.held !== held) {
+    held = me.held;
+    swapped = S.now;
+  }
+  load = reloading(me.reloadT);
+  const heavy = heavyNow();
+  const calmed = 1 - load.busy;
   const age = S.now - thrown;
   const throwing = age < 0.55 ? ramp(age, -0.02, 0.05) * (1 - ramp(age, 0.3, 0.55)) : 0;
   // Shooting brings the weapon straight back up
@@ -81,10 +112,24 @@ export function poseHands(gun: Gun, holder: THREE.Object3D, scale: number, visib
   };
   const calm = busy ? 0.25 : 1;
   w.calm = mix(w.calm ?? 1, calm, 1 - Math.exp(-18 * dt));
-  for (const n of MOVED) if (GUN[n]) put(GUN[n]!, w[n] * w.calm);
+  for (const n of MOVED) if (GUN[n]) put(GUN[n]!, w[n] * w.calm * (1 - load.busy * 0.8));
+  // Rides higher and closer than the carbine, on the shoulder
+  if (heavy && !me.ads) put([[0.02, 0.03, 0.06], [0, 0.02, 0]], 1);
+  const jolt = load.click;
+  put(heavy ? [[0, -0.05 - jolt * 0.02, -0.2 - jolt * 0.03], [0.08, 0.32, 0.12]] : [[0.02, 0.04 + jolt * 0.025, 0.02], [0.3 - jolt * 0.06, 0.12, -0.5 + jolt * 0.05]], load.busy);
+  put([[0.03, -0.24, 0.08], [-0.65, 0.3, -0.3]], swapping(S.now - swapped));
   put(GUN.throw!, throwing);
   put([[0.05, -0.34, 0.1], [-0.9, 0.5, -0.5]], Math.max(draw, away));
-  gun.group.visible = away < 0.98;
+  gun.group.visible = away < 0.98 && !heavy;
+  gun.lance.group.visible = away < 0.98 && heavy;
+  gun.mag.visible = gun.lance.dart.visible = load.shown;
+  gun.mag.position.set(-load.out * 0.05, -load.out * 0.34, load.out * 0.09);
+  gun.mag.rotation.x = load.out * 0.3;
+  gun.bolt.position.z = Math.max(gun.bolt.position.z, load.pull * 0.065);
+  gun.lance.breech.rotation.x = load.open * -1.25;
+  gun.lance.dart.position.set(-load.out * 0.08, 0.008 - load.out * 0.1, 0.12 + load.out * 0.2);
+  // Dark until there is a dart in it
+  gun.lance.coils.color.setHex(0xff5ad1).multiplyScalar(load.busy || me.nextShot > S.now + 0.7 ? 0.25 + load.click * 2 : 1.5 + Math.sin(S.now * 5) * 0.2);
 
   // The left hand leaves the carbine for walls, ledges, balance and throws
   hand.set(0, 0, 0);
@@ -92,13 +137,15 @@ export function poseHands(gun: Gun, holder: THREE.Object3D, scale: number, visib
   let roll = 0;
   let free = 0;
   const add = (f: Free, k: number) => {
-    if (!k) return;
+    if (k < 0.001) return;
     free += k;
     hand.add(p.set(...f[0]).multiplyScalar(k));
     elbow.add(p.set(...f[1]).multiplyScalar(k));
     roll += f[2] * k;
   };
-  for (const n of MOVED) if (LEFT[n]) add(LEFT[n]!, w[n] * w.calm * (n === ('slide' as Move) ? 0.9 : 1));
+  for (const n of MOVED) if (LEFT[n]) add(LEFT[n]!, w[n] * w.calm * calmed * (n === ('slide' as Move) ? 0.9 : 1));
+  // Down out of sight for the next magazine
+  if (load.pouch) add([[-0.3, -0.62, -0.3], [-0.55, -0.9, 0.05], 0], load.pouch);
   if (throwing) {
     const k = ramp(age, 0.03, 0.15);
     add(LEFT.throw0!, throwing * (1 - k) * 4);
@@ -115,8 +162,33 @@ export function poseHands(gun: Gun, holder: THREE.Object3D, scale: number, visib
 function place(gun: Gun, i: 0 | 1, holder: THREE.Object3D, scale: number, free: number, roll: number, away: number) {
   const h = gun.hands[i];
   const { group } = h;
-  group.position.copy(h.rest).multiplyScalar(scale).applyQuaternion(holder.quaternion).add(holder.position);
+  const heavy = heavyNow();
+  target.copy(h.rest);
+  if (heavy) target.set(...HOLD[i]);
+  // The left hand goes to the magazine and moves with it, then works the bolt
+  const kit = heavy ? LANCE : CARBINE;
+  const at = i ? load.mag + load.bolt : 0;
+  if (at > 0.001) {
+    const mag = heavy ? gun.lance.dart.position : gun.mag.position;
+    p.set(...kit.mag).add(mag);
+    if (heavy) p.sub(DART);
+    target.lerp(p, load.mag);
+    p.set(...kit.bolt);
+    p.z += load.pull * 0.07;
+    if (heavy) p.y += load.open * 0.12;
+    target.lerp(p, load.bolt);
+  }
+  group.position.copy(target).multiplyScalar(scale).applyQuaternion(holder.quaternion).add(holder.position);
   group.quaternion.copy(holder.quaternion);
+  if (at > 0.001) {
+    // The arm comes from the lower left whatever the gun does
+    p.copy(group.position).divideScalar(scale);
+    save.copy(hand);
+    hand.copy(p);
+    aim(h, elbowAt, 0.5);
+    hand.copy(save);
+    group.quaternion.slerp(q2, Math.min(1, at));
+  }
   group.scale.setScalar(scale);
   if (free > 0.001) {
     hand.divideScalar(free);
@@ -136,10 +208,14 @@ function place(gun: Gun, i: 0 | 1, holder: THREE.Object3D, scale: number, free: 
     group.position.lerp(p.copy(hand).multiplyScalar(scale), away);
     group.quaternion.slerp(q2, away);
   }
-  const open = free > 0.45 || away > 0.3;
+  const open = (free > 0.45 && !(i && load.busy)) || away > 0.3;
   h.open.visible = open && !h.glove.visible;
   h.shut.visible = !open && !h.glove.visible;
 }
+
+const DART = new THREE.Vector3(0, 0.008, 0.12);
+const elbowAt = new THREE.Vector3(-0.3, -0.62, -0.12);
+const save = new THREE.Vector3();
 
 /** The turn that points a hand's arm at an elbow, into `q2`. */
 function aim(h: Hand, at: THREE.Vector3, roll: number) {

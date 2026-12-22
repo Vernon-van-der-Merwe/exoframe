@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { HITBOX, SUITS, type SuitId } from './suits';
 import { assemble, ball, barrel, block, Body, hoop, plate, skin, tube, type Baked, type Dims, type Rig, type V3 } from './rig';
+import type { Reloading } from './reloads';
 
 // ---- characters. Everything is placed as they stand at rest, facing -Z with their feet at the origin.
 // Suits are drawn over the marine's own body, so there is always a person inside.
@@ -65,7 +66,33 @@ function marine(tint: number): Body {
   b.add('carbine', block(0.05, 0.11, 0.2, { top: [1, 0.8] }), DARK, [0.13, 1.29, -0.02]);
   b.add('carbine', barrel(0.016, 0.02, 0.36, 6), STEEL, [0.13, 1.335, -0.64]);
   b.add('carbine', barrel(0.028, 0.028, 0.1, 6), DARK, [0.13, 1.335, -0.8]);
-  b.add('carbine', block(0.04, 0.17, 0.075), DARK, [0.13, 1.2, -0.29], [0.2, 0, 0]);
+  b.joint('mag', 'carbine', [0.13, 1.2, -0.29]);
+  b.add('mag', block(0.04, 0.17, 0.075), DARK, [0.13, 1.2, -0.29], [0.2, 0, 0]);
+  b.add('mag', block(0.042, 0.03, 0.08, { bevel: 0.008 }), tint, [0.13, 1.115, -0.307], [0.2, 0, 0]);
+  // The other gun, against suits: a long coil lance fired from the shoulder. Whichever is not in hand rides on the back
+  b.joint('piercer', 'aim', [0.15, 1.43, -0.2]);
+  b.joint('breech', 'piercer', [0.15, 1.5, 0.06]);
+  b.joint('dart', 'piercer', [0.15, 1.45, 0.12]);
+  const lance = (joint: string, put: (at: V3) => V3, rot: V3) => {
+    const part = (geo: THREE.BufferGeometry, color: number, at: V3, glow = false) => b.add(joint, geo, color, put(at), rot, glow);
+    part(block(0.085, 0.1, 0.34, { bevel: 0.02 }), 0x39424f, [0.15, 1.44, -0.12]);
+    part(barrel(0.024, 0.028, 0.66, 8), STEEL, [0.15, 1.45, -0.6]);
+    for (const x of [-0.034, 0.034]) part(block(0.016, 0.05, 0.62, { bevel: 0.006 }), DARK, [0.15 + x, 1.45, -0.56]);
+    for (const z of [-0.36, -0.54, -0.72]) part(barrel(0.05, 0.05, 0.035, 8), WHITE, [0.15, 1.45, z]);
+    part(block(0.02, 0.012, 0.5, { bevel: 0.004 }), 0xff5ad1, [0.15, 1.487, -0.55], true);
+    part(block(0.05, 0.05, 0.14, { bevel: 0.012 }), DARK, [0.2, 1.52, -0.12]);
+  };
+  lance('piercer', (at) => at, [0, 0, 0]);
+  b.add('piercer', block(0.035, 0.12, 0.05), DARK, [0.15, 1.35, -0.16], [-0.2, 0, 0]);
+  b.add('piercer', block(0.035, 0.09, 0.05), DARK, [0.15, 1.36, -0.46]);
+  b.add('breech', block(0.09, 0.09, 0.15, { bevel: 0.02 }), 0x39424f, [0.15, 1.45, 0.12]);
+  b.add('dart', barrel(0.004, 0.022, 0.2, 7), 0xff5ad1, [0.15, 1.45, 0.02], [0, 0, 0], true);
+  // On the back: turned upright, muzzle down
+  b.joint('slungP', 'chest', [-0.17, 1.3, 0.24]);
+  lance('slungP', ([x, y, z]) => [-0.19 + (x - 0.15) - (z + 0.25) * 0.3, 1.3 + (z + 0.25) * 0.94, 0.27 + (y - 1.45)], [-Math.PI / 2, 0, 0.31]);
+  b.joint('slungC', 'chest', [-0.17, 1.3, 0.24]);
+  b.add('slungC', block(0.055, 0.5, 0.1), 0x2f343c, [-0.19, 1.28, 0.27], [0, 0, 0.31]);
+  b.add('slungC', block(0.03, 0.36, 0.03), STEEL, [-0.06, 0.88, 0.27], [0, 0, 0.31]);
   b.add('carbine', block(0.035, 0.05, 0.13), DARK, [0.13, 1.4, -0.27]);
   for (const x of [0.12, -0.12]) b.jet('back', 'chest', [x, 1.05, 0.23], 0.55, 0xffa040, -0.5);
   return b;
@@ -185,6 +212,10 @@ function kestrel(tint: number): Body {
   b.add('gun', block(0.02, 0.02, 0.52, { bevel: 0.006 }), 0x7fe3ff, [gx, 1.258, -0.55], [0, 0, 0], true);
   for (const x of [-0.022, 0.022]) b.add('gun', block(0.014, 0.05, 0.44, { bevel: 0.005 }), STEEL, [gx + x, 1.258, -0.61]);
   b.add('gun', block(0.2, 0.034, 0.045, { bevel: 0.01 }), DARK, [0.2, 1.215, -0.42], [0, 0.12, 0]);
+  // A power cell, pushed up into the grip
+  b.joint('mag', 'gun', [gx, 1.17, -0.25], { loose: true });
+  b.add('mag', block(0.05, 0.13, 0.09, { top: [0.9, 0.9], bevel: 0.014 }), WHITE, [gx, 1.15, -0.25]);
+  b.add('mag', block(0.054, 0.07, 0.05, { bevel: 0.01 }), 0x7fe3ff, [gx, 1.14, -0.25], [0, 0, 0], true);
   b.piece('helm', 'head', [0, 1.65, 0.02], 0.73, 0, [0, 1, 0.5]);
   b.add('helm', block(0.17, 0.18, 0.2, { top: [0.76, 0.8], bevel: 0.038 }), c, [0, 1.655, 0.02]);
   b.pair('helm', () => block(0.026, 0.09, 0.12, { top: [0.6, 0.8], bevel: 0.008 }), WHITE, [0.085, 1.625, 0.02], [0, 0, 0.1]);
@@ -193,7 +224,8 @@ function kestrel(tint: number): Body {
   b.add('mask', block(0.11, 0.075, 0.06, { top: [1.25, 1.2], shift: [0, 0.01], bevel: 0.016 }), DARK, [0, 1.572, -0.075]);
   b.add('mask', block(0.15, 0.034, 0.04, { bevel: 0.012 }), 0xa9f1ff, [0, 1.627, -0.09], [0, 0, 0], true);
   b.add('mask', block(0.135, 0.05, 0.11, { top: [0.6, 0.7], shift: [0, 0.035], bevel: 0.013 }), WHITE, [0, 1.672, -0.082], [-0.25, 0, 0]);
-  b.extra = (r, dt) => {
+  b.extra = (r, dt, load) => {
+    dropCell(r, load);
     const e = 1 - Math.exp(-9 * dt);
     const w = r.w;
     const want = Math.max(w.fly, r.air * 0.7, w.brake, w.over, w.salvo);
@@ -203,7 +235,7 @@ function kestrel(tint: number): Body {
     for (const s of [1, -1]) {
       const n = s > 0 ? 'R' : 'L';
       const shake = Math.sin(r.at * 31 + s) * 0.02 * w.fly;
-      const up = open * 0.2 - fold * 0.75 + w.brake * 0.35 + w.salvo * 0.3 + shake - s * bank;
+      const up = open * 0.2 - fold * 0.75 + w.brake * 0.35 + w.salvo * 0.3 + w.over * 0.32 + shake - s * bank;
       r.bones['wing' + n].rotation.set(0, s * (-1.15 + open * 1.05 - fold * 0.35), s * (-0.45 + up), 'YXZ');
       r.bones['blade' + n].rotation.z = s * (0.42 - open * 0.62 + fold * 0.2);
       r.bones['quill' + n].rotation.z = s * (0.8 - open * 1.25 + fold * 0.4);
@@ -282,6 +314,10 @@ function bastion(tint: number): Body {
     b.add('gun', barrel(0.027, 0.027, 0.3, 7), STEEL, [0.38 + Math.cos(a) * 0.05, 1.13 + Math.sin(a) * 0.05, -0.65]);
   }
   b.add('gun', barrel(0.088, 0.088, 0.036, 10), DARK, [0.38, 1.13, -0.72]);
+  // The shell drum hangs under it
+  b.joint('mag', 'gun', [0.34, 0.99, -0.27], { loose: true });
+  b.add('mag', barrel(0.1, 0.1, 0.18, 10), deep, [0.34, 0.99, -0.27]);
+  b.add('mag', barrel(0.055, 0.055, 0.2, 8), STEEL, [0.34, 0.99, -0.27]);
   b.piece('helm', 'head', [0, 1.65, 0.02], 0.73, 0, [0, 1, 0.5]);
   b.add('helm', block(0.2, 0.17, 0.21, { top: [0.76, 0.78], bevel: 0.036 }), c, [0, 1.655, 0.01]);
   b.add('helm', block(0.04, 0.034, 0.18, { bevel: 0.012 }), tint, [0, 1.744, 0.01]);
@@ -289,7 +325,8 @@ function bastion(tint: number): Body {
   b.add('mask', block(0.18, 0.08, 0.07, { top: [1.05, 1], bevel: 0.02 }), deep, [0, 1.57, -0.09]);
   b.add('mask', block(0.18, 0.05, 0.05, { bevel: 0.014 }), DARK, [0, 1.632, -0.092]);
   b.add('mask', block(0.14, 0.022, 0.02, { bevel: 0.007 }), 0xffd9a0, [0, 1.632, -0.116], [0, 0, 0], true);
-  b.extra = (r, dt) => {
+  b.extra = (r, dt, load) => {
+    dropCell(r, load);
     const e = 1 - Math.exp(-14 * dt);
     const brace = Math.max(r.w.fort, r.w.siege, r.w.slam, r.landT < 0.5 ? r.landed * 0.8 : 0, r.air * 0.3);
     r.aux.brace = (r.aux.brace ?? 0) + (brace - (r.aux.brace ?? 0)) * e;
@@ -361,8 +398,10 @@ function wraith(tint: number): Body {
   }
   b.piece('gun', 'aim', [0.27, 1.17, -0.3], 0.55, 0, [0.7, -0.2, -1]);
   b.add('gun', block(0.075, 0.11, 0.3, { bevel: 0.022 }), ink, [0.27, 1.17, -0.24]);
-  b.add('gun', block(0.15, 0.065, 0.25, { bevel: 0.018 }), STEEL, [0.27, 1.195, -0.47]);
-  b.add('gun', block(0.12, 0.03, 0.016, { bevel: 0.005 }), seam, [0.27, 1.195, -0.6], [0, 0, 0], true);
+  // The barrels hinge down to take new shells
+  b.joint('mag', 'gun', [0.27, 1.15, -0.36], { loose: true });
+  b.add('mag', block(0.15, 0.065, 0.25, { bevel: 0.018 }), STEEL, [0.27, 1.195, -0.47]);
+  b.add('mag', block(0.12, 0.03, 0.016, { bevel: 0.005 }), seam, [0.27, 1.195, -0.6], [0, 0, 0], true);
   b.add('gun', block(0.17, 0.034, 0.05, { bevel: 0.01 }), ink, [0.18, 1.145, -0.39], [0, 0.1, 0]);
   // Hood: a peaked cowl, then a blade of a mask with two bright eyes
   b.piece('helm', 'head', [0, 1.65, 0.02], 0.73, 0, [0, 1, 0.5]);
@@ -372,7 +411,8 @@ function wraith(tint: number): Body {
   b.piece('mask', 'head', [0, 1.6, -0.08], 0.79, 0.28, [0, 0.4, -1]);
   b.add('mask', block(0.08, 0.14, 0.05, { top: [1.6, 1.2], bevel: 0.015 }), ink, [0, 1.6, -0.072]);
   b.pair('mask', () => block(0.04, 0.016, 0.014, { bevel: 0.004 }), seam, [0.031, 1.625, -0.101], [0, 0, 0.32], true);
-  b.extra = (r, dt) => {
+  b.extra = (r, dt, load) => {
+    r.bones.mag.rotation.x = -1.05 * load.open;
     const drag = Math.min(1.35, 0.1 + Math.max(0, r.vel.z) * 0.06 + Math.max(0, -r.vel.y) * 0.05 + r.w.dash * 0.6 + r.w.brake * 0.5);
     for (const s of [1, -1]) {
       const n = s > 0 ? 'R' : 'L';
@@ -445,9 +485,11 @@ function gyre(tint: number): Body {
   }
   b.piece('gun', 'aim', [0.32, 1.17, -0.3], 0.55, 0, [0.7, -0.2, -1]);
   b.add('gun', block(0.11, 0.12, 0.34, { bevel: 0.03 }), shell, [0.32, 1.17, -0.26]);
-  b.add('gun', block(0.38, 0.06, 0.12, { bevel: 0.02 }), c, [0.32, 1.185, -0.46]);
-  b.add('gun', block(0.33, 0.02, 0.02, { bevel: 0.006 }), light, [0.32, 1.185, -0.525], [0, 0, 0], true);
-  for (const s of [1, -1]) b.add('gun', block(0.046, 0.08, 0.2, { top: [0.7, 0.7], bevel: 0.013 }), DARK, [0.32 + s * 0.18, 1.185, -0.5]);
+  // The blade head comes loose, turns over by itself and settles back, charged
+  b.joint('mag', 'gun', [0.32, 1.185, -0.47], { loose: true });
+  b.add('mag', block(0.38, 0.06, 0.12, { bevel: 0.02 }), c, [0.32, 1.185, -0.46]);
+  b.add('mag', block(0.33, 0.02, 0.02, { bevel: 0.006 }), light, [0.32, 1.185, -0.525], [0, 0, 0], true);
+  for (const s of [1, -1]) b.add('mag', block(0.046, 0.08, 0.2, { top: [0.7, 0.7], bevel: 0.013 }), DARK, [0.32 + s * 0.18, 1.185, -0.5]);
   b.piece('helm', 'head', [0, 1.65, 0.02], 0.73, 0, [0, 1, 0.5]);
   b.add('helm', ball(0.12, 2).scale(0.92, 0.98, 1), c, [0, 1.65, 0.015]);
   b.pair('helm', () => tube(0.038, 0.038, 0.034, 10), tint, [0.104, 1.63, 0.02], [0, 0, Math.PI / 2]);
@@ -456,8 +498,12 @@ function gyre(tint: number): Body {
   b.add('mask', ball(0.09, 2).scale(1, 1.05, 0.6), DARK, [0, 1.615, -0.062]);
   b.add('mask', tube(0.028, 0.028, 0.02, 12), light, [0.028, 1.635, -0.113], [Math.PI / 2, 0, 0], true);
   b.pair('mask', () => tube(0.009, 0.009, 0.014, 8), light, [0.021, 1.585, -0.109], [Math.PI / 2, 0, 0], true);
-  b.extra = (r, dt) => {
+  b.extra = (r, dt, load) => {
     const w = r.w;
+    const { mag } = r.bones;
+    mag.position.copy(r.rest.mag);
+    mag.position.z -= load.out * 0.45;
+    mag.rotation.z = load.out * Math.PI;
     // Turns lazily, and winds up when it fires or leaves the ground. It leans against the body, like a top
     const ring = r.bones.ring;
     const pull = Math.max(w.field, w.lob);
@@ -480,6 +526,14 @@ function gyre(tint: number): Body {
     }
   };
   return b;
+}
+
+/** The magazine slides out under the gun, is gone, and comes back full. */
+function dropCell(r: Rig, load: Reloading) {
+  const { mag } = r.bones;
+  mag.position.copy(r.rest.mag);
+  mag.position.y -= load.out * 0.22 * r.style.reach;
+  mag.scale.setScalar(load.shown ? 1 : 0.0001);
 }
 
 const MAKE: Record<SuitId, (tint: number) => Body> = { marine, kestrel, bastion, wraith, gyre };

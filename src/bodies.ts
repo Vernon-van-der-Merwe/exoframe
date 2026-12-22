@@ -140,7 +140,6 @@ export function giveBack(id: string) {
   avatar.visible = true;
   shade(avatar, 1);
   rig.gone.value = 0;
-  if (rig.bones.carbine) rig.bones.carbine.scale.setScalar(1);
   if (avatar.userData.edge) avatar.userData.edge.visible = true;
   // Afresh, not from the pose they fell in
   rig.last = undefined;

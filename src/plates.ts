@@ -5,6 +5,7 @@ import { animateAvatar, moments } from './animate.ts';
 import { clamp, mix, ramp } from './legs.ts';
 import { addOutline, buildAvatar } from './models.ts';
 import type { Rig } from './rig.ts';
+import type { Reloading } from './reloads.ts';
 import { shed } from './scrap.ts';
 
 /** The part of suiting up each piece spends flying in. */
@@ -26,7 +27,7 @@ const colorOf = (r: Rig) => (r.body.jets[0]?.color ?? 0xffffff);
 /** A steady random number between -1 and 1 for each piece. */
 const lot = (i: number, n: number) => Math.sin(i * 127.1 + n * 311.7) * 0.9;
 
-export function wearSuit(avatar: THREE.Object3D, r: Rig, who: Mover, now: number, dt: number, armour: number) {
+export function wearSuit(avatar: THREE.Object3D, r: Rig, who: Mover, now: number, dt: number, armour: number, load: Reloading) {
   const suiting = who.suitT < 1;
   if (suiting || r.suitT < 1) fly(avatar, r, who.suitT, now, suiting);
   else wear(avatar, r, armour, now, dt);
@@ -38,7 +39,9 @@ export function wearSuit(avatar: THREE.Object3D, r: Rig, who: Mover, now: number
     const wave = Math.max(0, 1 - Math.abs((r.aux.done ?? 9) * 3.2 - r.rest[x.name].y * 0.2 - x.lock * 1.6) * 3);
     for (const name of x.parts) {
       const i = r.skeleton.bones.indexOf(r.bones[name]) * 2;
-      r.plates[i] = 1 + x.flash * 4 + wave * 3;
+      // The gun goes dark while it is empty and flares as it is ready again
+      const lit = x.name === 'gun' ? 1 - load.busy * 0.9 + load.click * 1.5 : 1;
+      r.plates[i] = lit + x.flash * 4 + wave * 3;
       r.plates[i + 1] = x.flash * x.flash * 0.75 + wave * 0.16 + (r.aux['hot' + x.name] ?? 0);
     }
   }
@@ -167,7 +170,7 @@ function pilot(avatar: THREE.Object3D, r: Rig, who: Mover, now: number) {
     inner.bones['leg' + s].scale.setScalar(legs);
     inner.bones['fore' + s].scale.setScalar(hands);
   }
-  inner.bones.carbine.scale.setScalar(who.suitT > 0.5 ? 0.0001 : 1);
+  if (who.suitT > 0.5) for (const n of ['carbine', 'piercer', 'slungC', 'slungP']) inner.bones[n].scale.setScalar(0.0001);
 }
 
 const SEATED: Mover = { pos: new THREE.Vector3(), yaw: 0, pitch: 0, thrusting: false, grounded: true, slideT: 0, move: 'none', suitT: 1 };

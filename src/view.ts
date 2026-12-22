@@ -7,7 +7,8 @@ import { animateAvatar } from './animate.ts';
 import { me, S, settings } from './state.ts';
 import { scene, camera, fx, mood } from './scene.ts';
 import { makeGun, SIGHT } from './gun.ts';
-import { makeVisor, plateOf, poseHands, seamOf } from './hands.ts';
+import { reloading } from './reloads.ts';
+import { makeVisor, muzzleOf, plateOf, poseHands, seamOf, spentOf } from './hands.ts';
 import { burst } from './plates.ts';
 import { pulledOut } from './tape.ts';
 
@@ -32,7 +33,7 @@ viewGun.scale.setScalar(NEAR);
 
 const gun = makeGun(me.color);
 
-viewGun.add(gun.group);
+viewGun.add(gun.group, gun.lance.group);
 
 camera.add(viewGun, ...gun.hands.map((h) => h.group));
 
@@ -44,7 +45,10 @@ scene.add(camera);
 
 const muzzleAt = new THREE.Vector3();
 
-fx.barrel = () => (viewGun.visible ? { p: gun.muzzle.getWorldPosition(muzzleAt).clone(), scale: NEAR * 0.75 } : undefined);
+fx.barrel = () => (viewGun.visible ? { p: muzzleOf(gun).getWorldPosition(muzzleAt).clone(), scale: NEAR * 0.75 } : undefined);
+
+const wellAt = new THREE.Vector3();
+fx.well = () => (viewGun.visible ? spentOf(gun).localToWorld(wellAt.set(0, -0.15, 0)).clone() : undefined);
 
 /** A value that springs back to zero after being pushed. */
 class Spring {
@@ -255,16 +259,18 @@ const HIP = new THREE.Vector3(0.2, -0.2, -0.5);
 const AIM = new THREE.Vector3(0, -SIGHT, -0.36);
 
 function poseGun() {
-  const free = 1 - pose.aim * 0.85;
+  // A reload needs both hands, so the gun leaves the eye for it even with the view still zoomed in
+  const aim = pose.aim * (1 - reloading(me.reloadT).busy);
+  const free = 1 - aim * 0.85;
   const air = me.grounded ? 0 : THREE.MathUtils.clamp(-me.vel.y * 0.003, -0.03, 0.03);
-  const p = viewGun.position.lerpVectors(HIP, AIM, pose.aim);
+  const p = viewGun.position.lerpVectors(HIP, AIM, aim);
   p.x += Math.sin(stride) * 0.013 * walking * free - swayX.x * 0.12 - pose.run * 0.05;
   p.y += (-Math.abs(Math.cos(stride)) * 0.014 * walking + air) * free - dip.x * 0.25 - swayY.x * 0.12 - pose.run * 0.05 + Math.sin(S.now * 1.6) * 0.0018 * free;
   p.z += back.x;
   p.multiplyScalar(NEAR);
   viewGun.rotation.set(
     climb.x * free * 0.5 + climb.x * 0.12 + swayY.x * 0.5 - pose.run * 0.22,
-    swayX.x * 0.5 + pose.run * 0.55 + (1 - pose.aim) * 0.05,
+    swayX.x * 0.5 + pose.run * 0.55 + (1 - aim) * 0.05,
     twist.x * free * 0.4 + swayX.x * 0.35 + pose.run * 0.12 - pose.slide * 0.35 + Math.sin(stride) * 0.02 * walking * free,
   );
   gun.bolt.position.z = Math.max(0, Math.min(0.05, back.x * 1.6));

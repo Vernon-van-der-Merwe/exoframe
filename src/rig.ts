@@ -1,6 +1,7 @@
 /** Jointed bodies: armour shapes made in code, merged into one skinned mesh per character. */
 import * as THREE from 'three';
 import { MOVES } from './moves.ts';
+import type { Reloading } from './reloads.ts';
 
 export type V3 = [number, number, number];
 
@@ -50,6 +51,8 @@ export interface Style {
   drift: number;
   /** how far it lies down in fast flight, in radians */
   prone: number;
+  /** its size next to a person, for what the hands do */
+  reach: number;
 }
 
 /** One part of a suit that comes and goes by itself. */
@@ -106,7 +109,12 @@ export interface Rig {
   body: Body;
   baked: Baked;
   /** moves wings, rings and other extras */
-  extra?: (r: Rig, dt: number) => void;
+  extra?: (r: Rig, dt: number, load: Reloading) => void;
+  /** where the magazine sits */
+  cell?: THREE.Vector3;
+  /** which gun is in hand, and how long since that changed */
+  held: number;
+  swapT: number;
   last?: THREE.Vector3;
   at: number;
   /** smoothed speed as the character sees it: right, up, forwards; `slow` trails behind it, so the gap is acceleration */
@@ -246,10 +254,10 @@ export class Body {
   private size: number;
   private lift: number;
 
-  constructor(dims: Dims, style: Style, size = 1, lift = 0) {
+  constructor(dims: Dims, style: Omit<Style, 'reach'>, size = 1, lift = 0) {
     this.size = size;
     this.lift = lift;
-    this.style = style;
+    this.style = { ...style, reach: size };
     const { hip, leg, chest, neck, shoulder, arm } = dims;
     this.joint('hips', '', [0, hip[1], hip[2]]);
     this.joint('chest', 'hips', [0, chest, 0]);
@@ -517,6 +525,7 @@ export function assemble(body: Body, baked: Baked, metal: number): THREE.Group {
     avatar.userData.flames = flames;
     avatar.add(flames);
   }
+  const cell = at.get('mag');
   const index = (n: string) => body.joints.findIndex((j) => j.name === n);
   const pieces: Piece[] = body.pieces.map((p) => ({
     name: p.name, bone: bones[p.name], index: index(p.name), rest: rest[p.name], lock: p.lock, breakAt: p.breakAt, from: new THREE.Vector3(...p.from).normalize(), on: true, flash: 0,
@@ -524,10 +533,10 @@ export function assemble(body: Body, baked: Baked, metal: number): THREE.Group {
   }));
   avatar.userData.rig = {
     bones, rest, skeleton, dims: body.dims, style: body.style, hull: baked.hull, extra: body.extra, pieces, body, baked,
-    plates: plates.value, gone,
+    plates: plates.value, gone, cell: cell && new THREE.Vector3(...cell),
     jets: body.jets.map((f, i) => ({ bone: bones['jet' + i], kind: f.kind, size: f.size, index: i })),
     at: -9, vel: new THREE.Vector3(), slow: new THREE.Vector3(), phase: 0, feet: [newFoot(), newFoot()], airT: 0, air: 0, fallen: 0, landT: 9, landed: 0, recoil: 0, calm: 9,
-    w: Object.fromEntries(POSES.map((p) => [p, 0])), dip: [0, 0], hitX: [0, 0], hitZ: [0, 0], turnLag: [0, 0], turn: 0, yaw: 0, step: 0, acts: {}, suitT: 1, fresh: true, jet: { hand: 0, foot: 0, back: 0 }, aux: {},
+    w: Object.fromEntries(POSES.map((p) => [p, 0])), dip: [0, 0], hitX: [0, 0], hitZ: [0, 0], turnLag: [0, 0], turn: 0, yaw: 0, step: 0, acts: {}, suitT: 1, held: 0, swapT: 9, fresh: true, jet: { hand: 0, foot: 0, back: 0 }, aux: {},
   } satisfies Rig;
   return avatar;
 }

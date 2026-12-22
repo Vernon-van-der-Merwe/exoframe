@@ -4,6 +4,7 @@ import { POSES, type Foot, type Pose, type Rig, type V3 } from './rig.ts';
 import type { Move } from './moves.ts';
 import { clamp, mix, ramp, reach, smooth, standUp, stepFeet, wrap, type Walk } from './legs.ts';
 import { wearSuit } from './plates.ts';
+import { reloading, SWAPPED, swapping, type Reloading } from './reloads.ts';
 
 export interface Mover {
   pos: THREE.Vector3;
@@ -16,6 +17,9 @@ export interface Mover {
   move: Move;
   /** how much of a suit is on, 0 to 1 */
   suitT: number;
+  /** how far along a reload is, and on foot which gun is in hand */
+  reloadT?: number;
+  held?: number;
 }
 
 /** What else shows on a body. */
@@ -42,10 +46,13 @@ const Z = new THREE.Vector3(0, 0, 1);
 const v = new THREE.Vector3();
 const t = new THREE.Vector3();
 const u = new THREE.Vector3();
+const o = new THREE.Vector3();
 const pole = new THREE.Vector3();
 const hipQ = new THREE.Quaternion();
 const hipInv = new THREE.Quaternion();
 const chestQ = new THREE.Quaternion();
+/** This frame's reload. */
+let load: Reloading;
 const aimQ = new THREE.Quaternion();
 const headQ = new THREE.Quaternion();
 const chestP = new THREE.Vector3();
@@ -121,9 +128,9 @@ export function flinch(avatar: THREE.Object3D, yaw: number, x: number, z: number
   const r = avatar.userData.rig as Rig | undefined;
   const len = Math.hypot(x, z);
   if (!r || !len) return;
-  const push = (amount * 7) / len;
-  r.hitX[1] = clamp(r.hitX[1] + (x * Math.cos(yaw) - z * Math.sin(yaw)) * push, -9, 9);
-  r.hitZ[1] = clamp(r.hitZ[1] + (-x * Math.sin(yaw) - z * Math.cos(yaw)) * push, -9, 9);
+  const push = (amount * 11) / len;
+  r.hitX[1] = clamp(r.hitX[1] + (x * Math.cos(yaw) - z * Math.sin(yaw)) * push, -13, 13);
+  r.hitZ[1] = clamp(r.hitZ[1] + (-x * Math.sin(yaw) - z * Math.cos(yaw)) * push, -13, 13);
 }
 
 /** A spring pulled back to 0, as [position, speed]. Exact enough at any frame rate. */
@@ -237,8 +244,12 @@ export function animateAvatar(avatar: THREE.Object3D, who: Mover, now: number, s
   // ---- springs: footfalls, landings and hits shake the body and settle
   const stiff = 190 / heavy;
   const dip = spring(r.dip, stiff, 17 / heavy, dt);
-  const hitX = spring(r.hitX, 210, 17, dt) * 1.0;
-  const hitZ = spring(r.hitZ, 210, 17, dt);
+  const give = 1 / Math.sqrt(heavy);
+  const hitX = spring(r.hitX, 210, 17, dt) * give;
+  const hitZ = spring(r.hitZ, 210, 17, dt) * give;
+  // The slug throws the whole upper body back; a grenade is wound up and thrown from the hips
+  const blast = w.slug * (1 - ramp(r.acts.slug ?? 9, 0.03, 0.4));
+  const release = ramp(r.acts.throw ?? 9, 0.05, 0.2);
   r.recoil *= Math.exp((-13 / heavy) * dt);
   // Speeding up leans it in, slowing down leans it back
   const gainX = clamp((side - r.slow.x) * 0.034, -0.4, 0.4) * style.lean;
@@ -265,7 +276,7 @@ export function animateAvatar(avatar: THREE.Object3D, who: Mover, now: number, s
   const rock = Math.cos((r.phase - 0.14) * Math.PI * 2) * onFoot;
   const squat =
     style.crouch + style.prowl * moving * ground + land * 0.32 * legLen + run * moving * 0.05 * scale * ground + w.slide * 0.44 * scale + w.fort * 0.13 * scale +
-    w.slam * 0.42 * scale + w.charge * 0.12 * scale + w.drift * 0.16 * scale + w.siege * 0.08 * scale + w.field * 0.14 * scale + w.slug * 0.06 * scale - dip * scale;
+    w.slam * 0.42 * scale + w.charge * 0.12 * scale + w.drift * 0.16 * scale + w.siege * 0.08 * scale + w.field * 0.14 * scale + w.slug * 0.1 * scale + w.over * 0.07 * scale * ground + w.throw * 0.06 * scale - dip * scale;
   // A suit builds around someone standing on the ground, then stands up with them inside
   const rise = suiting ? ramp(who.suitT, 0.14, 0.46) : 1;
   const low = (1 - rise) * Math.max(0, rest.hips.y - 0.98);
@@ -279,13 +290,13 @@ export function animateAvatar(avatar: THREE.Object3D, who: Mover, now: number, s
   const prone = clamp(style.prone - who.pitch * 0.9, 0, 1.9);
   const flat = w.cruise * prone + w.dive * clamp(prone + 0.35, 0, 1.9);
   let lean =
-    ahead * mix(0.012, 0.006, air) + gainZ * mix(1, 0.7, air) + style.hunch * 0.4 + land * 0.2 + w.fort * 0.1 + w.salvo * 0.18 + w.siege * (0.1 - r.recoil * 0.12) + w.charge * 0.42 + w.slam * 0.5 + w.slug * 0.12 + w.field * 0.2 +
+    ahead * mix(0.012, 0.006, air) + gainZ * mix(1, 0.7, air) + style.hunch * 0.4 + land * 0.2 + w.fort * 0.1 + w.salvo * 0.18 + w.siege * (0.1 - r.recoil * 0.12) + w.charge * 0.42 + w.slam * 0.5 + w.slug * 0.12 - blast * 0.3 + w.over * 0.14 * ground + w.field * 0.2 +
     w.glide * 0.32 - w.brake * 0.5 - w.slide * 0.62 + w.climb * -0.12 + w.mantle * 0.5 + w.slideJump * 0.1 + w.doubleJump * 0.3 + w.takeoff * 0.12 + w.float * -0.1 + w.ride * clamp(r.vel.y * -0.02, -0.25, 0.3) + w.wallKick * 0.15 + w.drift * 0.12;
-  lean = clamp(lean - hitZ * -0.1, -0.85, 0.95) * (1 - w.cruise * 0.85 - w.dive * 0.9) + flat;
+  lean = clamp(lean + hitZ * 0.3, -0.85, 0.95) * (1 - w.cruise * 0.85 - w.dive * 0.9) + flat;
   lean += w.dash * clamp(ahead * 0.035, -0.55, 0.75);
   const bank = clamp(side * 0.02 - r.turnLag[0] * speed * 0.016, -0.95, 0.95);
   let roll = -clamp(side * 0.012 + gainX * 0.9, -0.4, 0.4) - bank * Math.max(w.cruise, w.glide * 0.8, w.dive * 0.6, w.drift * 0.5, w.hover * 0.35);
-  roll += (w.wallRight - w.wallLeft) * 0.42 - w.dash * clamp(side * 0.03, -0.6, 0.6) - hitX * 0.1 + rock * style.rock * 0.5 - w.slide * 0.12;
+  roll += (w.wallRight - w.wallLeft) * 0.42 - w.dash * clamp(side * 0.03, -0.6, 0.6) - hitX * 0.28 + rock * style.rock * 0.5 - w.slide * 0.12;
   hipQ.setFromEuler(euler(-lean, turn, roll));
   hips.quaternion.copy(hipQ);
   // Lying down swings the body round its middle, not round its feet
@@ -294,23 +305,50 @@ export function animateAvatar(avatar: THREE.Object3D, who: Mover, now: number, s
   // ---- chest: faces the target, undoes most of the lean, turns against the hips
   const swing = Math.sin(r.phase * Math.PI * 2) * onFoot;
   const keep = mix(0.45, 0.92, Math.max(w.cruise, w.dive, w.slide * 0.75, w.brake * 0.6));
-  const chestPitch = clamp(who.pitch, -1.2, 1.2) * 0.3 * (1 - Math.max(w.cruise, w.dive)) - lean * keep - style.hunch * 0.6 - land * 0.12 + hitZ * -0.26 + r.recoil * 0.05 + w.slide * 0.1 - w.climb * 0.1 + w.siege * 0.12 * r.recoil;
-  const chestYaw = swing * style.swagger - w.charge * 0.55 - w.slug * 0.5 - w.throw * (0.35 - ramp(r.acts.throw ?? 1, 0.05, 0.2) * 0.8) + w.lob * -0.4 - r.recoil * 0.06 + (w.wallRight - w.wallLeft) * -0.12 - w.fort * 0.3 + r.turnLag[0] * 0.02 * ground;
-  chestQ.setFromEuler(euler(chestPitch, chestYaw, roll * mix(0.45, 0.95, air) + swing * 0.03 - hitX * 0.24 - rock * style.rock * 0.4));
+  const chestPitch = clamp(who.pitch, -1.2, 1.2) * 0.3 * (1 - Math.max(w.cruise, w.dive)) - lean * keep - style.hunch * 0.6 - land * 0.12 + hitZ * -0.75 + blast * 0.22 + w.throw * mix(0.2, -0.28, release) + r.recoil * 0.05 + w.slide * 0.1 - w.climb * 0.1 + w.siege * 0.12 * r.recoil;
+  const chestYaw = swing * style.swagger - w.charge * 0.55 - w.slug * 0.5 + w.throw * mix(0.7, -0.6, release) + w.lob * -0.4 - r.recoil * 0.06 + (w.wallRight - w.wallLeft) * -0.12 - w.fort * 0.3 + r.turnLag[0] * 0.02 * ground;
+  chestQ.setFromEuler(euler(chestPitch, chestYaw, roll * mix(0.45, 0.95, air) + swing * 0.03 - hitX * 0.7 - rock * style.rock * 0.4));
   hipInv.copy(hipQ).invert();
   bones.chest.quaternion.multiplyQuaternions(hipInv, chestQ);
   chestP.copy(rest.chest).applyQuaternion(hipQ).add(hips.position);
 
   // ---- head: on the target
-  headQ.setFromEuler(euler(clamp(who.pitch, -1.25, 1.25) * 0.88 + hitZ * -0.12, 0, roll * 0.35 - hitX * 0.12));
+  headQ.setFromEuler(euler(clamp(who.pitch, -1.25, 1.25) * 0.88 + hitZ * -0.45, 0, roll * 0.35 - hitX * 0.4));
   q.copy(chestQ).invert();
   const off = chestQ.angleTo(headQ);
   if (off > 1.25) headQ.slerp(chestQ, 1 - 1.25 / off);
   bones.head.quaternion.multiplyQuaternions(q, headQ);
 
+  // ---- reloading and changing guns
+  const tucked = 1 - Math.max(w.cruise, w.dive);
+  load = reloading(who.reloadT);
+  const held = who.held ?? 0;
+  if (held !== r.held) {
+    r.held = held;
+    r.swapT = first ? 9 : 0;
+  }
+  r.swapT += dt;
+  const lowered = swapping(r.swapT);
+  const { carbine, piercer } = bones;
+  if (carbine) {
+    const heavy = r.swapT < SWAPPED ? !held : !!held;
+    carbine.scale.setScalar(heavy ? 0.0001 : 1);
+    piercer.scale.setScalar(heavy ? 1 : 0.0001);
+    bones.slungC.scale.setScalar(heavy ? 1 : 0.0001);
+    bones.slungP.scale.setScalar(heavy ? 0.0001 : 1);
+    r.aux.up = (r.aux.up ?? 0) + ((heavy ? 1 : 0) - (r.aux.up ?? 0)) * (first ? 1 : ease(16));
+    const cell = heavy ? bones.dart : bones.mag;
+    const s = load.shown ? 1 : 0.0001;
+    cell.scale.setScalar(s);
+    cell.position.copy(rest[cell.name]);
+    if (heavy) cell.position.z += load.out * 0.22;
+    else cell.position.y -= load.out * 0.2;
+    bones.breech.rotation.x = load.open * 1.1;
+  }
+
   // ---- weapon: true to where they aim whatever the body does, unless it is put away
   const breathe = breath * 0.004;
-  aimQ.setFromEuler(euler(clamp(who.pitch, -1.45, 1.45) + r.recoil * 0.07 + breathe - w.siege * 0.04, -swing * 0.04, swing * 0.02 - r.recoil * 0.02));
+  aimQ.setFromEuler(euler(clamp(who.pitch, -1.45, 1.45) + r.recoil * 0.07 + blast * 0.42 + breathe - w.siege * 0.04, -swing * 0.04, swing * 0.02 - r.recoil * 0.02));
   let stow = 0;
   let sp = 0;
   let sy = 0;
@@ -322,14 +360,17 @@ export function animateAvatar(avatar: THREE.Object3D, who: Mover, now: number, s
     sp += s[0] * k;
     sy += s[1] * k;
   }
+  stow *= 1 - load.busy;
   if (stow > 0.001) {
     q2.setFromEuler(euler(sp / stow, sy / stow - swing * 0.18, -0.12)).premultiply(chestQ);
     aimQ.slerp(q2, Math.min(1, stow) * (1 - ready));
   }
+  const busy = load.busy * tucked;
+  if (busy || lowered) aimQ.multiply(q2.setFromEuler(euler(busy * (0.2 - load.click * 0.12) - lowered * 1.1, busy * 0.22 + lowered * 0.3, busy * -0.34)));
   bones.aim.quaternion.multiplyQuaternions(q, aimQ);
   bones.aim.position.copy(rest.aim);
   bones.aim.position.y += (Math.abs(swing) * 0.012 + breath * 0.005) * scale;
-  bones.aim.position.z += r.recoil * 0.06 * scale;
+  bones.aim.position.z += (r.recoil * 0.06 + blast * 0.12) * scale;
   aimP.copy(bones.aim.position).applyQuaternion(chestQ).add(chestP);
   arms(r, armLen, first);
 
@@ -350,8 +391,8 @@ export function animateAvatar(avatar: THREE.Object3D, who: Mover, now: number, s
   legs(r, who, legLen, scale, now, sin, cos);
 
   jets(avatar, r, now, suiting, !!who.thrusting && !NAMES.some((n) => n !== 'fly' && JETS[n] && w[n] > 0.3));
-  r.extra?.(r, dt);
-  if (r.pieces.length) wearSuit(avatar, r, who, now, dt, state.armour ?? 1);
+  r.extra?.(r, dt, load);
+  if (r.pieces.length) wearSuit(avatar, r, who, now, dt, state.armour ?? 1, load);
   r.fresh = false;
 }
 
@@ -369,8 +410,10 @@ function arms(r: Rig, armLen: number, first: boolean) {
   };
   for (const n of NAMES) {
     const p = LEFT_HAND[n];
-    if (p && w[n]) add(p, w[n]);
+    if (p && w[n]) add(p, w[n] * (1 - load.busy));
   }
+  // Down to the pouch for the next magazine
+  if (load.pouch) add([0.12, -0.9, 0.02], load.pouch);
   // Actions follow a path of their own
   const path = (n: Pose, a: Reach, b: Reach, from: number, to: number) => {
     if (!w[n]) return;
@@ -382,7 +425,7 @@ function arms(r: Rig, armLen: number, first: boolean) {
   path('lob', [0.3, -0.3, -0.3], [0.05, 0.08, -0.97], 0, 0.1);
   path('field', [0.25, 0.92, -0.15], [0.5, -0.72, -0.4], 0.14, 0.3);
   const free = Math.min(1, share);
-  const held = r.aux.held === 1 && !first;
+  const held = r.aux.held === 1 && !first && !load.busy && r.swapT > 0.6;
   if (free > 0.002) {
     // From the chest's space into the weapon's
     t.divideScalar(share).multiplyScalar(armLen);
@@ -392,13 +435,28 @@ function arms(r: Rig, armLen: number, first: boolean) {
     t.applyQuaternion(chestQ).add(u).add(v).sub(aimP).applyQuaternion(q2);
     t.x += dims.shoulder[0];
     r.aux.held = 0;
-  } else r.aux.held = 1;
+  } else r.aux.held = load.busy || r.swapT < 0.6 ? 0 : 1;
   for (let i = 0; i < 2; i++) {
     const s = i ? -1 : 1;
     const n = i ? 'L' : 'R';
     if (held && (!i || r.aux.held)) continue;
     const h = dims.hands[i];
-    v.set(h[0] - s * dims.shoulder[0], h[1] - dims.shoulder[1], h[2] - dims.shoulder[2]);
+    v.set(h[0], h[1], h[2]);
+    // The heavy gun rests on the shoulder, with both hands under it
+    if (r.aux.up) v.lerp(u.set(i ? 0.06 : 0.17, i ? 1.33 : 1.31, i ? -0.5 : -0.16), r.aux.up);
+    if (i && load.busy && r.cell) {
+      u.copy(r.cell);
+      if (r.aux.up) u.lerp(o.set(0.13, 1.42, 0.16), r.aux.up);
+      u.y -= load.out * 0.2 * r.style.reach;
+      v.lerp(u, load.mag);
+      u.copy(r.cell);
+      u.y += 0.2 * r.style.reach;
+      u.z += 0.1 * r.style.reach * (1 + load.pull);
+      v.lerp(u, load.bolt);
+    }
+    v.x -= s * dims.shoulder[0];
+    v.y -= dims.shoulder[1];
+    v.z -= dims.shoulder[2];
     pole.set(s * -0.6, 1, -0.35);
     if (i && free > 0.002) {
       v.lerp(t, smooth(free));
