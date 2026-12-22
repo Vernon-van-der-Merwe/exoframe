@@ -44,13 +44,18 @@
       <ul>
         <li><b>WASD</b> move · <b>Mouse</b> aim · <b>Left click</b> fire · <b>Right click</b> secondary · <b>E</b> ability · hold <b>F1</b> for what each one does</li>
         <li><b>On foot</b> (first person): <b>Shift</b> sprint · <b>Space</b> double jump, kick off walls · <b>C</b> slide · run at a ledge to climb it</li>
-        <li><b>1 / 2 / 3</b> call a suit once the charge bar is full — kills fill it fastest</li>
+        <li><b>1 / 2 / 3</b> call a suit once the charge bar is full — get kills, or hold the <b>core</b> on the tower alone</li>
         <li><b>In a suit</b> (third person): hold <b>Space</b> to fly (Kestrel) or hover (Bastion) · <b>Shift</b> afterburner (Kestrel) or dash (Wraith)</li>
         <li>A suit lasts until its armor is gone, then you're back on foot · hold <b>X</b> to scrap it early and get part of the charge back</li>
       </ul>
       <div id="settings">
         <label>Mouse sensitivity <input id="sens" type="range" min="0.2" max="3" step="0.05" /></label>
         <label>Volume <input id="vol" type="range" min="0" max="2" step="0.05" /></label>
+      </div>
+      <div id="botbar">
+        <label>Bots <select id="bots"></select></label>
+        <label>Difficulty <select id="level"></select></label>
+        <span id="bothint"></span>
       </div>
       <div id="buttons">
         <button id="go">Connecting…</button>

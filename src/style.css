@@ -20,7 +20,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0d14; col
 #score .row { display: flex; justify-content: space-between; gap: 14px; padding: 2px 0; }
 #score .row.me { color: #7fe3ff; font-weight: 600; }
 #score .head { opacity: .55; font-size: 11px; letter-spacing: .1em; }
-#feed { position: absolute; right: 16px; top: 150px; text-align: right; font-size: 13px; text-shadow: 0 1px 4px #000; }
+#feed { position: absolute; right: 16px; top: 236px; text-align: right; font-size: 13px; text-shadow: 0 1px 4px #000; }
 #feed div { margin: 3px 0; }
 
 #status { position: absolute; left: 20px; bottom: 20px; width: 280px; }
@@ -97,3 +97,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0d14; col
 #results .line.head { font-size: 11px; opacity: .6; letter-spacing: .1em; border: 0; }
 #results .line.me { color: #7fe3ff; font-weight: 600; }
 #results p { margin: 16px 0 0; font-size: 14px; }
+#botbar { display: flex; gap: 20px; flex-wrap: wrap; align-items: center; justify-content: center; margin-bottom: 22px; font-size: 13px; }
+#botbar select { font: inherit; color: #e8eef7; background: #18202f; border: 1px solid rgba(127,227,255,.35); border-radius: 6px;
+  padding: 5px 8px; margin-left: 6px; }
+#botbar select:disabled { opacity: .5; }
+#bothint { opacity: .65; }
+#bothint:empty { display: none; }

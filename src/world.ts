@@ -121,6 +121,11 @@ export const SPAWNS: [number, number][] = [
   [14, 38],
 ];
 
+/** The power core on the tower: standing here alone on foot charges your suit quickly. */
+export function inCore(p: THREE.Vector3) {
+  return Math.abs(p.x) < 5.4 && Math.abs(p.z) < 5.4 && p.y > 4.5 && p.y < 8.5;
+}
+
 /** A random pick among the three spawn points furthest from any enemy. */
 export function pickSpawn(enemies: THREE.Vector3[]): [number, number] {
   if (!enemies.length) return SPAWNS[Math.floor(Math.random() * SPAWNS.length)];
@@ -141,6 +146,26 @@ export function buildArena(scene: THREE.Scene) {
   const grid = new THREE.GridHelper(W, W / 2, 0x2b5a85, 0x1c2738);
   grid.position.y = 0.02;
   scene.add(grid);
+
+  // Power core: a glowing band around the tower column and a light shaft you can see from anywhere
+  const glow = (geo: THREE.BufferGeometry, y: number, opacity: number) => {
+    const m = new THREE.Mesh(
+      geo,
+      new THREE.MeshBasicMaterial({
+        color: 0xffb347,
+        transparent: true,
+        opacity,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+    );
+    m.position.y = y;
+    scene.add(m);
+  };
+  glow(new THREE.BoxGeometry(4.15, 0.5, 4.15), 6.6, 0.9);
+  glow(new THREE.PlaneGeometry(10, 10).rotateX(-Math.PI / 2), 5.03, 0.22);
+  glow(new THREE.CylinderGeometry(0.9, 0.9, 30, 16, 1, true), 24, 0.16);
 
   for (const b of boxes) {
     const size = new THREE.Vector3().subVectors(b.max, b.min);

@@ -122,6 +122,16 @@ export const SUITS: Record<SuitId, SuitDef> = {
   },
 };
 
+/** Wraith's secondary. */
+export const SLUG: Weapon = { name: 'Slug', damage: 45, rate: 1, spread: 0, pellets: 1, range: 220, color: 0xffffff };
+
+/** Explosive projectiles, by kind: 0 siege rocket, 1 micro missile, 2 frag grenade. */
+export const PROJ = [
+  { speed: 60, gravity: 0, damage: 60, splash: 5.5, size: 1 },
+  { speed: 75, gravity: 0, damage: 22, splash: 2.8, size: 0.55 },
+  { speed: 27, gravity: 20, damage: 45, splash: 4.5, size: 0.7 },
+];
+
 /** What shots can hit: half-width and height, matched to each model's bulk. */
 export const HITBOX: Record<SuitId, [number, number]> = {
   marine: [0.45, 1.85],
@@ -145,7 +155,7 @@ export const KIT_INFO: Record<SuitId, KitEntry[]> = {
     { key: 'Space', name: 'Parkour', desc: 'Double jump, kick off walls, and climb any ledge you run at.' },
     { key: 'Shift / C', name: 'Sprint and slide', desc: 'Sprint, then slide for a burst of speed. Jump out of a slide to keep it.' },
     { key: 'Passive', name: 'Recover', desc: 'Health comes back after 5 seconds without being hit, in or out of a suit.' },
-    { key: '1 / 2 / 3', name: 'Call a suit', desc: 'Available when the charge bar is full. Kills fill it fastest.' },
+    { key: '1 / 2 / 3', name: 'Call a suit', desc: 'Available when the charge bar is full. Kills fill it, and so does holding the core on the tower.' },
   ],
   kestrel: [
     { key: 'Left click', name: 'Pulse repeater', desc: 'Fast, accurate energy rifle. Cannot fire while flying; shooting in the air makes you hover, which burns energy.' },

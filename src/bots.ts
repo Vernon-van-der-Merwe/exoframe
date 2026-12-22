@@ -1,0 +1,546 @@
+import * as THREE from 'three';
+import { CALLABLE, PROJ, SLUG, SUITS, SUIT_ORDER, type SuitId, type Weapon } from './suits.ts';
+import { GRAVITY, SPAWNS, inCore, moveAndCollide, pickSpawn, rayWorld } from './world.ts';
+import { findPath } from './nav.ts';
+
+/** Computer-controlled fighters. They run on the room host only and play by the same rules as people. */
+
+export interface Actor {
+  id: string;
+  pos: THREE.Vector3;
+  dead: boolean;
+  protected: boolean;
+  cloaked: boolean;
+}
+
+/** What bots need from the game around them. */
+export interface BotWorld {
+  /** everyone in the arena, bots included */
+  actors(): Actor[];
+  /** first thing a shot hits; `id` is set when that is a fighter */
+  ray(o: THREE.Vector3, d: THREE.Vector3, max: number, skip: string): { t: number; id?: string };
+  hurt(id: string, dmg: number, from: string): void;
+  shot(o: THREE.Vector3, ends: THREE.Vector3[], w: Weapon): void;
+  launch(o: THREE.Vector3, d: THREE.Vector3, kind: number, owner: string): void;
+  suitFx(p: THREE.Vector3, kind: 'drop' | 'break', color: number): void;
+  killed(killer: string, victim: string): void;
+}
+
+export const LEVELS = ['Easy', 'Normal', 'Hard'];
+/** Reaction time (s), aim error (radians), turn speed (radians/s) and rest between bursts (s). */
+const SKILL = [
+  { react: 0.9, err: 0.1, turn: 3.5, rest: 1 },
+  { react: 0.5, err: 0.06, turn: 6, rest: 0.6 },
+  { react: 0.25, err: 0.03, turn: 10, rest: 0.3 },
+];
+
+const ROSTER: [string, number][] = [
+  ['Rivet', 0xff5d73],
+  ['Gasket', 0xffd166],
+  ['Sprocket', 0x3ddc84],
+  ['Piston', 0xff8fd8],
+  ['Solder', 0x8ecbff],
+];
+
+/** Distance each character likes to fight at. */
+const RANGE: Record<SuitId, number> = { marine: 14, kestrel: 13, bastion: 16, wraith: 6 };
+
+/** Shared with the room: enough to draw a bot, and to take it over if the host leaves. */
+export interface BotState {
+  id: string;
+  name: string;
+  color: number;
+  /** same layout as a player's position packet */
+  s: number[];
+  k: number;
+  d: number;
+  hp: number;
+  armor: number;
+  charge: number;
+}
+
+interface Bot {
+  id: string;
+  name: string;
+  color: number;
+  pos: THREE.Vector3;
+  vel: THREE.Vector3;
+  yaw: number;
+  pitch: number;
+  suit: SuitId;
+  hp: number;
+  armor: number;
+  charge: number;
+  k: number;
+  d: number;
+  dead: boolean;
+  respawnAt: number;
+  protT: number;
+  hurtAt: number;
+  attacker: string;
+  grounded: boolean;
+  thrusting: boolean;
+  path: THREE.Vector3[];
+  repathAt: number;
+  goal: THREE.Vector3;
+  goalUntil: number;
+  target: string;
+  thinkAt: number;
+  reactAt: number;
+  lastSeen: THREE.Vector3;
+  huntUntil: number;
+  strafe: number;
+  strafeAt: number;
+  burstEnd: number;
+  restEnd: number;
+  nextShot: number;
+  cd2: number;
+  cdE: number;
+  fortT: number;
+  cloakT: number;
+  salvo: number;
+  salvoNext: number;
+  errYaw: number;
+  errPitch: number;
+  errAt: number;
+  suitAt: number;
+  flyUntil: number;
+  flyAt: number;
+  stuckAt: number;
+  stuckPos: THREE.Vector3;
+}
+
+const rand = (a: number, b: number) => a + Math.random() * (b - a);
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+const toward = (cur: number, to: number, step: number) =>
+  Math.abs(to - cur) <= step ? to : cur + Math.sign(to - cur) * step;
+
+/** Places worth wandering to: the corner buildings, the tunnel and the open lanes. */
+const PLACES = [
+  ...SPAWNS.map(([x, z]) => new THREE.Vector3(x, 0, z)),
+  ...[1, -1].flatMap((x) => [1, -1].map((z) => new THREE.Vector3(x * 26, 0, z * 25))),
+  new THREE.Vector3(0, 0, 0),
+];
+const CORE_SPOTS = [1, -1].flatMap((s) => [new THREE.Vector3(s * 4, 5, 0), new THREE.Vector3(0, 5, s * 4)]);
+const pick = <T>(list: T[]) => list[Math.floor(Math.random() * list.length)];
+
+export class Bots {
+  list: Bot[] = [];
+  level = 1;
+  /** false between rounds: bots wander but hold fire */
+  fighting = true;
+  private world: BotWorld;
+  private now = 0;
+
+  constructor(world: BotWorld) {
+    this.world = world;
+  }
+
+  setCount(n: number) {
+    while (this.list.length > n) this.list.pop();
+    for (const [name, color] of ROSTER) {
+      if (this.list.length >= n) break;
+      const id = 'bot-' + name.toLowerCase();
+      if (this.list.some((b) => b.id === id)) continue;
+      const bot = this.make(id, name, color);
+      this.list.push(bot);
+      this.spawn(bot);
+    }
+  }
+
+  /** Takes over the bots of a host that left. */
+  adopt(states: BotState[]) {
+    this.list = states.map((st) => {
+      const b = this.make(st.id, st.name, st.color);
+      b.pos.set(st.s[0], st.s[1], st.s[2]);
+      b.yaw = st.s[3];
+      b.suit = SUIT_ORDER[st.s[5]] ?? 'marine';
+      b.dead = (st.s[6] & 1) === 1;
+      b.respawnAt = this.now + 2;
+      Object.assign(b, { k: st.k, d: st.d, hp: st.hp, armor: st.armor, charge: st.charge });
+      return b;
+    });
+  }
+
+  states(): BotState[] {
+    const r = (v: number) => +v.toFixed(2);
+    return this.list.map((b) => ({
+      id: b.id,
+      name: b.name,
+      color: b.color,
+      s: [
+        r(b.pos.x),
+        r(b.pos.y),
+        r(b.pos.z),
+        r(b.yaw),
+        r(b.pitch),
+        SUIT_ORDER.indexOf(b.suit),
+        (b.dead ? 1 : 0) |
+          (b.thrusting ? 2 : 0) |
+          (b.fortT > 0 || b.protT > 0 ? 4 : 0) |
+          (b.cloakT > 0 ? 8 : 0) |
+          (b.protT > 0 ? 16 : 0),
+      ],
+      k: b.k,
+      d: b.d,
+      hp: Math.round(b.hp),
+      armor: b.armor,
+      charge: Math.round(b.charge),
+    }));
+  }
+
+  reset() {
+    for (const b of this.list) {
+      b.k = b.d = b.charge = 0;
+      this.spawn(b);
+    }
+  }
+
+  /** Counts a kill made by a bot. */
+  credit(id: string) {
+    const b = this.list.find((x) => x.id === id);
+    if (!b) return;
+    b.k++;
+    this.addCharge(b, 35);
+  }
+
+  damage(id: string, dmg: number, from: string) {
+    const b = this.list.find((x) => x.id === id);
+    if (!b || b.dead || b.protT > 0 || !this.fighting) return;
+    if (b.fortT > 0) dmg = Math.round(dmg * 0.4);
+    b.hurtAt = this.now;
+    if (from !== id) {
+      b.attacker = from;
+      // Being shot at from out of sight makes a bot look that way
+      const a = this.world.actors().find((x) => x.id === from);
+      if (a && !b.target) {
+        b.lastSeen.copy(a.pos);
+        b.huntUntil = this.now + 5;
+        b.repathAt = 0;
+      }
+    }
+    if (b.suit === 'bastion' && b.cdE <= 0 && b.armor < SUITS.bastion.armor * 0.75) {
+      b.fortT = 4;
+      b.cdE = SUITS.bastion.ability.cd;
+    }
+    if (b.suit !== 'marine') {
+      b.armor -= dmg;
+      if (b.armor <= 0) {
+        this.world.suitFx(b.pos, 'break', SUITS[b.suit].color);
+        this.toFoot(b);
+        b.vel.y = 7;
+      }
+      return;
+    }
+    b.hp -= dmg;
+    if (b.hp > 0) return;
+    b.dead = true;
+    b.hp = 0;
+    b.d++;
+    b.respawnAt = this.now + 3;
+    this.world.killed(from, id);
+  }
+
+  update(dt: number) {
+    this.now += dt;
+    for (const b of this.list) {
+      if (b.dead) {
+        if (this.now >= b.respawnAt) this.spawn(b);
+        continue;
+      }
+      this.step(b, dt);
+    }
+  }
+
+  private make(id: string, name: string, color: number): Bot {
+    const v = () => new THREE.Vector3();
+    return {
+      id, name, color,
+      pos: v(), vel: v(), goal: v(), lastSeen: v(), stuckPos: v(),
+      yaw: 0, pitch: 0, suit: 'marine', hp: 100, armor: 0, charge: 0, k: 0, d: 0,
+      dead: false, respawnAt: 0, protT: 0, hurtAt: -99, attacker: '', grounded: false, thrusting: false,
+      path: [], repathAt: 0, goalUntil: 0, target: '', thinkAt: 0, reactAt: 0, huntUntil: 0,
+      strafe: 1, strafeAt: 0, burstEnd: 0, restEnd: 0, nextShot: 0, cd2: 0, cdE: 0, fortT: 0, cloakT: 0,
+      salvo: 0, salvoNext: 0, errYaw: 0, errPitch: 0, errAt: 0, suitAt: 0, flyUntil: 0, flyAt: 0, stuckAt: 0,
+    };
+  }
+
+  private spawn(b: Bot) {
+    this.toFoot(b);
+    const others = this.world.actors().filter((a) => a.id !== b.id && !a.dead);
+    const [x, z] = pickSpawn(others.map((a) => a.pos));
+    b.pos.set(x, 0, z);
+    b.vel.set(0, 0, 0);
+    b.yaw = Math.atan2(x, z);
+    b.pitch = 0;
+    b.hp = 100;
+    b.protT = 2;
+    b.dead = false;
+    b.target = b.attacker = '';
+    b.goalUntil = b.huntUntil = 0;
+  }
+
+  private toFoot(b: Bot) {
+    b.suit = 'marine';
+    b.armor = b.fortT = b.cloakT = b.salvo = b.cd2 = b.flyUntil = 0;
+    b.cdE = rand(1, 5);
+    b.path = [];
+    b.suitAt = 0;
+  }
+
+  private addCharge(b: Bot, amount: number) {
+    if (b.suit === 'marine') b.charge = Math.min(100, b.charge + amount);
+  }
+
+  private step(b: Bot, dt: number) {
+    const now = this.now;
+    const skill = SKILL[this.level];
+    const def = SUITS[b.suit];
+    const actors = this.world.actors();
+    for (const t of ['protT', 'cd2', 'cdE', 'fortT', 'cloakT'] as const) b[t] -= dt;
+    if (now - b.hurtAt > 5) b.hp = Math.min(100, b.hp + 15 * dt);
+    if (b.suit === 'marine') {
+      const alone = inCore(b.pos) && !actors.some((a) => a.id !== b.id && !a.dead && inCore(a.pos));
+      this.addCharge(b, (alone ? 9 : 1) * dt);
+      if (b.charge >= 100) {
+        b.suitAt ||= now + rand(0.3, 2);
+        if (now >= b.suitAt) this.callSuit(b);
+      }
+    }
+
+    const eye = b.pos.clone().setY(b.pos.y + 1.5);
+    if (now >= b.thinkAt) {
+      b.thinkAt = now + 0.2;
+      this.look(b, eye, actors);
+    }
+    const target = actors.find((a) => a.id === b.target);
+
+    // ---- aim
+    let aimed = false;
+    let dist = Infinity;
+    let elevation = 0;
+    if (target) {
+      const dx = target.pos.x - eye.x;
+      const dy = target.pos.y + 1.1 - eye.y;
+      const dz = target.pos.z - eye.z;
+      const flat = Math.hypot(dx, dz);
+      dist = Math.hypot(flat, dy);
+      if (now >= b.errAt) {
+        b.errAt = now + rand(0.25, 0.6);
+        b.errYaw = rand(-skill.err, skill.err);
+        b.errPitch = rand(-skill.err, skill.err) * 0.6;
+      }
+      elevation = Math.atan2(dy, flat);
+      const off = wrap(Math.atan2(-dx, -dz) + b.errYaw - b.yaw);
+      b.yaw = wrap(b.yaw + toward(0, off, skill.turn * dt));
+      b.pitch = toward(b.pitch, elevation + b.errPitch, skill.turn * dt);
+      aimed = Math.abs(off) < 0.12;
+    }
+
+    // ---- move
+    const wish = new THREE.Vector3();
+    let hop = 0;
+    const flying = now < b.flyUntil;
+    const hurt = b.suit === 'marine' && b.hp < 35;
+    const want = RANGE[b.suit];
+    if (target && !hurt && (dist < want * 1.3 || flying)) {
+      if (now >= b.strafeAt) {
+        b.strafeAt = now + rand(0.4, 1.3);
+        b.strafe = Math.random() < 0.5 ? -1 : 1;
+        if (b.suit === 'marine' && Math.random() < 0.35) hop = 9;
+      }
+      const dx = (target.pos.x - b.pos.x) / (dist || 1);
+      const dz = (target.pos.z - b.pos.z) / (dist || 1);
+      const push = dist < want * 0.6 ? -0.7 : dist > want ? 0.7 : 0;
+      wish.set(-dz * b.strafe + dx * push, 0, dx * b.strafe + dz * push).normalize();
+      b.path = [];
+    } else {
+      this.chooseGoal(b, target, hurt);
+      if (now >= b.repathAt) {
+        b.repathAt = now + rand(0.9, 1.5);
+        b.path = findPath(b.pos, b.goal);
+        // The first point is where the bot already stands
+        if (b.path.length > 1) b.path.shift();
+      }
+      while (b.path.length) {
+        const p = b.path[0];
+        if (Math.hypot(p.x - b.pos.x, p.z - b.pos.z) > 0.45 || p.y > b.pos.y + 0.5) break;
+        b.path.shift();
+      }
+      const next = b.path[0];
+      if (next) {
+        wish.set(next.x - b.pos.x, 0, next.z - b.pos.z);
+        const near = wish.length();
+        const rise = next.y - b.pos.y;
+        if (rise > 0.3 && near < 1.7) hop = Math.sqrt(2 * GRAVITY * (rise + 0.5));
+        if (near > 0.01) wish.divideScalar(near);
+        if (!target) b.yaw = wrap(b.yaw + toward(0, wrap(Math.atan2(-wish.x, -wish.z) - b.yaw), 6 * dt));
+      }
+      if (!target) b.pitch = toward(b.pitch, 0, 3 * dt);
+      if (now >= b.stuckAt) {
+        if (next && b.stuckPos.distanceTo(b.pos) < 0.5) {
+          hop = 9;
+          b.repathAt = 0;
+          b.goalUntil = 0;
+        }
+        b.stuckAt = now + 1.2;
+        b.stuckPos.copy(b.pos);
+      }
+    }
+
+    const running = !target && def.sprint > 0 && b.suit !== 'kestrel';
+    const speed = def.speed * (running ? def.sprint : 1);
+    const accel = (b.grounded ? 70 : def.airAccel) * dt;
+    b.vel.x = toward(b.vel.x, wish.x * speed, accel);
+    b.vel.z = toward(b.vel.z, wish.z * speed, accel);
+    b.vel.y -= GRAVITY * dt;
+    if (hop && b.grounded) b.vel.y = hop;
+
+    // Kestrel bots take off in short bursts: climb, hover and shoot, then land to recharge
+    b.thrusting = false;
+    if (b.suit === 'kestrel') {
+      if (target && now >= b.flyAt) {
+        b.flyUntil = now + rand(3, 3.7);
+        b.flyAt = b.flyUntil + rand(3, 6);
+      }
+      if (now < b.flyUntil) {
+        if (now < b.flyUntil - 2.6) {
+          b.vel.y = toward(b.vel.y, 8, 60 * dt);
+          b.thrusting = true;
+        } else b.vel.y = Math.max(b.vel.y, -1.5);
+      }
+    }
+    if (def.lift) b.vel.y = Math.max(b.vel.y, -9);
+    b.grounded = moveAndCollide(b.pos, b.vel, dt);
+
+    // ---- shoot
+    if (!this.fighting || b.thrusting) return;
+    const muzzle = b.pos.clone().setY(b.pos.y + 1.4);
+    const aim = (extra = 0) => {
+      const p = b.pitch + extra;
+      return new THREE.Vector3(-Math.sin(b.yaw) * Math.cos(p), Math.sin(p), -Math.cos(b.yaw) * Math.cos(p));
+    };
+    if (b.salvo > 0 && now >= b.salvoNext) {
+      b.salvo--;
+      b.salvoNext = now + 0.11;
+      this.world.launch(muzzle, this.scatter(aim(), 0.035), 1, b.id);
+    }
+    if (!target || !aimed || now < b.reactAt) return;
+
+    if (b.suit === 'wraith' && b.cdE <= 0 && dist > 14) {
+      b.cloakT = 5;
+      b.cdE = def.ability.cd;
+    }
+    // Stay hidden while closing in
+    if (b.cloakT > 0 && dist > 8) return;
+
+    if (b.suit === 'marine' && b.cdE <= 0 && dist > 7 && dist < 24) {
+      b.cdE = def.ability.cd + rand(0, 6);
+      b.protT = 0;
+      // Lob: aim high enough for the grenade to drop onto the target
+      const lift = 0.5 * Math.asin(Math.min(1, (PROJ[2].gravity * dist) / PROJ[2].speed ** 2));
+      this.world.launch(muzzle, aim(lift), 2, b.id);
+      return;
+    }
+    if (b.cd2 <= 0 && b.suit !== 'marine' && dist > 6) {
+      b.cd2 = def.secondary.cd + rand(0, 3);
+      if (b.suit === 'kestrel') b.salvo = 4;
+      else if (b.suit === 'bastion') this.world.launch(muzzle, aim(), 0, b.id);
+      else this.shoot(b, muzzle, aim(), SLUG);
+      return;
+    }
+    if (dist > def.weapon.range * 0.6) return;
+    if (now >= b.burstEnd) {
+      if (now < b.restEnd) return;
+      b.burstEnd = now + rand(0.5, 1.2);
+      b.restEnd = b.burstEnd + skill.rest * rand(0.6, 1.4);
+    }
+    if (now < b.nextShot) return;
+    b.nextShot = now + 1 / def.weapon.rate;
+    this.shoot(b, muzzle, aim(), def.weapon);
+  }
+
+  /** Picks the most pressing enemy in sight. */
+  private look(b: Bot, eye: THREE.Vector3, actors: Actor[]) {
+    let best = '';
+    let bestScore = Infinity;
+    const d = new THREE.Vector3();
+    for (const a of actors) {
+      if (!this.fighting || a.id === b.id || a.dead || a.protected) continue;
+      d.copy(a.pos).setY(a.pos.y + 1.1).sub(eye);
+      const dist = d.length();
+      if (dist > 75 || (a.cloaked && dist > 6)) continue;
+      if (rayWorld(eye, d.divideScalar(dist || 1)) < dist) continue;
+      const score = dist - (a.id === b.target ? 8 : 0) - (a.id === b.attacker ? 10 : 0);
+      if (score < bestScore) {
+        bestScore = score;
+        best = a.id;
+      }
+    }
+    if (best && best !== b.target) b.reactAt = this.now + SKILL[this.level].react * rand(0.7, 1.3);
+    b.target = best;
+    if (best) {
+      b.lastSeen.copy(actors.find((a) => a.id === best)!.pos);
+      b.huntUntil = this.now + 6;
+    }
+  }
+
+  private chooseGoal(b: Bot, target: Actor | undefined, hurt: boolean) {
+    if (hurt && this.now < b.huntUntil) {
+      if (this.now < b.goalUntil) return;
+      // Break away towards the hideout furthest from the threat
+      const away = PLACES.reduce((x, y) => (y.distanceTo(b.lastSeen) > x.distanceTo(b.lastSeen) ? y : x));
+      b.goal.copy(away);
+      b.goalUntil = this.now + 4;
+      b.repathAt = 0;
+      return;
+    }
+    if (target || this.now < b.huntUntil) {
+      b.goal.copy(target ? target.pos : b.lastSeen);
+      b.goalUntil = 0;
+      if (!target && b.goal.distanceTo(b.pos) < 2) b.huntUntil = 0;
+      return;
+    }
+    const arrived = Math.hypot(b.goal.x - b.pos.x, b.goal.z - b.pos.z) < 1.5;
+    const holding = arrived && b.suit === 'marine' && inCore(b.pos) && b.charge < 100;
+    if (this.now < b.goalUntil && (!arrived || holding)) return;
+    b.goal.copy(b.suit === 'marine' && Math.random() < 0.75 ? pick(CORE_SPOTS) : pick(PLACES));
+    b.goalUntil = this.now + 14;
+    b.repathAt = 0;
+  }
+
+  private callSuit(b: Bot) {
+    const id = pick(CALLABLE);
+    b.suit = id;
+    b.armor = SUITS[id].armor;
+    b.charge = 0;
+    b.suitAt = 0;
+    b.cd2 = rand(0.5, 2);
+    b.cdE = rand(0, 3);
+    this.world.suitFx(b.pos, 'drop', SUITS[id].color);
+  }
+
+  private scatter(d: THREE.Vector3, spread: number) {
+    d.x += rand(-spread, spread);
+    d.y += rand(-spread, spread);
+    d.z += rand(-spread, spread);
+    return d.normalize();
+  }
+
+  private shoot(b: Bot, muzzle: THREE.Vector3, dir: THREE.Vector3, w: Weapon) {
+    b.protT = b.cloakT = 0;
+    const ends: THREE.Vector3[] = [];
+    const dealt = new Map<string, number>();
+    for (let i = 0; i < w.pellets; i++) {
+      const d = this.scatter(dir.clone(), w.spread);
+      const hit = this.world.ray(muzzle, d, w.range, b.id);
+      ends.push(muzzle.clone().addScaledVector(d, hit.t));
+      if (hit.id) dealt.set(hit.id, (dealt.get(hit.id) ?? 0) + w.damage);
+    }
+    this.world.shot(muzzle, ends, w);
+    for (const [id, dmg] of dealt) {
+      this.addCharge(b, dmg * 0.15);
+      this.world.hurt(id, dmg, b.id);
+    }
+  }
+}

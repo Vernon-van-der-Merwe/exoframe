@@ -108,6 +108,20 @@ export function buildAvatar(suit: SuitId, tint: number): THREE.Group {
   return g;
 }
 
+/** Adds a bright edge around every part so the character stands out against the dark arena. Walls still hide it. */
+export function addOutline(avatar: THREE.Group, tint: number) {
+  const color = new THREE.Color(tint);
+  const parts = avatar.children.filter((o) => (o as THREE.Mesh).geometry instanceof THREE.BoxGeometry) as THREE.Mesh[];
+  for (const m of parts) {
+    const { width, height, depth } = (m.geometry as THREE.BoxGeometry).parameters;
+    const edge = new THREE.Mesh(
+      new THREE.BoxGeometry(width + 0.08, height + 0.08, depth + 0.08),
+      new THREE.MeshBasicMaterial({ color, side: THREE.BackSide, fog: false, toneMapped: false }),
+    );
+    m.add(edge);
+  }
+}
+
 export function setFlames(avatar: THREE.Group, on: boolean, t: number) {
   const flames = avatar.userData.flames as THREE.Mesh[] | undefined;
   if (!flames) return;

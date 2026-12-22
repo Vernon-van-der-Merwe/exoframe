@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { insertCoin, onPlayerJoin, myPlayer, RPC, getRoomCode, isHost, getState, setState, type PlayerState } from 'playroomkit';
-import { SUITS, SUIT_ORDER, CALLABLE, KIT_INFO, HITBOX, type SuitId, type Weapon } from './suits';
-import { buildArena, moveAndCollide, rayWorld, rayBox, contact, pickSpawn, GRAVITY } from './world';
+import { SUITS, SUIT_ORDER, CALLABLE, KIT_INFO, HITBOX, PROJ, SLUG, type SuitId, type Weapon } from './suits';
+import { buildArena, moveAndCollide, rayWorld, rayBox, contact, inCore, pickSpawn, GRAVITY } from './world';
 import { DEFAULT_RULES, newMatch, stepMatch, type Match, type Rules } from './match';
-import { buildAvatar, disposeAvatar, setFlames, setGhost, makeShield, makeViewGun } from './models';
+import { buildAvatar, disposeAvatar, setFlames, setGhost, makeShield, makeViewGun, addOutline } from './models';
+import { Bots, LEVELS, type Actor, type BotState } from './bots';
 import { Fx } from './fx';
 import './style.css';
 
@@ -49,7 +50,7 @@ addEventListener('resize', () => {
 
 // ---------------------------------------------------------------- sound
 
-const settings = { sens: 1, vol: 1 };
+const settings = { sens: 1, vol: 1, bots: 2, level: 1 };
 try {
   Object.assign(settings, JSON.parse(localStorage.getItem('exoframe') ?? '{}'));
 } catch {
@@ -127,8 +128,12 @@ const me = {
 
 let match: Match = newMatch();
 
+/** Another fighter in the room: a person, or a bot run by the host. */
 interface Remote {
-  state: PlayerState;
+  bot: boolean;
+  /** latest position packet */
+  packet: () => number[] | undefined;
+  shared: () => Shared | undefined;
   name: string;
   color: number;
   holder: THREE.Group;
@@ -142,6 +147,7 @@ interface Remote {
   dead: boolean;
   seen: boolean;
   protected: boolean;
+  cloaked: boolean;
 }
 
 interface Drone {
@@ -158,7 +164,8 @@ interface Rocket {
   pos: THREE.Vector3;
   vel: THREE.Vector3;
   dir: THREE.Vector3;
-  mine: boolean;
+  /** whether this client works out the damage */
+  auth: boolean;
   ownerId: string;
   life: number;
   kind: number;
@@ -167,6 +174,8 @@ interface Rocket {
 const remotes = new Map<string, Remote>();
 const rockets: Rocket[] = [];
 let online = false;
+/** true once connecting has finished, online or not */
+let session = false;
 let locked = false;
 let now = 0;
 
@@ -243,6 +252,9 @@ const el = {
   invite: $('invite') as HTMLButtonElement,
   sens: $('sens') as HTMLInputElement,
   vol: $('vol') as HTMLInputElement,
+  bots: $('bots') as HTMLSelectElement,
+  level: $('level') as HTMLSelectElement,
+  botHint: $('bothint'),
 };
 
 CALLABLE.forEach((id, i) => {
@@ -328,17 +340,18 @@ interface Shared {
 
 /** Everyone's numbers for the current round, best first. Numbers left over from an earlier round count as zero. */
 function standings() {
-  const row = (id: string, name: string, s: Shared | undefined, mine: boolean) => ({
+  const row = (id: string, name: string, s: Shared | undefined, mine: boolean, bot = false) => ({
     id,
     name,
     mine,
+    bot,
     k: s && s.n === match.n ? s.k : 0,
     d: s && s.n === match.n ? s.d : 0,
     ready: !!s && s.ready === match.n,
     deployed: !!s?.deployed,
   });
   const rows = [row(me.id, me.name, myShared(), true)];
-  for (const [id, r] of remotes) rows.push(row(id, r.name, r.state.getState('p') as Shared | undefined, false));
+  for (const [id, r] of remotes) rows.push(row(id, r.name, r.shared(), false, r.bot));
   return rows.sort((a, b) => b.k - a.k);
 }
 
@@ -353,7 +366,7 @@ function drawMatch() {
     if (s > 0) small(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, `FIRST TO ${rules.kills}`);
     else small('NEXT KILL WINS', 'TIED AT TIME UP');
   } else if (match.phase === 'warmup') {
-    small('WARM-UP', online ? 'the match starts when a second player deploys' : 'solo practice');
+    small('WARM-UP', online ? 'add bots, or wait for a second player' : 'add bots to start a match');
   } else {
     el.match.replaceChildren();
   }
@@ -371,9 +384,10 @@ function drawMatch() {
     return d;
   };
   const inGame = rows.filter((r) => r.deployed);
+  const people = inGame.filter((r) => !r.bot);
   const foot = document.createElement('p');
   const mine = me.ready === match.n ? 'Waiting for the others' : 'Press R for a rematch';
-  foot.textContent = `${mine} · ${inGame.filter((r) => r.ready).length}/${inGame.length} ready · next round in ${Math.ceil(match.left)}s`;
+  foot.textContent = `${mine} · ${people.filter((r) => r.ready).length}/${people.length} ready · next round in ${Math.ceil(match.left)}s`;
   el.results.replaceChildren(
     title,
     line('head', 'PILOT', 'K / D', 'ROUNDS WON'),
@@ -392,7 +406,14 @@ function drawScore() {
   for (const r of rows) {
     const row = document.createElement('div');
     row.className = 'row' + (r.mine ? ' me' : '');
-    row.append(span(r.name), span(`${r.k} / ${r.d}`));
+    const name = span(r.name);
+    if (r.bot) {
+      const tag = document.createElement('small');
+      tag.textContent = ' BOT';
+      tag.style.opacity = '.5';
+      name.append(tag);
+    }
+    row.append(name, span(`${r.k} / ${r.d}`));
     el.score.append(row);
   }
 }
@@ -424,7 +445,11 @@ function drawHud() {
       : 'SUIT ACTIVE · hold X to scrap it and earn another'
     : me.charge >= 100
       ? 'SUIT READY · press 1, 2 or 3'
-      : `SUIT CHARGE ${Math.floor(me.charge)}% · kills charge it fastest`;
+      : inCore(me.pos) && !me.dead
+        ? coreContested()
+          ? 'CORE CONTESTED · clear them out'
+          : `CORE CHARGING YOUR SUIT · ${Math.floor(me.charge)}%`
+      : `SUIT CHARGE ${Math.floor(me.charge)}% · get kills or hold the core`;
   el.suits.classList.toggle('ready', !suited && me.charge >= 100);
   el.suits.classList.toggle('suited', suited);
   el.dead.classList.toggle('on', me.dead && me.deployed && match.phase !== 'end');
@@ -524,12 +549,15 @@ for (const key of ['sens', 'vol'] as const) {
   el[key].value = String(settings[key]);
   el[key].addEventListener('input', () => {
     settings[key] = Number(el[key].value);
-    try {
-      localStorage.setItem('exoframe', JSON.stringify(settings));
-    } catch {
-      // Storage blocked: the setting still applies until the page closes
-    }
+    saveSettings();
   });
+}
+function saveSettings() {
+  try {
+    localStorage.setItem('exoframe', JSON.stringify(settings));
+  } catch {
+    // Storage blocked: the setting still applies until the page closes
+  }
 }
 
 // ---------------------------------------------------------------- net
@@ -552,19 +580,128 @@ const rules: Rules = {
   ...(dev && Number(query.get('seconds')) > 0 ? { seconds: Number(query.get('seconds')) } : {}),
 };
 
+/** One client runs the match and the bots: the room's host, or this one when offline. */
+const hosting = () => session && (!online || isHost());
+
+interface BotSetup {
+  count: number;
+  level: number;
+}
+let botStates: BotState[] = [];
+let lastBotSend = 0;
+
+const bots = new Bots({
+  actors: () => {
+    const list: Actor[] = [...remotes].filter(([, r]) => r.seen).map(([id, r]) => ({ id, pos: r.pos, dead: r.dead, protected: r.protected, cloaked: r.cloaked }));
+    if (me.deployed) list.push({ id: me.id, pos: me.pos, dead: me.dead, protected: me.protT > 0, cloaked: me.cloakT > 0 });
+    return list;
+  },
+  ray: (o, d, max, skip) => {
+    const hit = castRay(o, d, max, skip, true);
+    return { t: hit.t, id: hit.kind === 'me' ? me.id : hit.id };
+  },
+  hurt: (id, dmg, from) => hurt(id, dmg, from),
+  shot: (o, ends, w) => {
+    for (const e of ends) fx.tracer(o, e, w.color);
+    blip(300, 0.05, 'square', 0.03, -150, o);
+    send('shot', { o: arr(o), e: ends.map(arr), c: w.color });
+  },
+  launch: (o, d, kind, owner) => {
+    spawnRocket(o.clone(), d, true, owner, kind);
+    send('rocket', { o: arr(o), d: arr(d), k: kind, by: owner });
+  },
+  suitFx: (p, kind, color) => {
+    suitFx(p, kind, color);
+    send('suitfx', { p: arr(p), k: kind, c: color });
+  },
+  killed: (killer, victim) => {
+    send('kill', { k: killer, v: victim });
+    onKill(killer, victim);
+  },
+});
+
+let ranBots = false;
+/** On becoming the host, carries on with the last host's bots where they stood, before anything overwrites them. */
+function takeOverBots() {
+  if (!ranBots && botStates.length) bots.adopt(botStates);
+  ranBots = true;
+}
+
+/** Keeps the right number of bots in the room and shows the setting to everyone. */
+function tickBots() {
+  const host = hosting();
+  const shared = online ? (getState('setup') as BotSetup | undefined) : undefined;
+  const setup = shared ?? { count: settings.bots, level: settings.level };
+  if (host && online && !shared) setState('setup', setup, true);
+  el.bots.disabled = el.level.disabled = !host;
+  el.botHint.textContent = host ? '' : 'set by the room host';
+  if (document.activeElement !== el.bots) el.bots.value = String(setup.count);
+  if (document.activeElement !== el.level) el.level.value = String(setup.level);
+  if (!host) return;
+  takeOverBots();
+  const people = [...remotes.values()].filter((r) => !r.bot);
+  const playing = me.deployed || people.some((r) => r.shared()?.deployed);
+  bots.level = setup.level;
+  bots.setCount(playing ? Math.min(setup.count, 7 - people.length) : 0);
+}
+
+/** Runs the bots on the host, and mirrors them as fighters on every client. */
+function updateBots(dt: number) {
+  if (!session) return;
+  if (hosting()) {
+    takeOverBots();
+    bots.fighting = match.phase !== 'end';
+    bots.update(dt);
+    botStates = bots.states();
+    if (online && now - lastBotSend >= 0.05) {
+      lastBotSend = now;
+      setState('bots', botStates, false);
+    }
+  } else {
+    ranBots = false;
+    bots.list = [];
+    botStates = (getState('bots') as BotState[] | undefined) ?? [];
+  }
+  for (const b of botStates) {
+    if (remotes.has(b.id)) continue;
+    const find = () => botStates.find((x) => x.id === b.id);
+    addFighter(b.id, b.name, b.color, true, () => find()?.s, () => {
+      const s = find();
+      return s && { n: match.n, k: s.k, d: s.d, ready: match.n, deployed: true };
+    });
+  }
+  for (const [id, r] of remotes) if (r.bot && !botStates.some((b) => b.id === id)) removeFighter(id);
+}
+
+for (let i = 0; i <= 5; i++) el.bots.add(new Option(i ? String(i) : 'None', String(i)));
+LEVELS.forEach((name, i) => el.level.add(new Option(name, String(i))));
+el.bots.value = String(settings.bots);
+el.level.value = String(settings.level);
+for (const box of [el.bots, el.level]) {
+  box.addEventListener('change', () => {
+    if (!hosting()) return;
+    settings.bots = Number(el.bots.value);
+    settings.level = Number(el.level.value);
+    saveSettings();
+    if (online) setState('setup', { count: settings.bots, level: settings.level }, true);
+    box.blur();
+  });
+}
+
 let lastTick = performance.now();
 /** The host runs the match and shares it; everyone else follows. Runs on a timer so it survives a hidden tab. */
 function tickMatch() {
   const t = performance.now();
   const dt = (t - lastTick) / 1000;
   lastTick = t;
-  if (!online) return;
-  if (isHost()) {
+  if (!session) return;
+  tickBots();
+  if (hosting()) {
     const players = standings().filter((r) => r.deployed).map((r) => ({ id: r.id, kills: r.k, ready: r.ready }));
     const next = stepMatch(match, players, dt, rules);
     const changed = next.phase !== match.phase || next.n !== match.n || Math.ceil(next.left) !== Math.ceil(match.left);
     match = next;
-    if (changed) setState('match', match, true);
+    if (changed && online) setState('match', match, true);
   } else {
     match = (getState('match') as Match | undefined) ?? match;
   }
@@ -572,6 +709,7 @@ function tickMatch() {
 }
 
 function startRound() {
+  if (hosting()) bots.reset();
   me.round = match.n;
   me.kills = me.deaths = 0;
   loseSuit(false);
@@ -589,17 +727,40 @@ const vec = (a: number[]) => new THREE.Vector3(a[0], a[1], a[2]);
 
 function addRemote(state: PlayerState) {
   const profile = state.getProfile();
-  const color = profile.color?.hex ?? 0xff6b6b;
+  addFighter(
+    state.id,
+    profile.name || 'Pilot',
+    profile.color?.hex ?? 0xff6b6b,
+    false,
+    () => state.getState('s') as number[] | undefined,
+    () => state.getState('p') as Shared | undefined,
+  );
+  state.onQuit(() => removeFighter(state.id));
+}
+
+function removeFighter(id: string) {
+  const r = remotes.get(id);
+  if (!r) return;
+  scene.remove(r.holder);
+  disposeAvatar(r.avatar);
+  remotes.delete(id);
+  feed(`${r.name} left`);
+}
+
+function addFighter(id: string, name: string, color: number, bot: boolean, packet: Remote['packet'], shared: Remote['shared']) {
   const holder = new THREE.Group();
   const avatar = buildAvatar('marine', color);
+  addOutline(avatar, color);
   holder.add(avatar);
   const shield = makeShield();
   holder.add(shield);
   holder.visible = false;
   scene.add(holder);
-  remotes.set(state.id, {
-    state,
-    name: profile.name || 'Pilot',
+  remotes.set(id, {
+    bot,
+    packet,
+    shared,
+    name,
     color,
     holder,
     avatar,
@@ -612,16 +773,9 @@ function addRemote(state: PlayerState) {
     dead: true,
     seen: false,
     protected: false,
+    cloaked: false,
   });
-  state.onQuit(() => {
-    const r = remotes.get(state.id);
-    if (!r) return;
-    scene.remove(r.holder);
-    disposeAvatar(r.avatar);
-    remotes.delete(state.id);
-    feed(`${r.name} left`);
-  });
-  feed(`${profile.name || 'Pilot'} joined`);
+  feed(`${name} joined`);
 }
 
 async function connect() {
@@ -646,11 +800,13 @@ async function connect() {
       for (const e of d.e) fx.tracer(o, vec(e), d.c);
       blip(300, 0.05, 'square', 0.03, -150, o);
     });
-    RPC.register('rocket', async (d: { o: number[]; d: number[]; k?: number }, sender) => {
-      spawnRocket(vec(d.o), vec(d.d), false, sender.id, d.k ?? 0);
+    RPC.register('rocket', async (d: { o: number[]; d: number[]; k?: number; by?: string }, sender) => {
+      spawnRocket(vec(d.o), vec(d.d), false, d.by ?? sender.id, d.k ?? 0);
     });
-    RPC.register('hit', async (d: { t: string; d: number }, sender) => {
-      if (d.t === me.id) applyDamage(d.d, sender.id);
+    RPC.register('hit', async (d: { t: string; d: number; by?: string }, sender) => {
+      const from = d.by ?? sender.id;
+      if (d.t === me.id) applyDamage(d.d, from);
+      else if (hosting()) bots.damage(d.t, d.d, from);
     });
     RPC.register('kill', async (d: { k: string; v: string }) => onKill(d.k, d.v));
     RPC.register('suitfx', async (d: { p: number[]; k: string; c: number }) => suitFx(vec(d.p), d.k, d.c));
@@ -661,6 +817,8 @@ async function connect() {
     console.warn('Multiplayer unavailable, playing solo', err);
     el.room.textContent = 'OFFLINE · solo practice';
   }
+  session = true;
+  lastTick = performance.now();
   el.go.textContent = "DEPLOY";
   el.start.classList.remove("hidden");
   el.go.disabled = false;
@@ -723,13 +881,25 @@ function castRay(o: THREE.Vector3, d: THREE.Vector3, max: number, skipId?: strin
   return hit;
 }
 
+/** Someone else is standing in the core. */
+function coreContested() {
+  return [...remotes.values()].some((r) => r.seen && !r.dead && inCore(r.pos));
+}
+
 function addCharge(amount: number) {
   if (me.suit === 'marine') me.charge = Math.min(100, me.charge + amount);
 }
 
+/** Delivers damage to whoever owns the target: this player, a bot run here, or another client. */
+function hurt(id: string, dmg: number, from: string) {
+  if (id === me.id) applyDamage(dmg, from);
+  else if (hosting() && remotes.get(id)?.bot) bots.damage(id, dmg, from);
+  else send('hit', { t: id, d: dmg, by: from });
+}
+
 function damagePlayer(id: string, dmg: number) {
   if (match.phase === 'end' || remotes.get(id)?.protected) return;
-  send('hit', { t: id, d: dmg });
+  hurt(id, dmg, me.id);
   hitmarker();
   addCharge(dmg * 0.15);
 }
@@ -756,15 +926,6 @@ const aim = new THREE.Vector3();
 const muzzle = new THREE.Vector3();
 const tmp = new THREE.Vector3();
 const tmp2 = new THREE.Vector3();
-
-const SLUG: Weapon = { name: 'Slug', damage: 45, rate: 1, spread: 0, pellets: 1, range: 220, color: 0xffffff };
-
-/** Explosive projectiles, by kind: 0 siege rocket, 1 micro missile, 2 frag grenade. */
-const PROJ = [
-  { speed: 60, gravity: 0, damage: 60, splash: 5.5, size: 1 },
-  { speed: 75, gravity: 0, damage: 22, splash: 2.8, size: 0.55 },
-  { speed: 27, gravity: 20, damage: 45, splash: 4.5, size: 0.7 },
-];
 
 /** Works out where the crosshair points (`aim`) and where shots leave from (`muzzle`). Returns the shot direction. */
 function takeAim(): THREE.Vector3 {
@@ -831,27 +992,30 @@ function launch(kind: number, spread = 0) {
 
 const UPV = new THREE.Vector3(0, 1, 0);
 const rocketGeo = new THREE.CylinderGeometry(0.09, 0.14, 0.7, 8);
-function spawnRocket(pos: THREE.Vector3, dir: THREE.Vector3, mine: boolean, ownerId: string, kind: number) {
+function spawnRocket(pos: THREE.Vector3, dir: THREE.Vector3, auth: boolean, ownerId: string, kind: number) {
   const P = PROJ[kind] ?? PROJ[0];
   const mesh = new THREE.Mesh(rocketGeo, new THREE.MeshBasicMaterial({ color: 0xffc27a }));
   mesh.scale.setScalar(P.size);
   mesh.quaternion.setFromUnitVectors(UPV, dir);
   mesh.position.copy(pos);
   scene.add(mesh);
-  rockets.push({ mesh, pos, vel: dir.clone().multiplyScalar(P.speed), dir: dir.clone(), mine, ownerId, life: 4, kind });
+  rockets.push({ mesh, pos, vel: dir.clone().multiplyScalar(P.speed), dir: dir.clone(), auth, ownerId, life: 4, kind });
 }
 
-function explode(p: THREE.Vector3, mine: boolean, kind: number) {
+function explode(p: THREE.Vector3, auth: boolean, kind: number, owner: string) {
   const P = PROJ[kind] ?? PROJ[0];
   const radius = P.splash;
   fx.burst(p, 0xffa040, radius);
   blip(90, 0.3 + radius * 0.03, 'sawtooth', 0.09, -55, p);
-  if (!mine) return;
+  if (!auth) return;
+  const byMe = owner === me.id;
   const falloff = (dist: number) => Math.round(P.damage * (1 - 0.6 * (dist / radius)));
   for (const [id, r] of remotes) {
     if (r.dead || !r.seen) continue;
     const dist = tmp.copy(r.pos).setY(r.pos.y + 0.9).distanceTo(p);
-    if (dist < radius) damagePlayer(id, falloff(dist));
+    if (dist >= radius) continue;
+    if (byMe) damagePlayer(id, falloff(dist));
+    else hurt(id, Math.round(falloff(dist) * (id === owner ? 0.4 : 1)), owner);
   }
   if (dronesActive()) {
     for (const dr of drones) {
@@ -860,7 +1024,7 @@ function explode(p: THREE.Vector3, mine: boolean, kind: number) {
     }
   }
   const self = tmp.copy(me.pos).setY(me.pos.y + 0.9).distanceTo(p);
-  if (self < radius) applyDamage(Math.round(falloff(self) * 0.4), me.id);
+  if (self < radius) applyDamage(Math.round(falloff(self) * (byMe ? 0.4 : 1)), owner);
 }
 
 function updateRockets(dt: number) {
@@ -870,11 +1034,11 @@ function updateRockets(dt: number) {
     const speed = r.vel.length();
     r.dir.copy(r.vel).divideScalar(speed);
     const step = speed * dt;
-    const hit = castRay(r.pos, r.dir, step, r.ownerId, !r.mine);
+    const hit = castRay(r.pos, r.dir, step, r.ownerId, r.ownerId !== me.id);
     r.life -= dt;
     if (hit.kind !== 'none' || r.life <= 0) {
       r.pos.addScaledVector(r.dir, Math.max(0, hit.t - 0.05));
-      explode(r.pos, r.mine, r.kind);
+      explode(r.pos, r.auth, r.kind, r.ownerId);
       scene.remove(r.mesh);
       (r.mesh.material as THREE.Material).dispose();
       rockets.splice(i, 1);
@@ -1034,6 +1198,7 @@ function die(from: string) {
 
 function onKill(killer: string, victim: string) {
   feed(killer === victim ? `${nameOf(victim)} blew themselves up` : `${nameOf(killer)} ▸ ${nameOf(victim)}`);
+  if (killer !== victim && hosting()) bots.credit(killer);
   if (killer === me.id && victim !== me.id) {
     me.kills++;
     addCharge(35);
@@ -1195,7 +1360,7 @@ function updateMe(dt: number) {
   if (me.grounded) me.energy += me.thrusting ? 0 : def.regen * dt;
   else if (!me.thrusting && !(def.lift && firing)) me.energy += def.regen * (def.lift ? 0.12 : 0.3) * dt;
   me.energy = me.overT > 0 ? 100 : Math.max(0, Math.min(100, me.energy));
-  if (isMarine) me.charge = Math.min(100, me.charge + (100 / 100) * dt);
+  if (isMarine) addCharge((inCore(me.pos) && !coreContested() ? 9 : 1) * dt);
 }
 
 let eye = 1.62;
@@ -1251,7 +1416,7 @@ function updateCamera() {
 function updateRemotes(dt: number) {
   const k = 1 - Math.exp(-16 * dt);
   for (const r of remotes.values()) {
-    const s = r.state.getState('s') as number[] | undefined;
+    const s = r.packet();
     if (!s) {
       r.holder.visible = false;
       continue;
@@ -1262,6 +1427,7 @@ function updateRemotes(dt: number) {
     if (suit !== r.suit) {
       r.suit = suit;
       r.avatar = swapAvatar(r.holder, r.avatar, suit, r.color);
+      addOutline(r.avatar, r.color);
     }
     const wasDead = r.dead;
     r.dead = (s[6] & 1) === 1;
@@ -1276,9 +1442,10 @@ function updateRemotes(dt: number) {
     }
     if (!wasDead && r.dead) fx.burst(tmp.copy(r.pos).setY(r.pos.y + 1), 0xff4d4d, 2.5);
     // Cloaked players (flag 8) are not drawn at all
-    r.holder.visible = !r.dead && (s[6] & 8) === 0;
+    r.holder.visible = !r.dead && !r.cloaked;
     r.shield.visible = (s[6] & 4) === 4;
     r.protected = (s[6] & 16) === 16;
+    r.cloaked = (s[6] & 8) === 8;
     r.holder.position.copy(r.pos);
     r.avatar.rotation.y = r.yaw;
     setFlames(r.avatar, (s[6] & 2) === 2, now);
@@ -1341,6 +1508,7 @@ function frame(t: number) {
     fire(w, me.ads ? 0.3 : 1);
   }
   updateSkills(dt);
+  updateBots(dt);
   updateRemotes(dt);
   updateDrones();
   updateRockets(dt);
@@ -1355,7 +1523,7 @@ function frame(t: number) {
 // Testing shortcut: add ?dev to the address to start with a full suit charge
 if (dev) {
   me.charge = 100;
-  Object.assign(window, { exo: { me, remotes, standings, applyDamage, match: () => match } });
+  Object.assign(window, { exo: { me, remotes, bots, rockets, standings, applyDamage, match: () => match } });
 }
 el.go.disabled = true;
 el.start.classList.add("hidden");

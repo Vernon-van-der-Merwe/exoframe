@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --test test/game.test.ts"
+    "test": "node --test"
   },
   "dependencies": {
     "playroomkit": "^0.0.97",
