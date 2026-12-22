@@ -14,7 +14,8 @@ Browser arena shooter: fight on foot, earn a mech suit, lose it, keep fighting. 
 | `src/match.ts` | Round rules, pure |
 | `src/combat.ts`, `src/skills.ts`, `src/movement.ts` | Shooting and damage; suits and abilities; keys to moves to sounds |
 | `src/body.ts` | How a body moves, on foot and in every suit, for people and bots alike. Pure |
-| `src/suits.ts`, `src/rules.ts` | Suit numbers, text and the one table of sizes; pellet spread, blasts and heavy ground, shared with bots and tests |
+| `src/suits.ts`, `src/rules.ts` | Suit numbers, text and the one table of sizes; pellet spread, damage to people and to armour, the weak spot, earning suits, blasts and heavy ground, shared with bots and tests |
+| `src/ammo.ts` | Magazines, reloading and swapping guns, for people and bots. Pure |
 | `src/models.ts`, `src/rig.ts`, `src/animate.ts` | Character models; armour shapes and skeletons; posing them each frame from how a fighter moves |
 | `src/fighters.ts` | Other players, bots and drones as drawn here |
 | `src/bots.ts`, `src/nav.ts` | Bot brains; walkable grid built from the loaded map |
@@ -31,9 +32,11 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 ## Rules
 
 - Modules import each other in circles. That is fine inside functions, but top-level code may only use `dom.ts`, `state.ts`, `scene.ts` and data files, or the game fails to start. Type-checking does not catch this; a playtest does.
-- `body`, `world`, `nav`, `bots`, `match`, `smooth`, `suits`, `rules` and `maps` also run in Node for the tests: no page access, and relative imports end in `.ts`.
+- `body`, `world`, `nav`, `bots`, `match`, `smooth`, `suits`, `rules`, `ammo` and `maps` also run in Node for the tests: no page access, and relative imports end in `.ts`.
 - What a fighter is doing (dash, wall run, climb) is one name from `src/moves.ts`: `body.ts` sets it, `animate.ts` shows it.
 - Mechs do not fit into buildings. Openings lower than 5 m are cut to 2.8 m, for people only; anything meant for mechs is higher and at least 4 m wide.
+- Every weapon has two damage numbers, `damage` for people and `vsSuit` for armour. The shooter works out both (`Harm`); the one who is hit applies the one that fits, with `soak()`.
+- The position packet only grows at its end. After the armour share come how far a reload is (0 to 1) and which gun is in hand on foot.
 - Two clients must agree: anything others need to see goes through `net.ts` or the position packet in `sync()`.
 - Playroom sends nothing when a shared value is the same as before, so a repeat needs something that changes, such as the time.
 - Everything is original. No names, characters, looks, music or levels from existing games or films. No downloaded assets: models, textures and sound are made in code.
@@ -51,7 +54,8 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `node playtest/soundfight.mjs` measures a real fight, `sound.mjs [folder]` and `soundpage.mjs` every sound. Listen with `npx vite --open /playtest/sounds.html`
 - `node playtest/pads.mjs [map] [folder]` rides every launch pad of an arena and flies the Kestrel over it
 - `node playtest/moves.mjs [folder]` does every move with real keys and measures it; `node playtest/seen.mjs` checks how a fast mover looks to someone else, and that shots at it count
+- `node playtest/duel.mjs [folder]` checks that two screens agree on rounds, reloads, damage from behind, charge and broken suits
 - `node playtest/gyre.mjs` checks the Gyre's shove and heavy ground reach another player
 - `node playtest/models.mjs <folder>` takes pictures of every character in every pose
-- `node playtest/balance.mjs [runs] [bots] [difficulty]` compares the suits over many bot matches
+- `node playtest/balance.mjs [runs] [bots] [difficulty] [map]` compares the suits over many bot matches. A suit should kill 1.5 to 2 times as fast as someone on foot, with 2 and with 5 bots on every map
 - Open test browsers only through `playtest/lib.mjs`. It fakes pointer lock; without that, tests capture the real mouse.

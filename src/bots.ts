@@ -148,6 +148,7 @@ const toward = (cur: number, to: number, step: number) =>
 /** Spots on the loaded map. */
 const spots = (list: [number, number, number][]) => list.map((p) => new THREE.Vector3(...p));
 /** Where bots go on the loaded map: everywhere, and split into where mechs can and cannot stand. */
+const spot = new THREE.Vector3();
 let sorted: { map: MapDef; all: THREE.Vector3[]; core: THREE.Vector3[]; indoors: THREE.Vector3[]; outdoors: THREE.Vector3[]; perches: THREE.Vector3[] } | undefined;
 function goals() {
   if (sorted?.map === current) return sorted;
@@ -460,18 +461,37 @@ export class Bots {
         // The first point is where the bot already stands
         if (b.path.length > 1) b.path.shift();
       }
+      // Whatever it ran or was thrown past is done with
+      const gap = (p: THREE.Vector3) => Math.hypot(p.x - b.pos.x, p.z - b.pos.z);
+      for (let i = Math.min(8, b.path.length - 1); i > 0; i--) {
+        if (gap(b.path[i]) >= gap(b.path[0]) || !this.straight(b, b.path[i])) continue;
+        b.path.splice(0, i);
+        break;
+      }
       while (b.path.length) {
-        const p = b.path[0];
-        if (Math.hypot(p.x - b.pos.x, p.z - b.pos.z) > 0.45 || p.y > b.pos.y + 0.5) break;
+        const [p, after] = b.path;
+        const [px, pz] = [b.pos.x - p.x, b.pos.z - p.z];
+        const near = Math.hypot(px, pz);
+        // Reached, or run past at speed on the way to the one after it
+        const passed = after && near < 1.6 && Math.abs(p.y - b.pos.y) < 0.6 && px * (after.x - p.x) + pz * (after.z - p.z) > 0;
+        if (!passed && (near > 0.45 || p.y > b.pos.y + 0.5)) break;
         b.path.shift();
       }
-      const next = b.path[0];
+      let next = b.path[0];
       if (next) {
+        // At speed it steers for a point further on, when nothing is in between, and so rounds corners instead of braking
+        for (const on of b.path.slice(1, 1 + Math.floor(Math.hypot(b.vel.x, b.vel.z) / 4))) {
+          if (!this.straight(b, on)) break;
+          next = on;
+        }
         wish.set(next.x - b.pos.x, 0, next.z - b.pos.z);
         const near = wish.length();
         const rise = next.y - b.pos.y;
         if (rise > size.step && near < 1.3 + size.half) hop = Math.sqrt(2 * GRAVITY * (rise + 0.5));
         if (near > 0.01) wish.divideScalar(near);
+        // Too fast for this corner
+        const speed = Math.hypot(b.vel.x, b.vel.z);
+        if (b.suit === 'marine' && b.grounded && speed > 7 && b.vel.x * wish.x + b.vel.z * wish.z < speed * 0.4) wish.multiplyScalar(0.6);
         if (!target || b.hiding) b.yaw = wrap(b.yaw + toward(0, wrap(Math.atan2(-wish.x, -wish.z) - b.yaw), 6 * dt));
       }
       if (!target) b.pitch = toward(b.pitch, 0, 3 * dt);
@@ -571,6 +591,12 @@ export class Bots {
     this.shoot(b, muzzle, dir, w);
   }
 
+  /** Whether it can go straight to this point on the same floor. */
+  private straight(b: Bot, to: THREE.Vector3) {
+    if (Math.abs(to.y - b.pos.y) > 0.1) return false;
+    return [0.25, 0.5, 0.75].every((k) => roomAt(spot.lerpVectors(b.pos, to, k).setY(to.y + 0.02), SIZES[b.suit]) && groundWithin(spot, 0.3));
+  }
+
   /** On foot: sprints when nobody is near, slides and jumps out of it on the straights, and slides to dodge. */
   private legs(b: Bot, wish: THREE.Vector3, fighting: boolean) {
     const now = this.now;
@@ -585,10 +611,10 @@ export class Bots {
     if (fighting) c.burst = now - b.hurtAt < 1;
     else {
       // Only where the way ahead is straight, level and long
-      const far = b.path[9];
+      const far = b.path[14];
       const [dx, dz] = far ? [far.x - b.pos.x, far.z - b.pos.z] : [0, 0];
       const len = Math.hypot(dx, dz);
-      if (!far || Math.abs(far.y - b.pos.y) > 0.3 || len < 8 || (dx * wish.x + dz * wish.z) / len < 0.95) return;
+      if (!far || Math.abs(far.y - b.pos.y) > 0.3 || len < 13 || (dx * wish.x + dz * wish.z) / len < 0.95) return;
       c.burst = true;
       b.hopAt = now + rand(0.15, 0.4);
     }
