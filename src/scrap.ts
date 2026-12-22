@@ -1,5 +1,6 @@
 /** Loose armour: single plates that fly off, tumble, come to rest and fade away. */
 import * as THREE from 'three';
+import { armour } from './armour.ts';
 import { scrapOf, type Rig } from './rig.ts';
 import { rayWorld } from './world.ts';
 
@@ -28,7 +29,7 @@ export function onPile(other: typeof pile, f: () => void) {
   f();
   pile = usual;
 }
-const mat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.4, roughness: 0.55 });
+let mat: THREE.Material | undefined;
 const free: THREE.Mesh[] = [];
 const down = new THREE.Vector3(0, -1, 0);
 const q = new THREE.Quaternion();
@@ -40,7 +41,7 @@ export function shed(r: Rig, joint: string, at: THREE.Matrix4, v: THREE.Vector3)
   if (!geo.attributes.position.count) return;
   const { group, bits } = pile;
   if (bits.length >= MOST) drop(0);
-  const mesh = free.pop() ?? new THREE.Mesh(geo, mat);
+  const mesh = free.pop() ?? new THREE.Mesh(geo, (mat ??= armour()));
   mesh.geometry = geo;
   at.decompose(mesh.position, mesh.quaternion, mesh.scale);
   mesh.scale.setScalar(1);

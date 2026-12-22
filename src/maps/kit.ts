@@ -44,7 +44,8 @@ export interface MapDef {
   core: { x: number; z: number; half: number; floor: number; top: number; spots: Spot[] };
   /** practice drones shown in warm-up */
   drones: Spot[];
-  look: { sky: number; floor: number; grid: [number, number]; core: number };
+  /** `clad` names what boxes of a colour are made of, where their shape does not say */
+  look: { sky: number; floor: number; grid: [number, number]; core: number; clad?: Record<number, 'brick' | 'ribs' | 'wall'> };
   /** extra scenery with no collision */
   decorate?: (group: THREE.Group) => void;
 }

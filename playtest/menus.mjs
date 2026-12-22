@@ -1,9 +1,11 @@
-// Goes through every menu path, solo and online:  node playtest/menus.mjs [folder for screenshots]
+// Goes through every menu path, solo and online:  node playtest/menus.mjs [solo] [folder for screenshots]
+// With `solo` it leaves the room service alone.
 import assert from 'node:assert/strict';
 import { createRoom, escape, open, ready, serve, state, wait } from './lib.mjs';
 import { dropAll, service } from './rooms.mjs';
 
-const [shots] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const shots = args.find((a) => a !== 'solo');
 const site = await serve();
 const p = await open();
 const pages = [p];
@@ -29,6 +31,34 @@ try {
     await shot('main-first-visit');
   });
 
+  await test('a key chosen in an older version does not clash with an action added since', async () => {
+    await p.evaluate(() => (localStorage.exoframe = JSON.stringify({ keys: { KeyE: 'KeyQ' } })));
+    await p.reload();
+    await at('main');
+    await press('settings');
+    assert.deepEqual([await text('[data-key=KeyE]'), await text('[data-key=KeyQ]')], ['Q', 'E']);
+    await p.evaluate(() => localStorage.removeItem('exoframe'));
+    await p.reload();
+    await at('main');
+  });
+
+  await test('Automatic graphics go back to what they were after trying Low', async () => {
+    const drawn = () => p.evaluate(async () => {
+      const { renderer, sun } = await import('/src/scene.ts');
+      return [renderer.getPixelRatio(), sun.shadow.mapSize.x];
+    });
+    await press('settings');
+    await p.click('[data-tab=video]');
+    const before = await drawn();
+    await p.selectOption('#graphics', 'low');
+    assert.notDeepEqual(await drawn(), before);
+    await p.selectOption('#graphics', 'auto');
+    assert.deepEqual(await drawn(), before);
+    await p.click('[data-tab=controls]');
+    await p.keyboard.press('Escape');
+    await at('main');
+  });
+
   await test('settings: tabs, sliders, rebinding by keyboard, reset', async () => {
     await press('settings');
     await shot('settings-controls');
@@ -44,6 +74,7 @@ try {
     await p.keyboard.press('Escape');
     assert.equal(await screen(), 'settings');
     await p.focus('[data-tab=controls]');
+    await p.keyboard.press('ArrowRight');
     await p.keyboard.press('ArrowRight');
     assert.equal(await p.isVisible('#music'), true);
     await shot('settings-sound');
@@ -169,6 +200,7 @@ try {
     await wait(500);
   });
 
+  if (args.includes('solo')) throw 'solo';
   const [q, r] = await Promise.all([open(), open()]);
   pages.push(q, r);
   let code;
@@ -297,9 +329,11 @@ try {
     service.mode = 'up';
   });
 } catch (e) {
-  console.log('FAILED', e.stack.split('\n').slice(0, 14).join('\n'));
-  for (const [i, page] of pages.entries()) await shot(`failed-${i}`, page);
-  process.exitCode = 1;
+  if (e !== 'solo') {
+    console.log('FAILED', e.stack.split('\n').slice(0, 14).join('\n'));
+    for (const [i, page] of pages.entries()) await shot(`failed-${i}`, page);
+    process.exitCode = 1;
+  }
 }
 for (const page of pages) {
   if (page.errors.length) (console.log('PAGE ERRORS', [...new Set(page.errors)]), (process.exitCode = 1));

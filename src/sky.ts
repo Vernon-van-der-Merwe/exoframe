@@ -7,6 +7,7 @@ export interface Look {
   floor: number;
   grid: [number, number];
   core: number;
+  clad?: Record<number, 'brick' | 'ribs' | 'wall'>;
 }
 
 /** Same hue as a map colour, but bright enough to read once lit. */
@@ -186,7 +187,17 @@ function skyline(half: number, look: Look) {
       const d = 8 + rnd() * 11;
       const h = (18 + Math.pow(rnd(), 2) * 74) * (0.7 + ring / 330);
       block(x, z, w, d, -20, h * 0.72 + 20);
-      block(x, z, w * 0.68, d * 0.68, h * 0.72, h * 0.28);
+      const crown = rnd();
+      if (crown > 0.6) block(x, z, w * 0.68, d * 0.68, h * 0.72, h * 0.28);
+      else if (crown > 0.3) {
+        // Stepped, off to one side
+        block(x - w * 0.16, z, w * 0.62, d * 0.8, h * 0.72, h * 0.28);
+        block(x + w * 0.3, z, w * 0.3, d * 0.7, h * 0.72, h * 0.13);
+      } else {
+        block(x, z, w * 0.8, d * 0.8, h * 0.72, h * 0.18);
+        block(x, z, w * 0.5, d * 0.5, h * 0.9, h * 0.1);
+        for (const o of [-1, 1]) block(x + o * w * 0.3, z + o * d * 0.25, w * 0.1, d * 0.1, h * 0.9, h * 0.05);
+      }
       if (rnd() > 0.55) {
         block(x, z, 0.7, 0.7, h, 7 + rnd() * 8);
         lights.push(x, h + 8, z);

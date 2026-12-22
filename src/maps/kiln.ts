@@ -326,7 +326,7 @@ export const kiln: MapDef = {
     [0, 19, 40],
     [34, 16, -44],
   ]),
-  look: { sky: 0x1a0f16, floor: 0x3a2d2b, grid: [0x8a5236, 0x3d2a28], core: 0x4dffd2 },
+  look: { sky: 0x1a0f16, floor: 0x3a2d2b, grid: [0x8a5236, 0x3d2a28], core: 0x4dffd2, clad: { [BRICK]: 'brick', [CLAY]: 'brick', [STEEL]: 'ribs', [PLASTER]: 'wall', [PAINT[PLASTER]]: 'wall' } },
   decorate(group) {
     const lamps = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), LAMPS.length * 2);
     const at = new THREE.Matrix4();

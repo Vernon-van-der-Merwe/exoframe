@@ -11,6 +11,20 @@ export const DEFAULTS = {
   sens: 1,
   aimSens: 1,
   invertY: false,
+  /** the same for turning by touch, and slower turning near an enemy by touch and with a controller */
+  touchSens: 1,
+  /** size of the touch buttons */
+  touchSize: 1,
+  aimHelp: true,
+  /** the same for a controller */
+  padSens: 1,
+  padAimSens: 1,
+  vibrate: true,
+  /** what stands on its buttons, and whether A and B, and X and Y, change places */
+  padNames: 'auto',
+  padSwap: false,
+  /** changed buttons: the action, and the place of its button in gamepad-map.ts */
+  padKeys: {} as Record<string, number>,
   /** rebound keys: the action's usual key code, and the one the player chose */
   keys: {} as Record<string, string>,
   vol: 1,
@@ -18,8 +32,8 @@ export const DEFAULTS = {
   /** field of view on foot; suits sit a little tighter */
   fov: 82,
   graphics: 'auto' as 'auto' | 'low' | 'high',
-  /** what automatic graphics came down to, see pace.ts */
-  tier: 0,
+  /** what automatic graphics came down to, see pace.ts; below 0 before the first visit */
+  tier: -1,
   bots: 3,
   level: 1,
   map: 'tower',
@@ -32,9 +46,14 @@ export const DEFAULTS = {
   replays: true,
   /** what Continue goes back to: '' before the first game, 'solo', or a room code */
   last: '',
+  /** show how to install it on an iPhone, until told to stop */
+  installHint: true,
 };
 
-export const settings = { ...DEFAULTS, keys: {} as Record<string, string> };
+/** Probably a phone or tablet. Only decides how much to draw at first, and what the menu looks like before anything is touched. */
+export const handheld = matchMedia('(hover: none) and (pointer: coarse)').matches;
+
+export const settings = { ...DEFAULTS, keys: {} as Record<string, string>, padKeys: {} as Record<string, number> };
 
 /** Puts saved values over the defaults in `into`, skipping any of the wrong type. */
 export function restore(key: string, into: Record<string, unknown>) {
@@ -47,6 +66,7 @@ export function restore(key: string, into: Record<string, unknown>) {
 }
 restore('exoframe', settings);
 for (const [action, code] of Object.entries(settings.keys)) if (typeof code !== 'string') delete settings.keys[action];
+for (const [action, place] of Object.entries(settings.padKeys)) if (!Number.isInteger(place)) delete settings.padKeys[action];
 
 export const me = {
   ...newBody(),
@@ -221,8 +241,12 @@ export const S = {
   online: false,
   /** true once connecting has finished, online or not */
   session: false,
-  /** the mouse is captured, so the player is in control */
+  /** the player is in control: the mouse is captured, or they are playing by touch or with a controller */
   locked: false,
+  /** touch was used last, not the mouse or keyboard. Stays on while a controller is used with a phone */
+  touch: false,
+  /** a controller was used last */
+  gamepad: false,
   /** the solo game is standing still behind the pause menu */
   paused: false,
 };

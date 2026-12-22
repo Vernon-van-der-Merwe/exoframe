@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { armour as surfaced, CLOTH, DARK, look, lookOf, STEEL, SURFACE, WHITE, type Look } from './armour.ts';
+import { barrel, block, chip } from './rig.ts';
 
 /** Height of the sight above the gun's middle, so aiming can centre it. */
 export const SIGHT = 0.108;
@@ -58,9 +60,55 @@ const box = (w: number, h: number, d: number, at: At, r = 0.006) => place(new Ro
 /** A tube along Z. */
 const tube = (r: number, len: number, at: At, sides = 14) => place(new THREE.CylinderGeometry(r, r, len, sides).rotateX(Math.PI / 2), at);
 
+type Opts = Parameters<typeof block>[3];
+/** Panel lines are drawn at the scale of a suit, so these are made twice as large and then halved. */
+const half = (geo: THREE.BufferGeometry, at: At) => {
+  const l = geo.userData.look as Look | undefined;
+  const out = place(geo.scale(0.5, 0.5, 0.5), at);
+  if (l) look(out, l);
+  return out;
+};
+const plate = (w: number, h: number, d: number, at: At, bevel = 0.005, more: Opts = {}) => half(block(w * 2, h * 2, d * 2, { bevel: bevel * 2, ...more }), at);
+const pipe = (front: number, back: number, len: number, at: At, sides = 12) => half(barrel(front * 2, back * 2, len * 2, sides), at);
+const bit = (w: number, h: number, d: number, at: At) => half(chip(w * 2, h * 2, d * 2), at);
+/** In place of a colour: the colour of whoever holds the gun. */
+const HOLDER = -1;
+/** One mesh's worth of parts, each group in its own colour, ready for the armour surface. */
+function solid(groups: [color: number, parts: THREE.BufferGeometry[], l?: Look][], tint: number) {
+  const all: THREE.BufferGeometry[] = [];
+  /** The corners that take the holder's colour. */
+  const tinted: [from: number, to: number][] = [];
+  let corners = 0;
+  for (const [which, parts, l] of groups) {
+    const color = which === HOLDER ? tint : which;
+    const c = new THREE.Color(color);
+    for (const p of parts) {
+      const n = p.attributes.position.count;
+      if (which === HOLDER) tinted.push([corners, corners + n]);
+      corners += n;
+      if (!p.attributes.normal) p.computeVertexNormals();
+      p.deleteAttribute('uv');
+      const fill = (name: string, v: number[]) => p.setAttribute(name, new THREE.Float32BufferAttribute(Array.from({ length: n * v.length }, (_, i) => v[i % v.length]), v.length));
+      if (!p.attributes.face) fill('face', [0, 0, 9, 9]);
+      if (!p.attributes.mark) fill('mark', [0, 0, 0]);
+      fill('look', l ?? (p.userData.look as Look | undefined) ?? lookOf(color));
+      fill('color', c.toArray());
+      all.push(p);
+    }
+  }
+  const geo = mergeGeometries(all);
+  for (const n of Object.keys(SURFACE)) if (!geo.attributes[n]) throw new Error(`no ${n}`);
+  for (const p of all) p.dispose();
+  return { geo, tinted };
+}
+
 export function makeGun(tint: number): Gun {
   const group = new THREE.Group();
   const add = (parts: THREE.BufferGeometry[], mat: THREE.Material, to: THREE.Object3D = group) => {
+    for (const p of parts) {
+      if (!p.attributes.normal) p.computeVertexNormals();
+      for (const n of Object.keys(p.attributes)) if (n !== 'position' && n !== 'normal') p.deleteAttribute(n);
+    }
     const m = new THREE.Mesh(mergeGeometries(parts), mat);
     for (const p of parts) p.dispose();
     to.add(m);
@@ -68,60 +116,88 @@ export function makeGun(tint: number): Gun {
   };
   const mag = new THREE.Group();
   group.add(mag);
-  const shell = new THREE.MeshStandardMaterial({ color: 0x4a535e, roughness: 0.45, metalness: 0.45 });
-  const steel = new THREE.MeshStandardMaterial({ color: 0x2b3038, roughness: 0.32, metalness: 0.85 });
-  const grip = new THREE.MeshStandardMaterial({ color: 0x15171b, roughness: 0.85, metalness: 0.05 });
-  const accent = new THREE.MeshStandardMaterial({ color: tint, roughness: 0.45, metalness: 0.3 });
+  const metal = surfaced();
+  const inTint: ReturnType<typeof solid>[] = [];
+  const put = (groups: Parameters<typeof solid>[0], to: THREE.Object3D = group, mat: THREE.Material = metal) => {
+    const made = solid(groups, tint);
+    if (made.tinted.length) inTint.push(made);
+    const m = new THREE.Mesh(made.geo, mat);
+    to.add(m);
+    return m;
+  };
+  const SHELL = 0x5b6880;
+  const DEEP = 0x363f50;
   const heat = new THREE.MeshStandardMaterial({ color: 0x30241c, roughness: 0.5, metalness: 0.7, emissive: 0xff8a3a, emissiveIntensity: 0 });
   const lit = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffc35a).multiplyScalar(2.6) });
 
-  add(
+  const sides = [1, -1];
+  put([
     [
-      box(0.074, 0.082, 0.3, [0, 0.008, 0.02], 0.012),
-      box(0.062, 0.03, 0.2, [0, -0.04, -0.06], 0.008),
-      // Handguard: four slats around the barrel
-      box(0.066, 0.02, 0.27, [0, 0.042, -0.27]),
-      box(0.066, 0.02, 0.27, [0, -0.032, -0.27]),
-      box(0.014, 0.07, 0.05, [0.03, 0.005, -0.16]),
-      box(0.014, 0.07, 0.05, [-0.03, 0.005, -0.16]),
-      box(0.014, 0.07, 0.04, [0.03, 0.005, -0.388]),
-      box(0.014, 0.07, 0.04, [-0.03, 0.005, -0.388]),
-      // Stock
-      box(0.05, 0.05, 0.16, [0, -0.002, 0.24], 0.012),
-      box(0.05, 0.115, 0.045, [0, -0.028, 0.325], 0.012),
+      SHELL,
+      [
+        // Upper receiver, narrower on top, and the front plates over the barrel
+        plate(0.066, 0.058, 0.25, [0, 0.026, 0.005], 0.006, { top: [0.72, 1], marks: { left: ['OSTREN', 0.075, 0.075, -0.012], right: ['OSTREN', 0.075, -0.075, -0.012] } }),
+        plate(0.05, 0.016, 0.28, [0, 0.043, -0.27], 0.004, { top: [0.7, 1] }),
+        plate(0.05, 0.02, 0.24, [0, -0.034, -0.25], 0.005),
+        ...sides.flatMap((s) => [-0.15, -0.225, -0.3, -0.375].map((z) => plate(0.011, 0.076, 0.026, [s * 0.026, 0.004, z, -0.42], 0.003))),
+        // An open stock: a tube on top, a strut below
+        plate(0.034, 0.034, 0.1, [0, 0.022, 0.235], 0.006),
+        plate(0.02, 0.022, 0.15, [0, -0.052, 0.27, 0.3], 0.005),
+      ],
     ],
-    shell,
-  );
-  add(
     [
-      tube(0.013, 0.3, [0, 0.005, -0.44]),
-      tube(0.022, 0.075, [0, 0.005, -0.56], 8),
-      tube(0.026, 0.014, [0, 0.005, -0.535], 8),
-      // Rail
-      ...Array.from({ length: 13 }, (_, i) => box(0.03, 0.012, 0.014, [0, 0.057, 0.1 - i * 0.036], 0.002)),
-      // Open sight: a base and a thin frame around the glass
-      box(0.04, 0.018, 0.085, [0, 0.068, 0.03], 0.005),
-      box(0.006, 0.062, 0.03, [0.031, SIGHT - 0.002, 0.012], 0.002),
-      box(0.006, 0.062, 0.03, [-0.031, SIGHT - 0.002, 0.012], 0.002),
-      box(0.068, 0.006, 0.036, [0, SIGHT + 0.03, 0.012], 0.002),
-      box(0.008, 0.03, 0.05, [0.041, -0.002, 0.06], 0.003),
-      box(0.05, 0.008, 0.075, [0, -0.082, 0.075], 0.003),
+      DEEP,
+      [
+        plate(0.056, 0.05, 0.24, [0, -0.026, 0.02], 0.006, { top: [1.1, 1] }),
+        plate(0.058, 0.07, 0.075, [0, -0.045, -0.04], 0.006, { top: [0.9, 1] }),
+        plate(0.044, 0.05, 0.11, [0, 0.02, 0.3], 0.01, { marks: { top: ['bars', 0.09] } }),
+        plate(0.044, 0.02, 0.055, [0, 0.063, 0.03], 0.005),
+      ],
     ],
-    steel,
-  );
-  add(
     [
-      box(0.042, 0.12, 0.052, [0, -0.1, 0.135, -0.32], 0.014),
-      box(0.056, 0.03, 0.12, [0, -0.052, -0.28], 0.012),
+      DARK,
+      [
+        plate(0.07, 0.088, 0.022, [0, 0.0, 0.142], 0.007, { top: [0.76, 1] }),
+        plate(0.042, 0.13, 0.024, [0, -0.026, 0.352], 0.008),
+        plate(0.04, 0.12, 0.05, [0, -0.1, 0.135, -0.32], 0.012),
+        plate(0.052, 0.026, 0.11, [0, -0.054, -0.28], 0.008),
+        ...[0, 1, 2, 3].map((i) => bit(0.05, 0.007, 0.011, [0, -0.069, -0.245 - i * 0.022])),
+        // Slot the bolt runs in, and vents behind it
+        ...sides.flatMap((s) => [bit(0.004, 0.015, 0.105, [s * 0.0315, 0.028, -0.015, 0, 0, s * 0.16]), ...[0, 1, 2].map((i) => bit(0.004, 0.03, 0.007, [s * 0.031, 0.022, 0.085 + i * 0.015, -0.35, 0, s * 0.16]))]),
+        ...Array.from({ length: 12 }, (_, i) => bit(0.026, 0.009, 0.013, [0, 0.0575, -0.02 - i * 0.031])),
+        pipe(0.021, 0.021, 0.07, [0, 0.005, -0.572]),
+      ],
     ],
-    grip,
+    [
+      STEEL,
+      [
+        pipe(0.011, 0.013, 0.17, [0, 0.005, -0.47]),
+        pipe(0.024, 0.024, 0.012, [0, 0.005, -0.6]),
+        pipe(0.024, 0.024, 0.01, [0, 0.005, -0.545]),
+        ...sides.map((s) => bit(0.006, 0.014, 0.03, [s * 0.0195, 0.005, -0.572])),
+        // Sight: two swept posts and a hood
+        ...sides.map((s) => plate(0.007, 0.07, 0.034, [s * 0.031, SIGHT - 0.004, 0.012, -0.12], 0.002)),
+        plate(0.07, 0.007, 0.042, [0, SIGHT + 0.032, 0.008], 0.002),
+        plate(0.006, 0.02, 0.012, [0, 0.062, -0.4], 0.002),
+        // Trigger and its guard
+        plate(0.012, 0.006, 0.075, [0, -0.09, 0.075], 0.002),
+        plate(0.008, 0.03, 0.008, [0, -0.066, 0.082, 0.3], 0.002),
+        ...sides.map((s) => pipe(0.006, 0.006, 0.03, [s * 0.024, 0.022, 0.19])),
+      ],
+    ],
+    [HOLDER, [plate(0.0545, 0.0185, 0.03, [0, 0.0425, -0.385], 0.004, { top: [0.72, 1] }), plate(0.068, 0.012, 0.09, [0, 0.0, 0.07], 0.003), plate(0.072, 0.004, 0.02, [0, SIGHT + 0.037, 0.018], 0.001)]],
+  ]);
+  add([tube(0.017, 0.24, [0, 0.005, -0.27], 10)], heat);
+  add([...sides.map((s) => bit(0.004, 0.007, 0.05, [s * 0.034, 0.0, -0.075])), bit(0.02, 0.006, 0.004, [0, 0.063, 0.0595]), bit(0.004, 0.004, 0.006, [0, 0.074, -0.4])], lit);
+  // The magazine bends forward: two parts, ribs, a window that shows the charge
+  put(
+    [
+      [DARK, [plate(0.042, 0.075, 0.066, [0, -0.082, -0.036, 0.1], 0.007), plate(0.042, 0.08, 0.064, [0, -0.142, -0.052, 0.3], 0.007), ...[0, 1, 2].map((i) => bit(0.046, 0.006, 0.05, [0, -0.115 - i * 0.02, -0.04 - i * 0.006, 0.28]))]],
+      [HOLDER, [plate(0.048, 0.018, 0.072, [0, -0.182, -0.064, 0.3], 0.005)]],
+    ],
+    mag,
   );
-  add([box(0.078, 0.018, 0.09, [0, 0.022, 0.1], 0.004), box(0.068, 0.022, 0.022, [0, 0.043, -0.4], 0.004)], accent);
-  add([tube(0.017, 0.2, [0, 0.005, -0.27], 10)], heat);
-  add([box(0.079, 0.007, 0.06, [0, -0.004, -0.02], 0.002)], lit);
-  add([box(0.046, 0.13, 0.066, [0, -0.1, -0.035, 0.16], 0.01)], grip, mag);
-  add([box(0.05, 0.02, 0.07, [0, -0.168, -0.047, 0.16], 0.006)], accent, mag);
-  add([box(0.048, 0.06, 0.007, [0, -0.1, -0.071, 0.16], 0.002)], lit, mag);
+  add([...sides.map((s) => bit(0.004, 0.055, 0.014, [s * 0.0215, -0.115, -0.068, 0.24]))], lit, mag);
 
   const glass = new THREE.Mesh(
     new THREE.PlaneGeometry(0.056, 0.05).translate(0, SIGHT + 0.002, 0.012),
@@ -129,11 +205,10 @@ export function makeGun(tint: number): Gun {
   );
   group.add(glass);
 
-  const cloth = new THREE.MeshStandardMaterial({ color: 0x2b3038, roughness: 0.8 });
-  const sleeve = new THREE.MeshStandardMaterial({ color: 0x3c4756, roughness: 0.95 });
-  const pad = new THREE.MeshStandardMaterial({ color: 0x23262b, roughness: 0.6 });
-  const armour = new THREE.MeshStandardMaterial({ roughness: 0.42, metalness: 0.4 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x1b1f27, roughness: 0.4, metalness: 0.6 });
+  const GLOVE = 0x2b3038;
+  const SLEEVE = 0x55647a;
+  // Takes the suit's colour, so its parts are white
+  const armour = surfaced();
   const seams = new THREE.MeshBasicMaterial({ toneMapped: false });
   const fingers = (x: number, y: number, z: number, rx: number, side: number) =>
     [0, 1, 2, 3].map((i) => box(0.022, 0.024, 0.05, [x + side * 0.004, y - i * 0.024, z + i * 0.007, rx, side * 0.5], 0.01));
@@ -144,6 +219,11 @@ export function makeGun(tint: number): Gun {
       ...[0, 1, 2, 3].map((i) => box(0.026, 0.055, 0.021, [0.038, -0.052, -0.322 + i * 0.025, 0, 0, 0.35], 0.01)),
       box(0.024, 0.055, 0.026, [-0.043, -0.045, -0.245, 0.3, 0, -0.3], 0.01),
     ],
+  ];
+  /** Hard plates on the backs of the closed hands. */
+  const knuckles = [
+    [plate(0.012, 0.07, 0.05, [0.054, -0.096, 0.16, -0.32], 0.004, { top: [1, 0.8] }), ...[0, 1, 2].map((n) => plate(0.012, 0.018, 0.03, [0.046, -0.07 - n * 0.024, 0.118 + n * 0.007, -0.32, -0.35], 0.003))],
+    [plate(0.07, 0.01, 0.08, [-0.006, -0.108, -0.285, 0, 0, -0.12], 0.004), plate(0.01, 0.034, 0.08, [-0.048, -0.085, -0.285, 0, 0, -0.12], 0.003)],
   ];
   const makeHand = (i: number, rest: THREE.Vector3, wrist: THREE.Vector3, elbow: THREE.Vector3): Hand => {
     const g = new THREE.Group();
@@ -161,12 +241,19 @@ export function makeGun(tint: number): Gun {
     }
     arm.computeVertexNormals();
     arm.rotateX(Math.PI / 2).applyQuaternion(along).translate(...wrist.clone().add(elbow).multiplyScalar(0.5).sub(rest).toArray());
-    add([arm.toNonIndexed()], sleeve, g);
-    // A guard over the back of the forearm
-    const guard = box(0.07, 0.035, 0.17, [0, 0.03, 0.2], 0.014);
-    add([...lie([guard])], pad, g);
-    const shut = add(shutParts[i].map((p) => p.translate(-rest.x, -rest.y, -rest.z)), cloth, g);
-    const open = add(
+    // A sleeve with a cuff and a strap, and a guard over the back of the forearm
+    put(
+      [
+        [SLEEVE, [arm.toNonIndexed()], CLOTH],
+        [DARK, lie([pipe(0.044, 0.046, 0.026, [0, 0, 0.075]), pipe(0.053, 0.054, 0.02, [0, 0, 0.27])])],
+        [DEEP, lie([plate(0.064, 0.03, 0.15, [0, 0.036, 0.185, 0.05], 0.009, { top: [0.72, 0.9], marks: { top: ['tally', 0.07, 0, -0.06] } }), plate(0.05, 0.018, 0.05, [0, 0.034, 0.07], 0.006, { top: [0.8, 0.8] })])],
+        [HOLDER, lie([plate(0.05, 0.006, 0.022, [0, 0.053, 0.13], 0.002)])],
+      ],
+      g,
+    );
+    const here = (p: THREE.BufferGeometry) => p.translate(-rest.x, -rest.y, -rest.z);
+    const shut = put([[GLOVE, shutParts[i].map(here), CLOTH], [DEEP, knuckles[i].map(here)]], g);
+    const open = put([[GLOVE,
       lie([
         box(0.082, 0.032, 0.1, [0, 0, 0.01], 0.014),
         ...[0, 1, 2, 3].flatMap((n) => {
@@ -175,35 +262,43 @@ export function makeGun(tint: number): Gun {
           return [box(0.018, 0.022, long, [x * 1.08, -0.003, -0.055 - long / 2, 0.12, -x * 2.2], 0.008), box(0.016, 0.019, long * 0.85, [x * 1.35, -0.016, -0.06 - long * 1.4, 0.5, -x * 2.2], 0.007)];
         }),
         box(0.021, 0.024, 0.06, [-s * 0.05, -0.006, -0.012, 0.1, s * 0.75], 0.009),
-      ]),
-      cloth,
-      g,
-    );
+      ]), CLOTH],
+      [DEEP, lie([plate(0.066, 0.014, 0.06, [0, 0.02, 0.006], 0.005, { top: [0.85, 0.8] }), ...[0, 1, 2, 3].map((n) => plate(0.016, 0.01, 0.024, [(n - 1.5) * 0.0215, 0.013, -0.066, 0.12], 0.003))])],
+    ], g);
     open.visible = false;
     // The gauntlet: an upper and a lower shell with a lit seam between them, then the armoured hand
     const shells = [1, -1].map((up) => {
-      const m = add(
-        lie([box(0.128, 0.052, 0.2, [0, up * 0.036, 0.2], 0.02), box(0.108, 0.05, 0.08, [0, up * 0.034, 0.075], 0.018), ...(up > 0 ? [box(0.05, 0.03, 0.22, [0, 0.07, 0.19], 0.012)] : [])]),
-        armour,
+      // Turned over for the lower one, so both narrow away from the arm
+      const over = up > 0 ? 0 : Math.PI;
+      const m = put(
+        [
+          [
+            0xffffff,
+            lie([
+              plate(0.128, 0.052, 0.2, [0, up * 0.036, 0.2, 0, 0, over], 0.012, { top: [0.72, 0.94], marks: up > 0 ? {} : { left: ['bars', 0.05] } }),
+              plate(0.106, 0.05, 0.075, [0, up * 0.034, 0.068, 0, 0, over], 0.01, { top: [0.75, 0.85] }),
+              ...(up > 0 ? [plate(0.05, 0.03, 0.2, [0, 0.07, 0.19], 0.008, { top: [0.7, 0.85] })] : []),
+            ]),
+          ],
+          [DARK, lie([bit(0.09, 0.03, 0.02, [0, up * 0.026, 0.102]), ...(up > 0 ? [0, 1, 2].map((n) => bit(0.03, 0.006, 0.009, [0, 0.086, 0.245 + n * 0.016])) : [])])],
+        ],
         g,
+        armour,
       );
       add(lie([box(0.132, 0.006, 0.17, [0, up * 0.008, 0.2], 0.002)]), seams, m);
       if (up > 0) add(lie([box(0.02, 0.012, 0.14, [0, 0.088, 0.19], 0.004)]), seams, m);
       return m;
     });
-    const glove = add(
+    const glove = put([[0x2a303c,
       lie([
-        box(0.1, 0.05, 0.115, [0, 0.008, 0.005], 0.016),
+        plate(0.1, 0.05, 0.115, [0, 0.008, 0.005], 0.012),
         ...[0, 1, 2, 3].flatMap((n) => {
           const x = (n - 1.5) * 0.025;
-          return [box(0.021, 0.03, 0.05, [x * 1.05, 0, -0.078, 0.35, -x * 2], 0.007), box(0.019, 0.026, 0.042, [x * 1.15, -0.024, -0.112, 1, -x * 2], 0.006)];
+          return [plate(0.021, 0.03, 0.05, [x * 1.05, 0, -0.078, 0.35, -x * 2], 0.006), plate(0.019, 0.026, 0.042, [x * 1.15, -0.024, -0.112, 1, -x * 2], 0.005)];
         }),
-        box(0.025, 0.03, 0.065, [-s * 0.062, -0.012, -0.02, 0.3, s * 0.6], 0.008),
-      ]),
-      dark,
-      g,
-    );
-    add(lie([box(0.08, 0.018, 0.07, [0, 0.038, 0.004], 0.008)]), armour, glove);
+        plate(0.025, 0.03, 0.065, [-s * 0.062, -0.012, -0.02, 0.3, s * 0.6], 0.007),
+      ])]], g);
+    put([[0xffffff, lie([plate(0.08, 0.018, 0.07, [0, 0.038, 0.004], 0.006, { top: [0.8, 0.8] }), ...[0, 1, 2, 3].map((n) => plate(0.019, 0.012, 0.03, [(n - 1.5) * 0.026, 0.021, -0.077, 0.35, -(n - 1.5) * 0.05], 0.004))])]], glove, armour);
     add(lie([box(0.05, 0.006, 0.012, [0, 0.049, -0.012], 0.002)]), seams, glove);
     for (const m of [...shells, glove]) m.visible = false;
     return { group: g, rest, out, shut, open, shells, glove };
@@ -219,37 +314,77 @@ export function makeGun(tint: number): Gun {
   };
 
   const tintTo = (color: number) => {
-    accent.color.set(color);
+    const c = new THREE.Color(color);
+    for (const { geo, tinted } of inTint) {
+      const at = geo.attributes.color as THREE.BufferAttribute;
+      for (const [from, to] of tinted) for (let i = from; i < to; i++) at.setXYZ(i, c.r, c.g, c.b);
+      at.needsUpdate = true;
+    }
     glass.material.color.set(color).multiplyScalar(0.03);
   };
 
   // ---- the piercer
   const lanceGroup = new THREE.Group();
   const coils = new THREE.MeshBasicMaterial({ toneMapped: false });
-  add(
+  put(
     [
-      box(0.088, 0.1, 0.3, [0, 0, 0.02], 0.018),
-      box(0.06, 0.05, 0.2, [0, -0.06, -0.12], 0.012),
-      box(0.03, 0.05, 0.12, [0.05, 0.062, 0], 0.008),
-      ...[-0.24, -0.4, -0.56].map((z) => tube(0.05, 0.045, [0, 0.008, z], 8)),
+      [
+        SHELL,
+        [
+          plate(0.084, 0.062, 0.28, [0, 0.018, 0.0], 0.009, { top: [0.66, 0.96], marks: { left: ['HALVEK', 0.08, 0.02, -0.004] } }),
+          plate(0.05, 0.03, 0.2, [0, -0.04, -0.22], 0.007, { top: [1.2, 1] }),
+          ...[-0.24, -0.4, -0.56].map((z) => pipe(0.045, 0.05, 0.05, [0, 0.008, z], 14)),
+        ],
+      ],
+      [DEEP, [plate(0.076, 0.05, 0.3, [0, -0.032, 0.02], 0.008, { top: [1.08, 1] }), plate(0.05, 0.03, 0.12, [0, 0.0, 0.33], 0.008), plate(0.022, 0.022, 0.14, [0, -0.06, 0.29, 0.25], 0.005)]],
+      [
+        DARK,
+        [
+          plate(0.04, 0.12, 0.05, [0, -0.1, 0.09, -0.3], 0.012),
+          plate(0.04, 0.1, 0.046, [0, -0.1, -0.25, 0.1], 0.012),
+          plate(0.05, 0.13, 0.03, [0, -0.03, 0.4], 0.01),
+          ...sides.map((s) => plate(0.012, 0.04, 0.5, [s * 0.034, 0.008, -0.38], 0.003)),
+          pipe(0.027, 0.03, 0.045, [0, 0.008, -0.735]),
+          ...sides.flatMap((s) => [0, 1, 2, 3].map((n) => bit(0.004, 0.024, 0.008, [s * 0.038, 0.016, -0.115 + n * 0.017, -0.3, 0, s * 0.24]))),
+          // Side scope: body, and the bracket that holds it
+          pipe(0.021, 0.021, 0.12, [0.058, 0.068, -0.01]),
+          plate(0.03, 0.014, 0.05, [0.044, 0.046, -0.01], 0.003),
+        ],
+      ],
+      [
+        STEEL,
+        [
+          pipe(0.018, 0.018, 0.6, [0, 0.008, -0.42]),
+          pipe(0.033, 0.033, 0.012, [0, 0.008, -0.75]),
+          pipe(0.026, 0.022, 0.024, [0.058, 0.068, -0.076]),
+          pipe(0.022, 0.025, 0.016, [0.058, 0.068, 0.056]),
+          plate(0.012, 0.03, 0.03, [0, 0.052, -0.62], 0.003, { top: [0.6, 0.5] }),
+          ...sides.map((s) => plate(0.006, 0.05, 0.024, [s * 0.026, 0.1, 0.02, -0.12], 0.002)),
+          plate(0.058, 0.006, 0.026, [0, 0.077, 0.02], 0.002),
+          plate(0.012, 0.006, 0.07, [0, -0.09, 0.03], 0.002),
+        ],
+      ],
+      [WHITE, [-0.24, -0.4, -0.56].map((z) => pipe(0.0515, 0.0515, 0.012, [0, 0.008, z], 14))],
+      [HOLDER, [plate(0.087, 0.012, 0.09, [0, -0.008, 0.08], 0.003)]],
     ],
-    shell,
     lanceGroup,
   );
-  add([tube(0.02, 0.62, [0, 0.008, -0.42]), tube(0.03, 0.05, [0, 0.008, -0.73], 8), ...[1, -1].map((s) => box(0.014, 0.05, 0.5, [s * 0.036, 0.008, -0.38], 0.004)), box(0.02, 0.03, 0.04, [0, 0.06, -0.62], 0.004)], steel, lanceGroup);
-  add([box(0.042, 0.12, 0.052, [0, -0.1, 0.09, -0.3], 0.014), box(0.042, 0.1, 0.05, [0, -0.1, -0.25, 0.1], 0.014), box(0.05, 0.05, 0.05, [0, -0.02, 0.34], 0.012)], grip, lanceGroup);
-  add([box(0.02, 0.012, 0.44, [0, 0.058, -0.36], 0.003), ...[-0.32, -0.48].map((z) => tube(0.041, 0.012, [0, 0.008, z], 8))], coils, lanceGroup);
-  add([box(0.092, 0.018, 0.08, [0, 0.03, 0.08], 0.004)], accent, lanceGroup);
-  // Open sight on top
-  add([box(0.006, 0.05, 0.02, [0.026, 0.1, 0.02], 0.002), box(0.006, 0.05, 0.02, [-0.026, 0.1, 0.02], 0.002), box(0.058, 0.006, 0.02, [0, 0.078, 0.02], 0.002)], steel, lanceGroup);
+  add([bit(0.016, 0.01, 0.44, [0, 0.053, -0.36]), ...[-0.32, -0.48].flatMap((z) => [-0.02, 0, 0.02].map((o) => pipe(0.036, 0.036, 0.008, [0, 0.008, z + o]))), pipe(0.0175, 0.0175, 0.003, [0.058, 0.068, 0.0645])], coils, lanceGroup);
   const breech = new THREE.Group();
   breech.position.set(0, 0.05, 0.17);
-  add([box(0.09, 0.094, 0.13, [0, -0.05, 0.07], 0.018)], shell, breech);
-  add([box(0.05, 0.02, 0.06, [0, 0.004, 0.08], 0.006), box(0.03, 0.03, 0.05, [-0.056, -0.04, 0.09], 0.008)], steel, breech);
+  put(
+    [
+      [SHELL, [plate(0.088, 0.088, 0.125, [0, -0.05, 0.07], 0.012, { top: [0.68, 0.92] })]],
+      [DARK, [plate(0.05, 0.012, 0.07, [0, -0.002, 0.07], 0.004), ...[0, 1, 2].map((n) => bit(0.092, 0.05, 0.007, [0, -0.062, 0.045 + n * 0.02]))]],
+      // The lever that opens it
+      [STEEL, [plate(0.012, 0.016, 0.075, [-0.052, -0.04, 0.09], 0.004), pipe(0.011, 0.011, 0.03, [-0.058, -0.04, 0.125, 0, Math.PI / 2])]],
+    ],
+    breech,
+  );
   lanceGroup.add(breech);
   const dart = new THREE.Group();
   add([place(new THREE.ConeGeometry(0.017, 0.09, 8).rotateX(-Math.PI / 2), [0, 0, -0.13])], coils, dart);
-  add([tube(0.017, 0.15, [0, 0, -0.01], 8), ...[0, 1, 2].map((i) => box(0.004, 0.05, 0.05, [Math.sin(i * 2.1) * 0.018, Math.cos(i * 2.1) * 0.018, 0.05, 0, 0, -i * 2.1], 0.001))], steel, dart);
+  put([[STEEL, [pipe(0.017, 0.017, 0.15, [0, 0, -0.01]), ...[0, 1, 2].map((i) => bit(0.004, 0.05, 0.05, [Math.sin(i * 2.1) * 0.018, Math.cos(i * 2.1) * 0.018, 0.05, 0, 0, -i * 2.1]))]]], dart);
   dart.position.set(0, 0.008, 0.12);
   lanceGroup.add(dart);
   const lanceMuzzle = new THREE.Object3D();
@@ -258,7 +393,7 @@ export function makeGun(tint: number): Gun {
   const lance: Lance = { group: lanceGroup, breech, dart, muzzle: lanceMuzzle, coils };
   lanceGroup.visible = false;
 
-  const bolt = add([box(0.02, 0.03, 0.07, [0.03, 0.02, 0.02], 0.004), box(0.03, 0.012, 0.014, [0.048, 0.024, 0.045], 0.004)], steel);
+  const bolt = put([[STEEL, [...sides.map((s) => plate(0.006, 0.013, 0.05, [s * 0.0325, 0.028, -0.035, 0, 0, s * 0.16], 0.002)), ...sides.map((s) => plate(0.022, 0.011, 0.013, [s * 0.044, 0.028, -0.02, 0, s * 0.25], 0.003))]]]);
   const muzzle = new THREE.Object3D();
   muzzle.position.set(0, 0.005, -0.61);
   group.add(muzzle);

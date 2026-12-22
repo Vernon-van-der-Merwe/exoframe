@@ -60,6 +60,7 @@ export function updateMe(dt: number) {
   const held = (code: string) => (S.locked && keys.has(code) ? 1 : 0);
   c.wish.set(0, 0, 0).addScaledVector(flat, held('KeyW') - held('KeyS')).addScaledVector(right, held('KeyD') - held('KeyA'));
   if (c.wish.lengthSq() > 0) c.wish.normalize();
+  c.wish.addScaledVector(flat, input.moveY).addScaledVector(right, input.moveX);
   c.look.copy(fwd);
   c.up = !!held('Space');
   c.fast = !!held('ShiftLeft');

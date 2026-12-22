@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { blast, CHARGE, chargeRate, INDOORS, isBehind, reward, scrapped, sheltered, shotHarm, soak, WEAK } from '../src/rules.ts';
-import { PIERCER, PROJ, SUITS, SUIT_ORDER, type SuitId } from '../src/suits.ts';
+import { PIERCER, PROJ, SIZES, SUITS, SUIT_ORDER, type SuitId } from '../src/suits.ts';
 import { mechFits, mechOutside } from '../src/nav.ts';
 import { MAPS } from '../src/maps/index.ts';
 import { current, loadMap, rayWorld, roomAt } from '../src/world.ts';
@@ -117,6 +117,17 @@ test('no suit can be called anywhere on the floor of the Kiln core', () => {
     for (let dz = -half; dz <= half; dz += 0.25) assert.ok(!mechOutside(v(x + dx, floor, z + dz)), `${x + dx}, ${z + dz}`);
 });
 
+test('high ground under a roof is no shelter where mechs can fly to it', () => {
+  // A hangar gallery and a container in there, the block under the gate's bridge, and a stack in the warehouse
+  for (const [map, ...spots] of [['tower', v(55, 5, 69.5), v(72, 2.7, 62), v(-5, 2.6, 60.75)], ['kiln', v(40.4, 3, -42.7)]] as [string, ...THREE.Vector3[]][]) {
+    loadMap(map);
+    for (const p of spots) {
+      assert.ok(roomAt(p, SIZES.bastion), `${map} ${p.toArray()} has room`);
+      assert.ok(!sheltered(p), `${map} ${p.toArray()} counts as indoors`);
+    }
+  }
+});
+
 /** One bot and one enemy standing still in the open on Tower. */
 function meet(enemy: Partial<Actor>, seconds: number, each: (bots: Bots) => void) {
   loadMap('tower');
@@ -131,6 +142,34 @@ function meet(enemy: Partial<Actor>, seconds: number, each: (bots: Bots) => void
   bots.list[0].yaw = 0;
   for (let i = 0; i < seconds * 60; i++) (bots.update(1 / 60), each(bots));
 }
+
+test('a Bastion bot keeps Fortify for when its suit is on', () => {
+  for (const suitT of [0.5, 1])
+    meet({ dead: true }, 1 / 60, (bots) => {
+      const [b] = bots.list;
+      Object.assign(b, { suit: 'bastion', suitT, armor: 100, cdE: 0, protT: 0 });
+      bots.damage(b.id, { foot: 5, suit: 5 }, 'x');
+      assert.equal(b.fortT > 0, suitT === 1, `at ${suitT}`);
+    });
+});
+
+test('a bot with a full charge leaves a building to call its suit, even while it is after someone', () => {
+  let late = 0;
+  for (let i = 0; i < 6; i++) {
+    let at = 0;
+    let t = 0;
+    // The enemy is on the other side of the wall
+    meet({ pos: v(65, 0, 24) }, 25, ({ list: [b] }) => {
+      if (!t++) b.pos.set(65, 7, 0);
+      if (b.suit === 'marine') b.charge = 100;
+      else at ||= t / 60;
+      b.lastSeen.set(74, 7, 9);
+      b.huntUntil = 1e9;
+    });
+    if (!at || at > 15) late++;
+  }
+  assert.ok(late < 2, `${late} of 6 took over 15 s`);
+});
 
 test('bots take the piercer to a suit and the carbine to people, and get out of sight to reload', () => {
   const held = { bastion: 0, marine: 0 };
