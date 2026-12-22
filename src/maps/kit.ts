@@ -143,9 +143,14 @@ export function kit() {
     if (gaps.e !== null) wall('z', x1 - t / 2, z0 + t, z1 - t, y0, y1, gaps.e, color, glow, t);
   }
 
-  /** A tall building: a lobby you can walk through, and solid above it up to its roof. */
+  /**
+   * A tall building: a lobby you can walk through, and solid above it up to its roof. A lift shaft fills the middle of the
+   * lobby, so nobody at a door sees all of it.
+   */
   function highrise(x0: number, x1: number, z0: number, z1: number, h: number, gaps: Sides, color?: number, glow?: number, lobby = 4.6) {
     room(x0, x1, z0, z1, 0, lobby, gaps, color, glow);
+    const aisle = 2.4;
+    block(x0 + aisle, x1 - aisle, z0 + aisle, z1 - aisle, 0, lobby, color, glow);
     block(x0, x1, z0, z1, lobby, h, color, glow);
   }
 
