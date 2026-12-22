@@ -136,6 +136,8 @@ function stepUp(p: THREE.Vector3, boxes: Box[], size: Size) {
   let top = from;
   for (const b of boxes) if (overlaps(p, b, size)) top = Math.max(top, b.max.y);
   if (top === from || top - from > size.step) return;
+  // High steps only from where it really stands: with just a toe on a crate, a mech would go straight on up the next one
+  if (top - from > STEP_UP && from > EPS && !boxes.some((b) => Math.abs(b.max.y - from) < 0.01 && p.x > b.min.x && p.x < b.max.x && p.z > b.min.z && p.z < b.max.z)) return;
   p.y = top;
   if (boxes.some((b) => overlaps(p, b, size))) p.y = from;
   else contact.step += top - from;
@@ -221,14 +223,17 @@ export function wallBeside(p: THREE.Vector3, within: number, { half, height } = 
   return best;
 }
 
-/** Moves `p` (feet position) by `v * dt`, resolving against the arena. Returns true when standing on something. */
-export function moveAndCollide(p: THREE.Vector3, v: THREE.Vector3, dt: number, size = SIZES.marine): boolean {
+/**
+ * Moves `p` (feet position) by `v * dt`, resolving against the arena. Returns true when standing on something. `lift` is
+ * how far below an edge feet may be in the air to still get onto it.
+ */
+export function moveAndCollide(p: THREE.Vector3, v: THREE.Vector3, dt: number, size = SIZES.marine, lift = STEP_UP): boolean {
   contact.wall = contact.roof = false;
   contact.nx = contact.nz = contact.step = 0;
   // Fast movers go in several short steps, so nobody passes through a wall or a floor
   const parts = Math.ceil((Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) * dt) / 0.7) || 1;
   let grounded = false;
-  for (let i = 0; i < parts; i++) grounded = move(p, v, dt / parts, size) || (grounded && v.y <= 0);
+  for (let i = 0; i < parts; i++) grounded = move(p, v, dt / parts, size, lift) || (grounded && v.y <= 0);
   return grounded;
 }
 
@@ -240,7 +245,7 @@ const UNDER = 0.4;
  * Gets someone past what only just stands in their way, at the speed they had: onto an edge their feet almost cleared,
  * under one their head almost did, or round a corner caught with a shoulder. Returns false when it is really in the way.
  */
-function slip(p: THREE.Vector3, v: THREE.Vector3, along: 'x' | 'z', from: number, dt: number, boxes: Box[], size: Size, walking: boolean) {
+function slip(p: THREE.Vector3, v: THREE.Vector3, along: 'x' | 'z', from: number, dt: number, boxes: Box[], size: Size, lift: number) {
   const other = along === 'x' ? 'z' : 'x';
   let top = -Infinity;
   let low = Infinity;
@@ -255,7 +260,8 @@ function slip(p: THREE.Vector3, v: THREE.Vector3, along: 'x' | 'z', from: number
   }
   const free = () => !boxes.some((b) => overlaps(p, b, size));
   const y = p.y;
-  if (!walking && top - y <= size.step) {
+  // Not onto the walls around the arena, which nobody gets over
+  if (top - y <= lift && Math.abs(p[along]) + size.half <= current.half) {
     p.y = top;
     if (free()) {
       // The way up is paid for out of the jump, so nobody gets higher than they would have
@@ -265,7 +271,7 @@ function slip(p: THREE.Vector3, v: THREE.Vector3, along: 'x' | 'z', from: number
     }
     p.y = y;
   }
-  if (!walking && y + size.height - low <= size.height * UNDER) {
+  if (lift && y + size.height - low <= size.height * UNDER) {
     p.y = low - size.height - EPS;
     if (p.y >= 0 && free()) {
       v.y = Math.min(0, v.y);
@@ -294,18 +300,19 @@ function slip(p: THREE.Vector3, v: THREE.Vector3, along: 'x' | 'z', from: number
   return false;
 }
 
-function move(p: THREE.Vector3, v: THREE.Vector3, dt: number, size: Size): boolean {
+function move(p: THREE.Vector3, v: THREE.Vector3, dt: number, size: Size, most: number): boolean {
   const boxes = boxesNear(p);
   // Which way each push goes is settled before the first box stops the movement, or a second box would push back through
   const east = v.x > 0;
   const south = v.z > 0;
   const falling = v.y <= 0;
   const walking = falling && p.y - footing(p, boxes, size) <= EPS;
+  const lift = walking ? 0 : most;
   const hit = (b: Box) => overlaps(p, b, size);
   const wasX = p.x;
   p.x += v.x * dt;
   if (walking) stepUp(p, boxes, size);
-  if (boxes.some(hit) && !slip(p, v, 'x', wasX, dt, boxes, size, walking)) for (const b of boxes) {
+  if (boxes.some(hit) && !slip(p, v, 'x', wasX, dt, boxes, size, lift)) for (const b of boxes) {
     if (overlaps(p, b, size)) {
       contact.wall = true;
       contact.nx = east ? -1 : 1;
@@ -317,7 +324,7 @@ function move(p: THREE.Vector3, v: THREE.Vector3, dt: number, size: Size): boole
   const wasZ = p.z;
   p.z += v.z * dt;
   if (walking) stepUp(p, boxes, size);
-  if (boxes.some(hit) && !slip(p, v, 'z', wasZ, dt, boxes, size, walking)) for (const b of boxes) {
+  if (boxes.some(hit) && !slip(p, v, 'z', wasZ, dt, boxes, size, lift)) for (const b of boxes) {
     if (overlaps(p, b, size)) {
       contact.wall = true;
       contact.nz = south ? -1 : 1;

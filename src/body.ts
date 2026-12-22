@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { FOOT, SIZES, SLAM, SUIT_UP, SUITS, type Flight, type SuitDef, type SuitId } from './suits.ts';
-import { contact, GRAVITY, groundWithin, launch, moveAndCollide, padAt, roomAt, wallBeside, type Wall } from './world.ts';
+import { contact, current, GRAVITY, groundWithin, launch, moveAndCollide, padAt, roomAt, wallBeside, type Wall } from './world.ts';
 import { FIELD, heavyAt } from './rules.ts';
 import type { Move } from './moves.ts';
 
@@ -209,7 +209,7 @@ function tick(b: Body, c: Controls, h: number) {
   const falling = v.y;
   const wasGrounded = b.grounded;
   b.came = Math.max(Math.hypot(v.x, v.z), b.came - 30 * h);
-  b.grounded = moveAndCollide(b.pos, v, h, SIZES[b.suit]);
+  b.grounded = moveAndCollide(b.pos, v, h, SIZES[b.suit], b.flying ? SIZES[b.suit].step : FOOT.climb.lip);
   b.rose += contact.step;
   b.blocked.x = contact.nx || toward(b.blocked.x, 0, h * 10);
   b.blocked.y = contact.roof ? -1 : toward(b.blocked.y, 0, h * 10);
@@ -492,7 +492,7 @@ function climbs(b: Body, c: Controls, wall: Wall | undefined, heavy: boolean) {
   if (-(nx * c.wish.x + nz * c.wish.z) < (high ? 0.6 : 0.35) || reach < 0.1 || reach > FOOT.climb.reach) return false;
   const over = probe.set(b.pos.x - nx * (size.half + 0.2), top + 0.02, b.pos.z - nz * (size.half + 0.2));
   // Free all the way up, or it would hang under a roof
-  if (!roomAt(over, size) || !roomAt(b.pos, { ...size, height: reach + size.height + 0.02 })) return false;
+  if (Math.max(Math.abs(over.x), Math.abs(over.z)) > current.half - size.half || !roomAt(over, size) || !roomAt(b.pos, { ...size, height: reach + size.height + 0.02 })) return false;
   b.wallN.set(nx, 0, nz);
   b.climbT = 0.6;
   b.climbTop = top;

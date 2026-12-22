@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { MAPS } from '../src/maps/index.ts';
 import { Bots } from '../src/bots.ts';
-import { mechFits } from '../src/nav.ts';
+import { mechFits, mechOutside } from '../src/nav.ts';
 import { CALLABLE, SIZES, type Size } from '../src/suits.ts';
 import { boxes, current, GRAVITY, launch, loadMap, moveAndCollide, pickSpawn, rayBox, rayWorld, roomAt, PAD, padAt, STEP_UP } from '../src/world.ts';
 
@@ -286,6 +286,13 @@ test('jumping with the head against a ceiling does not push anyone through the f
       assert.ok(p.y > y - 0.01, `fell from ${y} to ${p.y}`);
     }
   }
+});
+
+test('the air above the thin walls under the aqueduct is no shelter, and inside a store still is', () => {
+  loadMap('kiln');
+  for (const y of [3.4, 4.5, 7]) for (const x of [-12, -6.2, 14, 20.5]) assert.ok(mechOutside(new THREE.Vector3(x, y, 46)), `${x}, ${y}`);
+  assert.ok(!mechOutside(new THREE.Vector3(49, 0, 15.5)));
+  assert.ok(!mechOutside(new THREE.Vector3(0, 0, 22)));
 });
 
 test('people arriving together get different spawns', () => {

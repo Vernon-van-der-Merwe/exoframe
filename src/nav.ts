@@ -211,6 +211,15 @@ function grid(size: Size, flies: boolean) {
           flown[j] = 1;
           air.push(j);
         }
+        // Over the top of something thin, with no room to stand between it and the ground beside it
+        if (!inside(nx[i] + dx * 2, nz[i] + dz * 2)) continue;
+        const on = cellOf(nx[i] + dx * 2, nz[i] + dz * 2);
+        for (let j = first[on]; j < first[on + 1]; j++) {
+          const top = Math.max(ny[i], ny[j]);
+          if (flown[j] || !clear(c, ny[i], top) || !clear(to, top) || !clear(on, ny[j], top)) continue;
+          flown[j] = 1;
+          air.push(j);
+        }
       }
     }
     near = [];

@@ -16,7 +16,7 @@ function yard(...list: [number, number, number, number, number, number][]) {
   MAPS.push({ ...MAPS[0], id: 'yard', half: 150, ceiling: 200, boxes, pads: [] } as MapDef);
   loadMap('yard');
 }
-const RATES = [30, 60, 144];
+const RATES = [30, 60, 144, 240];
 const NORTH = { x: 0, z: -1 };
 
 function body(suit: SuitId = 'marine', x = 0, y = 0, z = 0) {
@@ -55,7 +55,7 @@ function steady(what: string, measure: (fps: number) => number, share = 0.04) {
   return got[1];
 }
 
-test('jumps, slides, dashes and flights go equally far at 30, 60 and 144 frames a second', () => {
+test('jumps, slides, dashes and flights go equally far at 30, 60, 144 and 240 frames a second', () => {
   yard();
   const peak = (suit: SuitId, jumps: number[]) => (fps: number) => {
     const b = body(suit);
@@ -434,4 +434,22 @@ test('a kick goes the way someone wants to go, and posts are not walls to run al
   const b = body('marine', 1.5, 0, 0);
   b.vel.z = -12.75;
   assert.ok(!play(b, 60, 1, run(0, -1), { jump: [0.02] }).includes('wallRun'));
+});
+
+test('a mech with a toe on one crate does not go straight on up the next, and nobody gets onto the outer walls', () => {
+  // Two crates side by side, walked at so that both corners are met
+  yard([-3, 0, 0, 1.2, -6, -3], [0, 3, 0, 2.4, -6, -3]);
+  for (const suit of CALLABLE)
+    for (const x of [-0.6, -0.3, 0, 0.3]) {
+      const b = body(suit, x, 0, 0);
+      const ys: number[] = [0];
+      play(b, 60, 2, run(0.35, -1), {}, () => ys.push(b.pos.y));
+      const most = Math.max(...ys.map((y, i) => y - ys[Math.max(0, i - 6)]));
+      assert.ok(most < 1.3, `${suit} at ${x}: ${most} m at once`);
+    }
+  yard([150, 154, 0, 18, -150, 150]);
+  const b = body('marine', 149.6, 17.8, 0);
+  b.airT = 1;
+  play(b, 60, 1, run(1, 0));
+  assert.ok(b.pos.y < 14 || b.grounded, String(b.pos.y));
 });
