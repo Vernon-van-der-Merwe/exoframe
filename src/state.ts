@@ -148,8 +148,11 @@ export const remotes = new Map<string, Remote>();
 
 export const rockets: Rocket[] = [];
 
+/** Everyone's names, kept when they leave: what they did is still talked about. */
+export const names = new Map<string, string>();
+
 export function nameOf(id: string) {
-  return id === me.id ? me.name : (remotes.get(id)?.name ?? 'Someone');
+  return id === me.id ? me.name : (names.get(id) ?? 'Someone');
 }
 
 /** What each player shares about their round. */

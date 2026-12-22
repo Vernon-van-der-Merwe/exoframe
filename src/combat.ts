@@ -357,9 +357,8 @@ export function die(from: string) {
   me.deaths++;
   me.respawnAt = S.now + 3;
   const killer = remotes.get(from);
-  el.deadBy.textContent = killer
-    ? `${killer.name} got you${killer.suit === 'marine' ? ' on foot' : ` in the ${SUITS[killer.suit].name}`} · redeploying…`
-    : 'That one was on you · redeploying…';
+  const how = !killer ? '' : killer.suit === 'marine' ? ' on foot' : ` in the ${SUITS[killer.suit].name}`;
+  el.deadBy.textContent = `${from === me.id ? 'That one was on you' : `${nameOf(from)} got you${how}`} · redeploying…`;
   loseSuit(false);
   fx.death(me.pos);
   play('death', { at: me.pos });

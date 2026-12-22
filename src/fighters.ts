@@ -9,7 +9,7 @@ import { burst } from './plates.ts';
 import { MOVES } from './moves.ts';
 import type { Rig } from './rig.ts';
 import { FIELD, fields, type Field } from './rules.ts';
-import { type Remote, type Drone, remotes, S } from './state.ts';
+import { type Remote, type Drone, names, remotes, S } from './state.ts';
 import { scene, fx } from './scene.ts';
 import { feed } from './hud.ts';
 import { swapAvatar } from './view.ts';
@@ -56,6 +56,7 @@ export function addFighter(id: string, name: string, color: number, bot: boolean
   holder.add(shield);
   holder.visible = false;
   scene.add(holder);
+  names.set(id, name);
   remotes.set(id, {
     bot,
     packet,
