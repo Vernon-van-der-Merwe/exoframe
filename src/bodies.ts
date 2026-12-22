@@ -216,7 +216,7 @@ function drawShimmers(now: number) {
     shimmers.delete(id);
   }
   for (const [id, r] of remotes) {
-    if (!r.cloaked || r.dead || !r.seen) continue;
+    if (!r.cloaked || r.spotted || r.dead || !r.seen) continue;
     const l = leaving.get(id);
     if (l) {
       // First the shape they had has to be gone

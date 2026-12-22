@@ -280,6 +280,35 @@ try {
   });
 
   const says = (page, id, what, timeout) => page.waitForFunction(([id, what]) => document.getElementById(id).textContent.includes(what), [id, what], { timeout });
+  await test('another version of the game stays out, and says who has to reload', async () => {
+    await r.goto('about:blank');
+    await p.waitForFunction(async () => Object.keys((await import('/src/online.ts')).routes()).length === 1, null, { timeout: 15000 });
+    const there = await p.evaluate(async () => Object.keys((await import('/src/online.ts')).routes()).join());
+    const come = async (newest) => {
+      r.build = 'another';
+      await r.goto('about:blank');
+      await r.route('**/version.json*', (route) => route.fulfill({ json: { build: newest } }));
+      await r.goto(p.url());
+      await r.waitForSelector('#retry', { state: 'visible', timeout: 20000 });
+      delete r.build;
+    };
+    // This page runs what is live, so the room is behind
+    await come('');
+    assert.match(await text('#busytext', r), /host has to reload/);
+    assert.equal(await text('#retry', r), 'Try again');
+    await shot('version-host', r);
+    // Something newer is live than this page
+    await come('newer');
+    assert.equal(await text('#busytitle', r), 'The game was updated');
+    assert.equal(await text('#retry', r), 'Reload');
+    await shot('version-old', r);
+    assert.equal(await p.evaluate(async () => Object.keys((await import('/src/online.ts')).routes()).join()), there, 'nobody in the room noticed');
+    await r.click('#retry');
+    await ready(r);
+    assert.match(await text('#setuptitle', r), new RegExp(code));
+    await r.unroute('**/version.json*');
+  });
+
   await test('no server: tries again by itself, then a plain message, Try again and a way back', async () => {
     service.mode = 'down';
     await r.goto('about:blank');

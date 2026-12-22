@@ -112,7 +112,12 @@ try {
     r = await result();
     await shot(`${name}-hover`);
     check(r.end.move === 'hover' && r.end.speed < 1.5, `${name} stops into a hover: ${n(r.end.speed)} m/s, ${n(r.end.energy)} energy left`);
-    await p.evaluate(() => ((window.log = []), (exo.me.energy = 80)));
+    // Over open ground: on a slow computer it flies on for longer and may stop just above a roof, with nothing left to drop
+    await p.evaluate(() => {
+      window.log = [];
+      exo.me.pos.set(-42.3, 7, -3);
+      Object.assign(exo.me, { energy: 80, flying: true, grounded: false });
+    });
     await keys.down('KeyA');
     await wait(60);
     await keys.press('KeyC');

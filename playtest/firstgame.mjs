@@ -55,6 +55,9 @@ try {
   await p.evaluate(() => (exo.me.charge = 0));
   check(await until(async () => (await tip()).includes('core')), 'first it says how to earn a suit');
   await shot('earn');
+  await p.evaluate(() => (exo.me.charge = 100));
+  check(await until(async () => !(await tip()).includes('core'), 400), 'and stops saying so once it is earned');
+  await p.evaluate(() => (exo.me.charge = 0));
   await until(async () => !(await tip()));
   await wait(1600);
 
@@ -93,6 +96,13 @@ try {
     await p.keyboard.press('Digit1');
     check(await until(async () => (await tip()).includes('fly')), `in a suit: ${await tip()}`);
     await shot('suit');
+    await p.keyboard.press('Space');
+    await wait(150);
+    await p.keyboard.press('Space');
+    check(await until(async () => (await tip()).includes('drop'), 9000), `hanging in the air: ${await tip()}`);
+    await shot('hover');
+    await p.keyboard.press('KeyC');
+    check(await until(async () => !(await tip()) && (await p.evaluate(() => exo.me.grounded))), 'and it goes once they have dropped');
   }
 } catch (e) {
   console.log('FAILED', e.message);

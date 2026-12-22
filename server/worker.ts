@@ -72,7 +72,7 @@ export class RoomObject implements DurableObject {
     if (!this.room.people.size) this.room = new Room();
     const [theirs, ours] = Object.values(new WebSocketPair());
     ours.accept();
-    const visit = this.room.enter(ours, ask.get('id') ?? '', ask.get('key') ?? '', ask.has('new'), ice);
+    const visit = this.room.enter(ours, ask.get('id') ?? '', ask.get('key') ?? '', ask.has('new'), ice, ask.get('build') ?? '');
     if (visit) {
       ours.addEventListener('message', (e) => visit.hear(typeof e.data === 'string' ? e.data : ''));
       // 1000 and 1001: the page said goodbye or was closed. Anything else is a connection that broke

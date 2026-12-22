@@ -8,11 +8,11 @@ import { inCore } from './world.ts';
 import { mechOutside } from './nav.ts';
 import { weaponsLocked } from './combat.ts';
 
-type Tip = 'earn' | 'piercer' | 'back' | 'inside' | 'outside' | 'fly' | 'skills';
+type Tip = 'earn' | 'piercer' | 'back' | 'inside' | 'outside' | 'fly' | 'land' | 'skills';
 
 const KEY = 'exoframe-tips';
 /** How often each tip has been shown. `ENOUGH` or more means it is done with. */
-const shown: Record<Tip, number> = { earn: 0, piercer: 0, back: 0, inside: 0, outside: 0, fly: 0, skills: 0 };
+const shown: Record<Tip, number> = { earn: 0, piercer: 0, back: 0, inside: 0, outside: 0, fly: 0, land: 0, skills: 0 };
 restore(KEY, shown);
 const ENOUGH = 3;
 
@@ -44,10 +44,22 @@ const TEXT: Record<Tip, () => [key: string, text: string]> = {
   inside: () => ['', 'Suits do not fit indoors. Get inside'],
   outside: () => ['', 'Go outside to call your suit'],
   fly: () => (byTouch() ? ['', 'Tap Jump twice and hold to fly'] : [press('Space', 'jump'), 'Press twice and hold to fly']),
+  land: () => (byTouch() ? ['', 'Tap Dash while hovering to drop'] : [press('KeyC', 'burst'), 'Press while hovering to drop']),
   skills: () => {
     const { secondary, ability } = SUITS[me.suit];
     return byTouch() ? ['', `Tap ${secondary.name} and ${ability.name}`] : [`${press('', 'alt')} / ${press('KeyE', 'ability')}`, `${secondary.name} and ${ability.name}`];
   },
+};
+
+/** Whether what each tip is about is still going on. */
+const fits = (name: Tip) => {
+  if (name === 'back') return true;
+  if (name === 'fly' || name === 'skills') return me.suit !== 'marine';
+  if (me.suit !== 'marine') return false;
+  if (name === 'earn') return me.charge < 100;
+  if (name === 'piercer') return !me.held;
+  if (name === 'outside') return me.charge >= 100 && !mechOutside(me.pos);
+  return mechOutside(me.pos);
 };
 
 let now: Tip | '' = '';
@@ -78,10 +90,11 @@ export function tip(name: Tip) {
 
 let landedAt = 0;
 let suitedAt = 0;
+let hoverAt = 0;
 
 /** Once a frame: what is going on that a tip would help with. */
 export function updateTips() {
-  if (now && (S.now >= hideAt || me.dead || S.match.phase === 'end')) {
+  if (now && (S.now >= hideAt || !fits(now) || me.dead || S.match.phase === 'end')) {
     now = '';
     restUntil = S.now + 1.5;
     el.tip.classList.remove('on');
@@ -95,6 +108,9 @@ export function updateTips() {
   if (suited) {
     suitedAt ||= S.now;
     if (me.flying) learned('fly');
+    if (me.cut) learned('land');
+    if (me.move !== 'hover') hoverAt = S.now;
+    else if (S.now - hoverAt > 1.5) tip('land');
     if (me.cd2 > 0 && me.cdE > 0) learned('skills');
     if (S.now - suitedAt > 1.2 && !me.flying) tip('fly');
     else if (S.now - suitedAt > 5 && !weaponsLocked() && (me.cd2 <= 0 || me.cdE <= 0)) tip('skills');

@@ -2,14 +2,14 @@
 import * as THREE from 'three';
 import { SUITS, SUIT_ORDER } from './suits.ts';
 import { current } from './world.ts';
-import { buildAvatar, disposeAvatar, fitShield, makeShield, makeField } from './models.ts';
+import { buildAvatar, disposeAvatar, fitShield, makeShield, makeField, setGhost } from './models.ts';
 import { animateAvatar } from './animate.ts';
 import { fell, giveBack, vanished } from './bodies.ts';
 import { burst } from './plates.ts';
 import { MOVES } from './moves.ts';
 import type { Rig } from './rig.ts';
-import { FIELD, fields, type Field } from './rules.ts';
-import { type Remote, type Drone, names, remotes, S } from './state.ts';
+import { FIELD, fields, SPOT, type Field } from './rules.ts';
+import { me, type Remote, type Drone, names, remotes, S } from './state.ts';
 import { scene, fx } from './scene.ts';
 import { feed } from './hud.ts';
 import { swapAvatar } from './view.ts';
@@ -96,6 +96,7 @@ export function addFighter(id: string, name: string, color: number, bot: boolean
     seen: false,
     protected: false,
     cloaked: false,
+    spotted: false,
     beat: -1,
     heardAt: S.now,
   });
@@ -128,12 +129,14 @@ export function updateRemotes(dt: number) {
       // The plates fly off where they stood, unless they went somewhere else entirely, as at the start of a round
       if (suit === 'marine' && r.seen && !r.dead && r.pos.distanceToSquared(r.target) < 36) burst(r.avatar, speed.subVectors(r.target, r.pos).multiplyScalar(10));
       r.suit = suit;
+      r.spotted = false;
       fitShield(r.shield, suit);
       r.avatar = swapAvatar(r.holder, r.avatar, suit, r.color);
       if (suit === 'marine') (r.avatar.userData.rig as Rig).aux.eject = 0.75;
     }
     const wasDead = r.dead;
     const wasCloaked = r.cloaked;
+    const wasSpotted = r.spotted;
     r.dead = (s[6] & 1) === 1;
     if (!r.seen || (wasDead && !r.dead) || r.pos.distanceToSquared(r.target) > 400) {
       r.pos.copy(r.target);
@@ -159,17 +162,24 @@ export function updateRemotes(dt: number) {
       fell(id, r, speed.subVectors(r.target, r.pos).multiplyScalar(12).clampLength(0, 14));
       play('death', { at: r.pos });
     }
-    // Of cloaked players (flag 8) only a shimmer is left, see bodies.ts
+    // Of cloaked players (flag 8) only a shimmer is left, see bodies.ts; a Kestrel close by sees them
     r.shield.visible = (s[6] & 4) === 4;
     r.protected = (s[6] & 16) === 16;
     r.cloaked = (s[6] & 8) === 8;
-    if (r.cloaked && !wasCloaked && !r.dead && !wasDead) vanished(id, r);
-    r.holder.visible = !r.dead && !r.cloaked;
+    // A little further once seen, or they would flicker at the edge
+    const spotted = r.cloaked && !r.dead && !me.dead && me.suit === 'kestrel' && me.suitT >= 1 && r.pos.distanceTo(me.pos) < SPOT + (r.spotted ? 1.5 : 0);
+    if (spotted !== r.spotted) {
+      r.spotted = spotted;
+      giveBack(id);
+      setGhost(r.avatar, spotted);
+    }
+    if (r.cloaked && !spotted && !r.dead && !wasDead && (!wasCloaked || wasSpotted)) vanished(id, r);
+    r.holder.visible = !r.dead && (!r.cloaked || spotted);
     r.holder.position.copy(r.pos);
     r.avatar.rotation.y = r.yaw;
     if (!r.holder.visible) continue;
     animateAvatar(r.avatar, r, S.now, { armour: r.armor01, fort: r.shield.visible && !r.protected, over: r.overT > 0 });
-    if (suit !== 'marine' && r.suitT >= 1) fx.weakSpot(r.avatar, suit, dt);
+    if (suit !== 'marine' && r.suitT >= 1 && !r.cloaked) fx.weakSpot(r.avatar, suit, dt);
   }
   drawFields();
 }

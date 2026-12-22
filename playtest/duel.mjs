@@ -49,8 +49,10 @@ try {
   check(both, `both screens show the reload: ${me.reloadT.toFixed(2)} and ${seen.reloadT.toFixed(2)}`);
   await shot(a, 'reloading');
   check(await until(async () => (await mine(a)).reloadT === 1 && !(await mine(a)).ammo.Carbine), 'and it fills the magazine');
-  await fire(a, 5200);
-  check(await until(async () => (await mine(a)).reloadT < 1, 800), 'an empty gun reloads by itself');
+  // Until it is empty, however long that takes on a busy computer
+  await a.mouse.down();
+  check(await until(async () => (({ reloadT, ammo }) => reloadT < 1 && ammo.Carbine === 0)(await mine(a)), 15000), 'an empty gun reloads by itself');
+  await a.mouse.up();
   await a.keyboard.press('KeyQ');
   check(await until(async () => (await mine(a)).held === 1 && (await other(b)).held === 1), 'both screens show the piercer in hand');
   check((await mine(a)).reloadT === 1, 'and swapping stopped the reload');
@@ -105,6 +107,30 @@ try {
   check((await mine(b)).hp === 100, 'and whoever wore it is unhurt');
   check(await until(async () => (await mine(a)).charge >= 35, 1500), `breaking it gives a third of a suit: ${Math.round((await mine(a)).charge)}`);
   await shot(a, 'broken');
+
+  // ---- a cloak: B vanishes in a Wraith, except to A in a Kestrel close by
+  for (const p of [a, b]) await p.evaluate(() => Object.assign(exo.me, { charge: 100, protT: 60, hp: 100 }));
+  await a.evaluate(() => exo.me.pos.set(42, 0, 9));
+  await b.evaluate(() => exo.me.pos.set(42, 0, 0));
+  await b.keyboard.press('Digit3');
+  await until(async () => (await mine(b)).suitT === 1 && (await mine(b)).suit === 'wraith', 12000);
+  /** Stands A so far from a freshly cloaked B, and says whether A's screen shows B. */
+  const drawn = async (far) => {
+    await b.evaluate(() => (exo.me.pos.set(42, 0, 0), exo.me.vel.set(0, 0, 0), Object.assign(exo.me, { yaw: 0.9, cloakT: 5 })));
+    await a.evaluate((z) => (exo.me.pos.set(42, 0, z), exo.me.vel.set(0, 0, 0), Object.assign(exo.me, { yaw: 0, pitch: 0, protT: 60 })), far);
+    await until(() => a.evaluate(() => [...exo.remotes.values()][0].cloaked), 2000);
+    await wait(600);
+    return a.evaluate(() => (({ cloaked, holder, avatar }) => cloaked && holder.visible && avatar.parent === holder)([...exo.remotes.values()][0]));
+  };
+  check(!(await drawn(9)), 'someone on foot is not shown a cloaked Wraith, only its shimmer');
+  await a.keyboard.press('Digit1');
+  await until(async () => (await mine(a)).suitT === 1 && (await mine(a)).suit === 'kestrel', 12000);
+  check(await drawn(9), 'a Kestrel 9 m away does');
+  await shot(a, 'spotted');
+  check(!(await drawn(20)), 'and from 20 m it does not');
+  await b.evaluate(() => (exo.me.cloakT = 0));
+  check(await until(() => a.evaluate(() => (({ cloaked, spotted, holder }) => !cloaked && !spotted && holder.visible)([...exo.remotes.values()][0]))), 'without the cloak everyone sees it again');
+  await shot(a, 'uncloaked');
 } catch (e) {
   console.log('FAILED', e.message);
   process.exitCode = 1;

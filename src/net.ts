@@ -13,6 +13,7 @@ import { shotBy } from './bodies.ts';
 import { showMySuit } from './view.ts';
 import { play } from './sound.ts';
 import { smooth } from './smooth.ts';
+import { keepScore } from './profile.ts';
 
 export function send(name: string, data: unknown) {
   if (S.online) call(name, data);
@@ -20,7 +21,9 @@ export function send(name: string, data: unknown) {
 
 /** Shares this player's round numbers with the room. */
 export function share() {
-  if (S.online) setMine('p', myShared());
+  if (!S.online) return;
+  setMine('p', myShared());
+  keepScore();
 }
 
 /** Name and colour, picked on the room screen. */

@@ -2,6 +2,8 @@
 import { handheld } from './state.ts';
 
 declare const __BUILD__: string;
+/** Which version of the game this page runs. Empty while developing. */
+export const BUILD = __BUILD__;
 
 const { userAgent } = navigator;
 /** iPads call themselves Macs, but no Mac has a touch screen. */
@@ -32,6 +34,16 @@ export function install() {
   ask = undefined;
 }
 
+/** The version that is live where this page came from, or undefined without an answer. */
+export async function newest() {
+  try {
+    const answer = await fetch(`version.json?${Date.now()}`, { cache: 'no-store', signal: AbortSignal.timeout(2000) });
+    return ((await answer.json()) as { build?: string }).build;
+  } catch {
+    return undefined;
+  }
+}
+
 const TRIED = 'exoframe-build';
 
 /**
@@ -39,15 +51,14 @@ const TRIED = 'exoframe-build';
  * in one room can disagree. Says so once per version, so a slow server cannot send the page round in circles.
  */
 export async function outdated() {
-  if (!__BUILD__) return false;
+  if (!BUILD) return false;
+  const build = await newest();
   try {
-    const answer = await fetch(`version.json?${Date.now()}`, { cache: 'no-store', signal: AbortSignal.timeout(2000) });
-    const { build } = (await answer.json()) as { build?: string };
-    if (!build || build === __BUILD__ || sessionStorage.getItem(TRIED) === build) return false;
+    if (!build || build === BUILD || sessionStorage.getItem(TRIED) === build) return false;
     sessionStorage.setItem(TRIED, build);
     return true;
   } catch {
-    // No answer, or storage blocked: play on with what is here
+    // Storage blocked: play on with what is here
     return false;
   }
 }

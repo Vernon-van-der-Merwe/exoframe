@@ -5,7 +5,7 @@ import { controls, newBody, settle, shove, stepBody, suitUp, type Body, type Con
 import { MOVES } from './moves.ts';
 import { canFire, gunOf, newArms, PAUSE, rearm, refill, roundsIn, spend, startReload, stopReload, SWAP, swap, tickReload, type Arms } from './ammo.ts';
 import { findPath, lookFrom, mechFits, mechOutside, pathToSky } from './nav.ts';
-import { CHARGE, chargeRate, FIELD, fields, FORTIFY, groundBelow, heavyAt, isBehind, isHead, pelletDir, reward, shotHarm, soak, worth, type Harm } from './rules.ts';
+import { CHARGE, chargeRate, FIELD, fields, FORTIFY, groundBelow, heavyAt, isBehind, isHead, pelletDir, reward, shotHarm, soak, SPOT, worth, type Harm } from './rules.ts';
 import type { MapDef } from './maps/kit.ts';
 
 /** Computer-controlled fighters. They run on the room host only and play by the same rules as people. */
@@ -45,12 +45,13 @@ export const LEVELS = ['Easy', 'Normal', 'Hard'];
 /**
  * Reaction time (s), aim error (radians), turn speed (radians/s) and rest between bursts (s). `late` is how old their picture
  * of a moving target is (s): they allow for where it was heading, so a dash or a sudden turn throws them off as it does people.
- * `lead` is how well they aim slow shots ahead of someone, 0 to 1.
+ * `lead` is how well they aim slow shots ahead of someone, 0 to 1. `wait` is how long they leave a full suit uncalled (s),
+ * so that someone new often has the only one.
  */
 export const SKILL = [
-  { react: 0.9, err: 0.065, turn: 3.5, rest: 1, late: 0.17, lead: 0.3 },
-  { react: 0.5, err: 0.045, turn: 6, rest: 0.6, late: 0.12, lead: 0.7 },
-  { react: 0.25, err: 0.025, turn: 10, rest: 0.3, late: 0.06, lead: 1 },
+  { react: 0.9, err: 0.065, turn: 3.5, rest: 1, late: 0.17, lead: 0.3, wait: 7 },
+  { react: 0.5, err: 0.045, turn: 6, rest: 0.6, late: 0.12, lead: 0.7, wait: 0 },
+  { react: 0.25, err: 0.025, turn: 10, rest: 0.3, late: 0.06, lead: 1, wait: 0 },
 ];
 
 const ROSTER: [string, number][] = [
@@ -60,6 +61,11 @@ const ROSTER: [string, number][] = [
   ['Piston', 0xff8fd8],
   ['Solder', 0x8ecbff],
 ];
+
+/** On foot against people: closer, and closer still indoors, where a step to the side is a step out of the fight. */
+const CLOSE = { outside: 11, inside: 7 };
+/** On foot with less health than this they run. */
+const FLEE = 27;
 
 /** Distance each character likes to fight at. */
 const RANGE: Record<SuitId, number> = { marine: 14, kestrel: 9, bastion: 16, wraith: 6, gyre: 8 };
@@ -395,7 +401,7 @@ export class Bots {
       const enemies = actors.filter((a) => a.id !== b.id);
       this.addCharge(b, chargeRate(alone, enemies.filter((a) => !a.dead && a.suit !== 'marine').length, enemies.length) * dt);
       if (b.charge >= 100) {
-        b.suitAt ||= now + rand(0.3, 2);
+        b.suitAt ||= now + rand(0.3, 2) + skill.wait * rand(0.6, 1.4);
         if (now >= b.suitAt) this.callSuit(b);
       }
     }
@@ -456,9 +462,9 @@ export class Bots {
     c.up = c.jump = c.fast = c.burst = false;
     c.hop = undefined;
     const flying = b.flight !== 'down';
-    const hurt = b.hiding || (b.suit === 'marine' && b.hp < 35);
+    const hurt = b.hiding || (b.suit === 'marine' && b.hp < FLEE);
     // A Gyre with its field ready wants to be on top of people
-    const want = b.suit === 'gyre' && b.cdE <= 0 ? 5 : RANGE[b.suit];
+    const want = b.suit === 'gyre' && b.cdE <= 0 ? 5 : b.suit === 'marine' && target?.suit === 'marine' ? (mechOutside(b.pos) ? CLOSE.outside : CLOSE.inside) : RANGE[b.suit];
     if (target && !hurt && (dist < want * 1.3 || flying)) {
       if (now >= b.strafeAt) {
         b.strafeAt = now + rand(0.4, 1.3);
@@ -814,15 +820,15 @@ export class Bots {
     for (const a of actors) {
       if (!this.fighting || a.id === b.id || a.dead || a.protected) continue;
       const dist = d.copy(a.pos).setY(a.pos.y + SIZES[a.suit].height * 0.6).distanceTo(eye);
-      if (dist > 75 || (a.cloaked && dist > 6)) continue;
+      if (dist > 75 || (a.cloaked && dist > (b.suit === 'kestrel' ? SPOT : 6))) continue;
       const part = PARTS.find((h) => {
         d.copy(a.pos).setY(a.pos.y + SIZES[a.suit].height * h).sub(eye);
         const far = d.length();
         return rayWorld(eye, d.divideScalar(far || 1)) >= far;
       });
       if (!part) continue;
-      // Suits look for suits
-      const equal = b.suit !== 'marine' && a.suit !== 'marine' ? 20 : 0;
+      // Suits look for suits, unless someone on foot is a good deal nearer
+      const equal = b.suit !== 'marine' && a.suit !== 'marine' ? 6 : 0;
       const open = a.suit !== 'marine' && isBehind(a.yaw, a.pos, b.pos) ? 12 : 0;
       const score = dist - equal - open - (a.id === b.target ? 8 : 0) - (a.id === b.attacker ? 10 : 0);
       if (score < bestScore) {

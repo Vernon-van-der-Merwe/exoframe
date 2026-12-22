@@ -64,15 +64,18 @@ try {
     };
   });
   const shots = [];
-  for (const [far, speed] of [[3, 0], [3, 12], [10, 0], [10, 14], [25, 0], [25, 18]]) {
-    const r = await p.evaluate(async ([[x, y, z], far, speed]) => {
+  for (const [far, speed, kestrel] of [[3, 0], [3, 12], [10, 0], [10, 14], [25, 18], [10, 14, true]]) {
+    const r = await p.evaluate(async ([[x, y, z], far, speed, kestrel]) => {
       const { G, packet } = T;
+      // A Kestrel close by is shown the suit itself, see-through
+      Object.assign(G.me, { suit: kestrel ? 'kestrel' : 'marine', suitT: 1, dead: false });
       const [yaw, room] = T.stand([x, y, z], far);
       const spot = [x - Math.sin(yaw) * far, 0, z - Math.cos(yaw) * far];
       const side = [Math.cos(yaw) * speed, 0, -Math.sin(yaw) * speed];
       const r = T.join('wraith');
       packet[6] = 32;
       packet[3] = yaw + 2.4;
+      G.me.pos.set(spot[0], 0, spot[2]);
       const secs = 0.8;
       spot.forEach((v, k) => (packet[k] = v - side[k] * (secs + 0.1)));
       T.go(0.1, side);
@@ -84,11 +87,13 @@ try {
       const data = await G.snap({ at: [x, y, z], yaw, pitch: far > 5 ? 0 : 0.02, fov: 70, clip: far > 20 ? [720, 405, 480, 270] : [480, 270, 960, 540] });
       packet[6] = 32;
       T.go(0.1, side);
+      G.me.suit = 'marine';
       return { data, plain, strength, shown, room, back: r.holder.visible && r.avatar.parent === r.holder && r.avatar.visible, after: T.shimmer() };
-    }, [FROM, far, speed]);
-    shots.push([`cloaked, ${far} m, ${speed ? speed + ' m/s' : 'standing still'}`, png(r.data)]);
+    }, [FROM, far, speed, kestrel]);
+    shots.push([`cloaked, ${far} m, ${speed ? speed + ' m/s' : 'standing still'}${kestrel ? ', for a Kestrel' : ''}`, png(r.data)]);
     check(r.room > 0.1, `open ground at ${far} m (${r.room.toFixed(1)} m to spare)`);
-    check(!r.shown && r.strength.length === 1 && !r.plain.length, `${far} m at ${speed} m/s: only a shimmer, ${r.strength}`);
+    if (kestrel) check(r.shown && !r.strength.length, 'a Kestrel sees the suit, without the shimmer');
+    else check(!r.shown && r.strength.length === 1 && !r.plain.length, `${far} m at ${speed} m/s: only a shimmer, ${r.strength}`);
     check(r.back && !r.after.length, 'whole again afterwards');
   }
   await sheet(p, shots, `${folder}/cloak-${map}.png`, 2, 960);

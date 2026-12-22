@@ -22,13 +22,14 @@ The rooms stop well before, at 60,000 messages or 15 hours of open rooms a day (
 | | Messages an hour | Open rooms |
 |---|---|---|
 | 8 players, all connected straight | about 5,000 | 1 hour |
-| each player nobody can reach directly | up to 72,000 more | |
+| 4 players, one of them reached by nobody directly | about 18,000 | 1 hour |
+| each further one like that | about 7,500 more | |
 
 Cloudflare's prices count 20 messages as one request, but nothing says that the free limit does too, so ours counts every message. After an evening of play, compare with the dashboard (Workers & Pages, exoframe-rooms, Metrics). If it shows far fewer requests, raise `MESSAGES_A_DAY` in `wrangler.jsonc` and deploy again.
 
 ## A relay for strict networks
 
-Some networks, mostly mobile data and offices, allow no direct connection. Friends who can be reached both ways pass things on for them. If there are none, it goes through this server, which may be on another continent and uses up the allowance quickly. Cloudflare's relay is closer, and the first 1,000 GB a month are free:
+Some networks, mostly mobile data and offices, allow no direct connection. Friends who can be reached both ways pass things on for them. If there are none, it goes through this server. To save messages, the game then sends two bundles a second and plays them back evenly: whoever is reached that way sees the others move smoothly, but about a second late, and is seen so too. With Cloudflare's relay that delay would be much shorter, and the first 1,000 GB a month are free:
 
 1. In the Cloudflare dashboard, open Realtime, then TURN Server, and create a key.
 2. Here, run `npx wrangler secret put TURN_KEY_ID` and `npx wrangler secret put TURN_KEY_API_TOKEN`, and paste what the dashboard showed.

@@ -641,7 +641,7 @@ export function makeShimmer(avatar: THREE.Object3D): THREE.SkinnedMesh {
         // Two slow waves that never line up, so it looks like heat in the air and not like a pattern
         float wave = sin(vRest.y * 9. + vRest.x * 5. - time * 5.) * sin(vRest.y * 4. - vRest.z * 6. + time * 3.1);
         // Up close only its edges, so its parts do not show through each other; far away edges are too thin to see
-        float fill = mix(.05, .32, smoothstep(5., 25., length(vEye)));
+        float fill = mix(.05, .2, smoothstep(5., 25., length(vEye)));
         float lit = mix(fill, 1., edge * edge * edge) * (.35 + .65 * smoothstep(-.3, .8, wave));
         gl_FragColor = vec4(mix(vec3(.45, .3, .95), vec3(.85, .85, 1.), edge), lit * strength);
       }`,
@@ -655,9 +655,12 @@ export function makeShimmer(avatar: THREE.Object3D): THREE.SkinnedMesh {
   return m;
 }
 
-/** How clearly a cloaked suit shows, 0 to 1: more when it is near (metres) or moves fast (metres a second). */
+/**
+ * How clearly a cloaked suit shows, 0 to 1: more when it is near (metres) or moves fast (metres a second). Something to
+ * notice as it goes past, never a shape to aim at: only a Kestrel close by sees that.
+ */
 export const shimmerAt = (away: number, speed: number) =>
-  (0.2 + 0.4 * Math.min(1, speed / 16)) * (0.4 + 0.9 * (1 - THREE.MathUtils.smoothstep(away, 4, 32)));
+  (0.07 + 0.3 * Math.min(1, speed / 16)) * (0.25 + 0.75 * (1 - THREE.MathUtils.smoothstep(away, 4, 24)));
 
 /** Translucent bubble shown around a fortified suit. */
 export function makeShield(): THREE.Mesh {
