@@ -3,7 +3,6 @@
  * the line moves out and a pale edge of paper grows between it and the fighter, so a small figure still shows.
  */
 import * as THREE from 'three';
-import type { Rig } from './rig.ts';
 
 /** Part of the page's shader. Needs its `fighters`, `noise`, `px`, `scale` and `vUv`. */
 export const HALO = `
@@ -74,10 +73,3 @@ export const markMaterial = (uniforms: Record<'depth' | 'px' | 'near', THREE.IUn
     depthWrite: false,
     toneMapped: false,
   });
-
-/** The line is drawn on the page, so the coloured shell around a body stays hidden. */
-export function hideShell(avatar: THREE.Object3D) {
-  const { edge, rig } = avatar.userData as { edge?: THREE.Object3D; rig?: Rig };
-  if (edge) edge.visible = false;
-  if (rig?.pilot) hideShell(rig.pilot);
-}
