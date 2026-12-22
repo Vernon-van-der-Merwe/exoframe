@@ -25,6 +25,8 @@ try {
   const after = await state(b);
   console.log('after the host left', JSON.stringify(after));
   if (after.round !== guest.round || after.phase !== 'play') throw new Error('the round did not survive the host leaving');
+  if (after.left >= guest.left) throw new Error('nobody took over the clock');
+  if (Object.keys(after.score).length !== Object.keys(guest.score).length - 1) throw new Error('the host is still in the round');
 } catch (e) {
   console.log('FAILED', e.message);
   process.exitCode = 1;

@@ -392,3 +392,8 @@ body:not(.touch) .fingers, .touch .mouse { display: none !important; }
   .touch #menu .slim .cols { max-width: 420px; }
   .touch #menu { background: rgba(8,11,17,.84) !important; }
 }
+
+/* Playroom's own notice covers the whole page. The menu says the same in our words */
+#full-room-popup {
+  display: none !important;
+}

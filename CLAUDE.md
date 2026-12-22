@@ -39,6 +39,7 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - Mechs do not fit into buildings. Openings lower than 5 m are cut to 2.8 m, for people only; anything meant for mechs is higher and at least 4 m wide.
 - Two clients must agree: anything others need to see goes through `net.ts` or the position packet in `sync()`.
 - A replay shows what is on the tape: something new that others can see happen needs a `note()` where it happens and a line in `happen()` in `replay.ts`.
+- Playroom lets 10 new players a day into rooms on the live address (live game and test links together), then refuses with `QUOTA_EXCEEDED`. Do not open rooms there to test.
 - Playroom sends nothing when a shared value is the same as before, so a repeat needs something that changes, such as the time.
 - Everything is original. No names, characters, looks, music or levels from existing games or films. No downloaded assets: models, textures and sound are made in code.
 - Text on screen is short and plain.
@@ -61,4 +62,9 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `node playtest/models.mjs <folder> [motions] [options]` takes picture strips of every character in every motion; `models.mjs measure` prints foot sliding and cost
 - `node playtest/hands.mjs <folder> [what]` does the same for first person: moves, reloads, swaps and putting on each suit
 - `node playtest/balance.mjs [runs] [bots] [difficulty]` compares the suits over many bot matches
-- Open test browsers only through `playtest/lib.mjs`. It fakes pointer lock; without that, tests capture the real mouse.
+- Open test browsers only through `playtest/lib.mjs`. It fakes pointer lock; without that, tests capture the real mouse. It also answers for the room service (`playtest/rooms.mjs`), so tests open no real rooms.
+- `node playtest/real.mjs` opens one real room from localhost and shows how the service answered. Rarely needed: after changing how the game connects, or when friends cannot get in
+
+## Test links
+
+Push a branch named `preview/x`, then run `gh workflow run deploy.yml`. It goes up at `/exoframe/preview/x/` beside the live game, which stays as it is. Delete the branch and run it again to take the link down. Test versions share saved settings with the live game on the same device.

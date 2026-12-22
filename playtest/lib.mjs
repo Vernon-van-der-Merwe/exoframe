@@ -2,6 +2,7 @@
 import { rmSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
+import { standIn } from './rooms.mjs';
 
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -50,12 +51,15 @@ const asIphone = () => {
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1';
 
-/** `touch` makes it a phone or tablet, `touch: 'iphone'` one that cannot capture a mouse or go full screen, and `touch: 'laptop'` a computer with a touch screen. */
-export async function open({ width = 1280, height = 720, touch } = {}) {
+/**
+ * A page with a room service of its own (rooms.mjs). Only `real: true` reaches the real one, which counts visitors: see real.mjs.
+ * `touch` makes it a phone or tablet, `touch: 'iphone'` one that cannot capture a mouse or go full screen, and `touch: 'laptop'` a computer with a touch screen.
+ */
+export async function open({ width = 1280, height = 720, touch, real = false } = {}) {
   const browser = await chromium.launch({
     channel: 'chrome',
     headless: true,
-    args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=no-user-gesture-required'],
+    args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=no-user-gesture-required', ...(real ? [] : ['--host-resolver-rules=MAP *.joinplayroom.com ~NOTFOUND'])],
   });
   const page = await browser.newPage({
     viewport: { width, height },
@@ -66,6 +70,7 @@ export async function open({ width = 1280, height = 720, touch } = {}) {
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.stack.slice(0, 500)));
   await page.addInitScript(touch === 'iphone' ? asIphone : fakePointerLock);
+  if (!real) await standIn(page);
   page.quit = () => browser.close().catch(() => {});
   return page;
 }

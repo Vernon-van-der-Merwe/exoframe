@@ -99,34 +99,49 @@ function startSolo() {
 
 let roomCode = '';
 
-async function openRoom(code?: string) {
+/** How often to try a room before saying it does not work. Every try is a fresh load of the page: Playroom starts only once in each. */
+const TRIES = 3;
+
+async function openRoom(code?: string, attempt = 1) {
   el.busyTitle.textContent = code ? `Joining room ${code}` : 'Creating a room';
-  el.busyText.textContent = 'One moment…';
+  el.busyText.textContent = attempt > 1 ? `The room service did not answer. Trying again, ${attempt} of ${TRIES}…` : 'One moment…';
   el.retry.hidden = true;
   show('main', 'busy');
   setWho(settings.name || `Pilot ${10 + Math.floor(Math.random() * 90)}`, COLORS[settings.color] ?? COLORS[0]);
+  const slow = setTimeout(() => (el.busyText.textContent = 'The room service is slow right now. Still trying…'), 7000);
+  const thisTry = `${code ?? 'new'} ${attempt}`;
   try {
     if (!navigator.onLine) throw new Error('offline');
     // Everyone in a room should have the same version
     if (await outdated()) return leaveTo(code ?? 'new');
-    note(TRYING, code ?? 'new');
+    note(TRYING, thisTry);
     roomCode = await connect(code);
     note(TRYING, '');
     show('main', 'setup');
     // On a phone that would put the keyboard over the room
     if (!settings.name && !S.touch) el.name.select();
   } catch (err) {
+    const why = (err as Error).message;
+    // With the note still there, the next load carries on with the next try
+    if (why === 'timeout' && attempt < TRIES && note(TRYING, thisTry)) return location.reload();
     note(TRYING, '');
-    roomFailed(code, (err as Error).message === 'ROOM_LIMIT_EXCEEDED');
+    roomFailed(code, why);
+  } finally {
+    clearTimeout(slow);
   }
 }
 
-function roomFailed(code?: string, full = false) {
+/** Title and text for each reason a room did not open. */
+const FAILURES: Record<string, [string, string]> = {
+  ROOM_LIMIT_EXCEEDED: ['That room is full', 'A room holds 8 people. Ask them to make space, or create your own.'],
+  QUOTA_EXCEEDED: ['No places left today', 'The service that runs our rooms lets in only so many players a day, and today is full. Nothing is wrong on your side. Come back tomorrow, or play solo now.'],
+  offline: ['You are offline', 'Connect to the internet and try again. Playing solo works without it.'],
+  timeout: ['No answer', `The room service did not answer after ${TRIES} tries. Wait a minute and try again. Playing solo works without it.`],
+};
+
+function roomFailed(code?: string, why = 'timeout') {
   show('main', 'busy');
-  el.busyTitle.textContent = full ? 'That room is full' : 'No connection';
-  el.busyText.textContent = full
-    ? 'A room holds 8 people. Ask them to make space, or create your own.'
-    : 'The game server did not answer. Check your connection and try again. Playing solo works without one.';
+  [el.busyTitle.textContent, el.busyText.textContent] = FAILURES[why] ?? FAILURES.timeout;
   el.retry.hidden = false;
   el.retry.onclick = () => leaveTo(code ?? 'new');
   el.retry.focus();
@@ -141,7 +156,7 @@ function readCode(text: string) {
 // Notes to the next load of the page in this tab: a room code, or 'new'
 /** open this room */
 const JOIN = 'exoframe-join';
-/** Connecting to this room had not finished. Playroom reloads the page by itself when its server turns it away. */
+/** Connecting to this room had not finished, and which try it was. Playroom reloads the page by itself when its server turns it away. */
 const TRYING = 'exoframe-trying';
 
 /** Leaves a note, or picks one up when no text is given. */
@@ -191,10 +206,13 @@ function drawColors() {
 export function startMenu() {
   document.body.classList.remove('loading');
   drawColors();
-  const failed = note(TRYING);
+  const [failed, attempt] = note(TRYING).split(' ');
   const join = location.hash.includes('r=R') ? readCode(location.hash) : note(JOIN);
-  if (failed) roomFailed(failed === 'new' ? undefined : failed);
-  else if (join) openRoom(join === 'new' ? undefined : join);
+  if (failed) {
+    const code = failed === 'new' ? undefined : failed;
+    if (Number(attempt) < TRIES) openRoom(code, Number(attempt) + 1);
+    else roomFailed(code);
+  } else if (join) openRoom(join === 'new' ? undefined : join);
   // ?dev&offline opens on the solo setup, for quick tests
   else if (dev && query.has('offline')) show('main', 'setup');
   else {
