@@ -169,7 +169,7 @@ export function updateGun(dt: number) {
     if (last) play('lastRounds', { kind: last });
   } else if (!me.dead && ready && roundsIn(me) <= 0 && startReload(me) && input.firing) play('dry');
   input.swapPressed = input.reloadPressed = input.firePressed = false;
-  watchReloads();
+  watchOthers(dt);
 }
 
 /** What is seen and heard of a reload at each of its beats. `by` is left out for this player. */
@@ -180,12 +180,13 @@ function reloadBeat(b: Beat, w: Weapon, by?: Remote) {
 }
 
 const reloading = new WeakMap<Remote, number>();
-/** Everyone else's reloads, from what they share. */
-function watchReloads() {
+/** Everyone else's reloads, from what they share, and the weak spots of their suits. */
+function watchOthers(dt: number) {
   for (const r of remotes.values()) {
     const from = reloading.get(r) ?? 1;
     reloading.set(r, r.reloadT);
     if (r.reloadT < 1 && r.holder.visible) for (const b of beats(from, r.reloadT)) reloadBeat(b, gunOf(r), r);
+    if (r.holder.visible && r.suit !== 'marine' && r.suitT >= 1) fx.weakSpot(r.pos, r.yaw, SIZES[r.suit], dt);
   }
 }
 

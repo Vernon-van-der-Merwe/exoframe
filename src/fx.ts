@@ -176,6 +176,14 @@ export class Fx {
     this.toss(p, ahead.multiplyScalar(0.4).setY(gun ? -0.6 : 0), new THREE.Vector3(0.45, 1.4, 0.75).multiplyScalar(size), new THREE.Color(color), !!gun);
   }
 
+  /** The light on a suit's back, where hits do more. Drawn anew every frame, so it lasts for just this one. */
+  weakSpot(feet: THREE.Vector3, yaw: number, { half, height }: { half: number; height: number }, dt: number) {
+    const p = feet.clone().setY(feet.y + height * 0.55);
+    p.x += Math.sin(yaw) * (half + 0.4);
+    p.z += Math.cos(yaw) * (half + 0.4);
+    for (const [size, power] of [[0.34, 1.6], [0.15, 6]] as const) this.add({ shape: PUFF, light: true, p, color: hot(0xff3b1f, power), life: dt * 2, size: [size, size] });
+  }
+
   /** One small solid thing thrown from a gun. */
   private toss(p: THREE.Vector3, v: THREE.Vector3, size: THREE.Vector3, color: THREE.Color, near: boolean) {
     if (this.chunks.length >= CHUNKS) this.chunks.shift();

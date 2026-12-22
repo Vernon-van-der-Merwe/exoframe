@@ -245,7 +245,7 @@ export const SUIT_UP = 1.2;
 export const GAUNTLETS = 0.5;
 
 /** The other gun carried on foot, against suits: one heavy dart, then a long reload. */
-export const PIERCER: Weapon = { name: 'Piercer', damage: 15, vsSuit: 45, rate: 1, spread: 0.002, pellets: 1, range: 200, color: 0xff5ad1, mag: 1, reload: 1.9, casing: 0.12 };
+export const PIERCER: Weapon = { name: 'Piercer', damage: 15, vsSuit: 55, rate: 3, spread: 0.002, pellets: 1, range: 200, color: 0xff5ad1, mag: 1, reload: 1.9, casing: 0.12 };
 
 /** Wraith's secondary. */
 export const SLUG: Weapon = { name: 'Slug', damage: 32, vsSuit: 55, rate: 1, spread: 0, pellets: 1, range: 220, color: 0xffffff, mag: 1, reload: 0 };
@@ -293,20 +293,23 @@ const FLIGHT: KitEntry[] = [
   { key: 'Space', name: 'Take off', desc: 'Jump, then press it again, or keep it held. Hold to rise, let go to hover. Flying uses energy, which comes back on the ground.' },
   { key: 'Shift', name: 'Fly fast', desc: 'Hold in the air to fly where you look. Diving adds speed, climbing costs it. Weapons work again when you let go.' },
 ];
-const SCRAP: KitEntry = { key: 'Hold X', name: 'Scrap suit', desc: 'Eject on foot and get back up to half the charge, based on armor left.' };
+const BACK: KitEntry = { key: 'Behind', name: 'Weak spot', desc: 'The red light on every suit. Hits from behind do half as much again, so keep yours turned away.' };
+const SCRAP: KitEntry = { key: 'Hold X', name: 'Scrap suit', desc: 'Eject on foot. You keep what you saved for the next suit, and get up to half a charge for the armor left. Breaking suits saves the most.' };
 const dash = (text: string): KitEntry => ({ key: 'C', name: 'Dash', desc: `${text} With no direction held, it cuts the thrusters and you drop.` });
 
 /** What the info panel (hold F1) shows for each character. */
 export const KIT_INFO: Record<SuitId, KitEntry[]> = {
   marine: [
-    { key: 'Left click', name: 'Carbine', desc: 'Light automatic rifle. Works while you run on walls, slide and climb.' },
+    { key: 'Left click', name: 'Carbine', desc: 'Light automatic rifle, for people. Weak against suits. Works while you run on walls, slide and climb.' },
+    { key: 'Q', name: 'Piercer', desc: 'Swap to a one-shot gun that breaks suits. Three to six hits do it, fewer from behind, where the red light is.' },
+    { key: 'R', name: 'Reload', desc: 'Empty guns reload by themselves. You can move and sprint meanwhile, but swapping starts it over.' },
     { key: 'Right click', name: 'Aim', desc: 'Hold to zoom in and tighten your spread.' },
     { key: 'E', name: 'Frag grenade', desc: 'Lobbed explosive that goes off on impact. 8s cooldown.' },
     { key: 'Space', name: 'Wall run', desc: 'Jump along a wall and hold forward to run on it. Jump again to kick off, faster than before. You also jump twice in the air.' },
     { key: 'Shift / C', name: 'Sprint and slide', desc: 'Slide for a push, then jump out of it to keep the speed. Stairs and drops make slides faster.' },
     { key: 'Forward', name: 'Climb', desc: 'Jump at a ledge and hold forward to pull yourself over.' },
-    { key: 'Indoors', name: 'Shelter', desc: 'Suits are too big for doors. Health comes back after 5 seconds without being hit.' },
-    { key: '1 to 4', name: 'Call a suit', desc: 'When the charge bar is full, and there is room for it. Kills fill the bar, and so does holding the power core.' },
+    { key: 'Indoors', name: 'Shelter', desc: 'Suits are too big for doors, and their explosives do little inside. Health comes back after 5 seconds without being hit.' },
+    { key: '1 to 4', name: 'Call a suit', desc: 'When the charge bar is full, and there is room for it. Kills, breaking suits and holding the power core fill the bar. It fills much faster while an enemy wears a suit.' },
   ],
   kestrel: [
     { key: 'Left click', name: 'Pulse repeater', desc: 'Fast, accurate energy rifle.' },
@@ -315,6 +318,7 @@ export const KIT_INFO: Record<SuitId, KitEntry[]> = {
     ...FLIGHT,
     dash('A quick burst any way.'),
     { key: 'Passive', name: 'Long wings', desc: 'The fastest and longest flyer, best in dives and turns.' },
+    BACK,
     SCRAP,
   ],
   bastion: [
@@ -324,6 +328,7 @@ export const KIT_INFO: Record<SuitId, KitEntry[]> = {
     ...FLIGHT,
     dash('A heavy shove any way.'),
     { key: 'Passive', name: 'Ground slam', desc: 'Dive or drop from high up to hurt and throw everyone near your landing. Short flights, slow turns.' },
+    BACK,
     SCRAP,
   ],
   wraith: [
@@ -333,6 +338,7 @@ export const KIT_INFO: Record<SuitId, KitEntry[]> = {
     ...FLIGHT,
     dash('Sharp, and ready again almost at once. Next to a wall it costs a third.'),
     { key: 'Passive', name: 'Wall kick', desc: 'Out of flight, jump at a wall to kick off it. Quiet in the air.' },
+    BACK,
     SCRAP,
   ],
   gyre: [
@@ -342,6 +348,7 @@ export const KIT_INFO: Record<SuitId, KitEntry[]> = {
     ...FLIGHT,
     dash('A smooth push any way.'),
     { key: 'Passive', name: 'Own gravity', desc: 'Hangs in the air longest, sinks slowly without energy, and skates over the ground when you sprint.' },
+    BACK,
     SCRAP,
   ],
 };
