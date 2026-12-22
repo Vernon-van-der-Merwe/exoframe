@@ -1,21 +1,53 @@
-// First person, frame by frame:  node playtest/hands.mjs folder [what,what ...]
+// First person, frame by frame:  node playtest/hands.mjs folder [what,what ...] [hud]
 // what: a move from src/moves.ts, slide, throw, run, shoot, draw, reload, reloadslide, swap, piercer (its reload), aim, piercerAim, or a suit's name to put it on. Leave out for all of them.
-import { clock, open, outside, ready, serve, sheet, wait } from './lib.mjs';
+// Each gets a sheet of its own. `what@0.3` saves just that moment, full size.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { clock, open, ready, serve, sheet, wait } from './lib.mjs';
 
 const MOVES = ['wallLeft', 'wallRight', 'climb', 'mantle', 'doubleJump', 'slideJump', 'wallKick', 'slide', 'throw', 'run', 'shoot', 'draw', 'reload', 'reloadslide', 'swap', 'piercer', 'aim', 'piercerAim'];
+// Also `none` and `piercerNone`: just standing there
 const SUITS = ['kestrel', 'bastion', 'wraith', 'gyre'];
-const [folder, only] = process.argv.slice(2);
+const TIMES = {
+  reload: [0.09, 0.21, 0.3, 0.39, 0.51, 0.69, 0.81, 0.93, 1.08, 1.2, 1.31, 1.4],
+  piercer: [0.11, 0.27, 0.38, 0.5, 0.65, 0.87, 1.03, 1.18, 1.37, 1.52, 1.65, 1.77],
+  swap: [0.06, 0.12, 0.18, 0.24, 0.3, 0.36, 0.42, 0.6],
+  suit: [0.3, 0.42, 0.52, 0.6, 0.68, 0.76, 0.84, 0.9, 1],
+  once: [0.05, 0.12, 0.2, 0.4],
+  held: [0.05, 0.12, 0.25, 0.6],
+};
+TIMES.reloadslide = TIMES.reload;
+const [folder, only, hud] = process.argv.slice(2);
+mkdirSync(folder, { recursive: true });
 const list = only ? only.split(',') : [...MOVES, ...SUITS];
 const site = await serve();
-const p = await open({ width: 960, height: 540 });
+const big = list.some((l) => l.includes('@'));
+const p = await open(big ? { width: 1920, height: 1080 } : { width: 1280, height: 720 });
+// Time that passes between pictures does not have to wait for the screen
+await p.addInitScript(() => {
+  const real = window.requestAnimationFrame.bind(window);
+  const { port1, port2 } = new MessageChannel();
+  const next = [];
+  port1.onmessage = () => next.shift()?.(performance.now());
+  window.requestAnimationFrame = (f) => (window.hurry ? (next.push(f), port2.postMessage(0)) : real(f));
+  localStorage.exoframe ??= '{"graphics":"high"}';
+});
 const time = await clock(p);
+const run = async (ms) => {
+  await p.evaluate(async (ms) => {
+    window.hurry = true;
+    await exoClock.run(ms);
+    window.hurry = false;
+  }, ms);
+};
+const shot = () => p.screenshot({ type: big ? 'png' : 'jpeg', ...(big ? {} : { quality: 92 }) });
 try {
   await p.goto(`${site.url}?dev&offline&kills=50`);
   await ready(p);
+  await p.selectOption('#map', 'tower');
   await p.selectOption('#bots', '0');
   await p.click('#go');
   await wait(1200);
-  await outside(p);
+  if (!hud) await p.addStyleTag({ content: '#hud > :not(#crosshair) { visibility: hidden !important } #hud > * * { visibility: hidden !important }' });
   await time.hold();
   // The body stays put while the pose is what was asked for
   await p.evaluate(() => {
@@ -25,51 +57,56 @@ try {
     Object.defineProperty(me, 'move', { get: () => move ?? own, set: (v) => (own = v) });
     window.pretend = (v) => (move = v);
   });
-  const rows = [];
-  for (const what of list) {
+  for (const item of list) {
+    const [what, moment] = item.split('@');
     const suit = SUITS.indexOf(what);
+    const rows = [];
+    // The same open ground every time, with room for a suit
     await p.evaluate(() => {
       pretend(undefined);
-      Object.assign(exo.me, { held: 0, ammo: { Carbine: 32, Piercer: 1 }, reloadT: 1, pitch: 0, slideT: 0, charge: 100, protT: 0, cdE: 0, hp: 100 });
+      Object.assign(exo.me, { held: 0, ammo: { Carbine: 32, Piercer: 1 }, reloadT: 1, yaw: 0.6, pitch: 0, slideT: 0, charge: 100, protT: 0, cdE: 0, hp: 100 });
+      exo.me.pos.set(40, 0, 34);
+      exo.me.vel.set(0, 0, 0);
     });
-    await time.run(500);
+    if (/piercer/.test(what)) await p.evaluate(() => (exo.me.held = 1));
+    await run(700);
     if (suit >= 0) await p.keyboard.press(`Digit${suit + 1}`);
     else if (what === 'throw') await p.keyboard.press('KeyE');
     else if (what === 'run') await p.keyboard.down('KeyW'), await p.keyboard.down('ShiftLeft');
     else if (what === 'shoot') await p.mouse.down();
     else if (what === 'draw') await p.evaluate(() => Object.assign(exo.me, { dead: true, respawnAt: exo.S.now + 0.1 }));
-    else if (/aim/i.test(what)) await p.evaluate((h) => Object.assign(exo.me, { held: h }), what === 'aim' ? 0 : 1), await p.mouse.down({ button: 'right' });
+    else if (/aim/i.test(what)) await p.mouse.down({ button: 'right' });
+    else if (what === 'piercerNone');
     else if (what === 'swap') await p.keyboard.press('KeyQ');
-    else if (/reload|piercer/.test(what)) await p.evaluate((h) => ((exo.me.held = h), (exo.me.ammo = { Carbine: 3, Piercer: 0 }), (exo.me.reloadT = 0)), what === 'piercer' ? 1 : 0);
+    else if (/reload|piercer/.test(what)) await p.evaluate(() => ((exo.me.ammo = { Carbine: 3, Piercer: 0 }), (exo.me.reloadT = 0)));
     else if (what !== 'slide') await p.evaluate((m) => pretend(m), what);
-    const long = { reload: 1.5, reloadslide: 1.5, piercer: 1.9 }[what];
-    const times = long ? [0.06, 0.14, 0.2, 0.26, 0.34, 0.46, 0.54, 0.62, 0.72, 0.8, 0.87, 0.93].map((k) => k * long) : what === 'swap' ? [0.06, 0.12, 0.18, 0.24, 0.3, 0.36, 0.42, 0.6] : suit >= 0 ? [0.1, 0.3, 0.42, 0.52, 0.6, 0.68, 0.76, 0.84, 0.9, 1, 1.1, 1.3] : what === 'throw' || what === 'draw' ? [0.05, 0.12, 0.2, 0.4] : [0.05, 0.12, 0.25, 0.6];
+    const times = moment ? [+moment] : (TIMES[what] ?? (suit >= 0 ? TIMES.suit : what === 'throw' || what === 'draw' ? TIMES.once : TIMES.held));
     let at = 0;
     for (const t of times) {
       if (what.endsWith('slide')) await p.evaluate(() => (exo.me.slideT = 0.6));
-      await time.run((t - at) * 1000);
+      await run((t - at) * 1000);
       at = t;
-      rows.push([`${what} ${+t.toFixed(2)}`, await p.screenshot()]);
+      rows.push([`${what} ${+t.toFixed(2)}`, await shot()]);
     }
     await p.keyboard.up('KeyW');
     await p.keyboard.up('ShiftLeft');
     await p.mouse.up();
     await p.mouse.up({ button: 'right' });
     if (suit >= 0) {
+      if (moment) await run(1500);
       await p.keyboard.down('KeyX');
-      await time.run(750);
-      rows.push([`${what} scrapped`, await p.screenshot()]);
-      await time.run(120);
-      rows.push([`${what} scrapped +0.12`, await p.screenshot()]);
-      await time.run(300);
-      rows.push([`${what} scrapped +0.4`, await p.screenshot()]);
-      await time.run(300);
-      rows.push([`${what} scrapped +0.7`, await p.screenshot()]);
+      await run(750);
+      for (const [name, ms] of [['', 0], [' +0.12', 120], [' +0.4', 300]]) {
+        if (ms) await run(ms);
+        if (!moment) rows.push([`${what} scrapped${name}`, await shot()]);
+      }
+      await run(300);
       await p.keyboard.up('KeyX');
-      await sheet(p, rows.splice(0), `${folder}/hands-${what}.png`);
+      if ((await p.evaluate(() => exo.me.suit)) !== 'marine') throw new Error(`${what} did not come off`);
     }
+    if (moment) writeFileSync(`${folder}/${what}-${moment}.png`, rows[0][1]);
+    else await sheet(p, rows, `${folder}/hands-${what}.png`, rows.length % 3 ? 2 : 3, rows.length % 3 ? 960 : 640);
   }
-  if (rows.length) await sheet(p, rows, `${folder}/hands.png`);
 } catch (e) {
   console.log('FAILED', e.message);
   process.exitCode = 1;
