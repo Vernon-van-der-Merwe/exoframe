@@ -2,6 +2,7 @@
 import { rmSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
+import { standIn } from './rooms.mjs';
 
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -40,16 +41,18 @@ const fakePointerLock = () => {
   Object.defineProperty(Document.prototype, 'pointerLockElement', { configurable: true, get: () => locked });
 };
 
-export async function open({ width = 1280, height = 720 } = {}) {
+/** A page with a room service of its own (rooms.mjs). Only `real: true` reaches the real one, which counts visitors: see real.mjs. */
+export async function open({ width = 1280, height = 720, real = false } = {}) {
   const browser = await chromium.launch({
     channel: 'chrome',
     headless: true,
-    args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=no-user-gesture-required'],
+    args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=no-user-gesture-required', ...(real ? [] : ['--host-resolver-rules=MAP *.joinplayroom.com ~NOTFOUND'])],
   });
   const page = await browser.newPage({ viewport: { width, height } });
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.stack.slice(0, 500)));
   await page.addInitScript(fakePointerLock);
+  if (!real) await standIn(page);
   page.quit = () => browser.close().catch(() => {});
   return page;
 }

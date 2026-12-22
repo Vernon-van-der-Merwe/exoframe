@@ -42,6 +42,7 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - The position packet only grows at its end. After the armour share come how far a reload is (0 to 1) and which gun is in hand on foot.
 - Two clients must agree: anything others need to see goes through `net.ts` or the position packet in `sync()`.
 - A replay shows what is on the tape: something new that others can see happen needs a `note()` where it happens and a line in `happen()` in `replay.ts`.
+- Playroom lets 10 new players a day into rooms on the live address (live game and test links together), then refuses with `QUOTA_EXCEEDED`. Do not open rooms there to test.
 - Playroom sends nothing when a shared value is the same as before, so a repeat needs something that changes, such as the time.
 - Everything is original. No names, characters, looks, music or levels from existing games or films. No downloaded assets: models, textures and sound are made in code.
 - Text on screen is short and plain.
@@ -65,7 +66,8 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `node playtest/balance.mjs [runs] [bots] [difficulty] [map]` compares the suits over many bot matches. A suit should kill 1.5 to 2 times as fast as someone on foot, with 2 and with 5 bots on every map
 - `node playtest/models.mjs <folder> [motions] [options]` takes picture strips of every character in every motion; `models.mjs measure` prints foot sliding and cost
 - `node playtest/hands.mjs <folder> [what]` does the same for first person: moves, reloads, swaps and putting on each suit
-- Open test browsers only through `playtest/lib.mjs`. It fakes pointer lock; without that, tests capture the real mouse.
+- Open test browsers only through `playtest/lib.mjs`. It fakes pointer lock; without that, tests capture the real mouse. It also answers for the room service (`playtest/rooms.mjs`), so tests open no real rooms.
+- `node playtest/real.mjs` opens one real room from localhost and shows how the service answered. Rarely needed: after changing how the game connects, or when friends cannot get in
 
 ## Test links
 
