@@ -548,6 +548,7 @@ function pose(s: Show, a: Actor, dt: number, first: boolean) {
   a.holder.visible = !look.dead && (!look.cloaked || show) && !(killer && s.clip.viewAt(s.at) === 'killer' && (first || cam.position.distanceTo(look.pos) < 2.6));
   if (look.cloaked !== a.ghost) setGhost(a.avatar, (a.ghost = look.cloaked));
   animateAvatar(a.avatar, look, s.at, { armour: look.armor01, fort: look.shielded && !look.protected, over: look.overT > 0 });
+  if (a.holder.visible && !look.cloaked && look.suit !== 'marine' && look.suitT >= 1) fx.weakSpot(look.pos, look.yaw, SIZES[look.suit], dt);
   if (look.reloadT < 1 && !look.dead) {
     for (const b of beats(reloadT, look.reloadT)) {
       const w = gunOf(look);
