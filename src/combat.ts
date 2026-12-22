@@ -127,6 +127,13 @@ export const aim = new THREE.Vector3();
 
 export const muzzle = new THREE.Vector3();
 
+/** Keeps the muzzle on this side of a wall someone is pressed against, or what they fire would go off inside it. */
+function clearMuzzle(from: THREE.Vector3) {
+  const far = tmp.subVectors(muzzle, from).length();
+  const wall = rayWorld(from, tmp.divideScalar(far));
+  if (wall < far + 0.05) muzzle.copy(from).addScaledVector(tmp, Math.max(0, wall - 0.05));
+}
+
 /** Works out where the crosshair points (`aim`) and where shots leave from (`muzzle`). Returns the shot direction. */
 export function takeAim(): THREE.Vector3 {
   if (firstPerson()) {
@@ -135,6 +142,7 @@ export function takeAim(): THREE.Vector3 {
     aim.copy(camPos).addScaledVector(fwd, sight.t);
     muzzle.copy(camPos).addScaledVector(right, 0.2).addScaledVector(fwd, 0.5);
     muzzle.y -= 0.16;
+    clearMuzzle(camPos);
     if (sight.t < 1.2) return fwd.clone();
   } else {
     // Third person: ignore anything between the camera and the suit
@@ -145,6 +153,7 @@ export function takeAim(): THREE.Vector3 {
     const { half, height } = SIZES[me.suit];
     muzzle.copy(me.pos).addScaledVector(right, half * 0.8).addScaledVector(flat, half + 0.15);
     muzzle.y += height * 0.76;
+    clearMuzzle(tmp2.copy(me.pos).setY(muzzle.y));
   }
   return tmp2.subVectors(aim, muzzle).normalize().clone();
 }
