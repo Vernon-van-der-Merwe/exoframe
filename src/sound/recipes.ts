@@ -446,6 +446,64 @@ export const RECIPES: Record<string, Recipe> = {
     },
   },
 
+  wallRun: {
+    group: 'body', length: 0.4, loud: -25, takes: 2,
+    make(k) {
+      k.tone({ d: 0.07, g: 0.8, f: 190, f2: 95 });
+      k.noise({ a: 0.02, d: 0.34, g: 0.8, type: 'bandpass', f: 1300, f2: 2600, q: 1 });
+    },
+  },
+  climb: {
+    group: 'body', length: 0.32, loud: -25, takes: 3,
+    make(k) {
+      k.noise({ d: 0.05, g: 0.9, type: 'bandpass', f: k.near(1100), q: 1 });
+      k.noise({ t: 0.1, a: 0.02, d: 0.16, g: 0.6, type: 'bandpass', f: 700, f2: 1500, q: 0.8 });
+      k.tone({ d: 0.06, g: 0.7, f: 150, f2: 80 });
+    },
+  },
+  takeoff: {
+    group: 'body', length: 0.7, loud: -19, takes: 2, drive: 1.6,
+    make(k) {
+      k.tone({ d: 0.2, g: 1, f: 75, f2: 190, slide: 0.14 });
+      k.noise({ a: 0.03, d: 0.55, g: 0.9, type: 'bandpass', f: 500, f2: 2900, q: 0.8 });
+    },
+  },
+  'takeoff:wraith': {
+    group: 'body', length: 0.4, loud: -26, takes: 2,
+    make(k) {
+      k.noise({ a: 0.04, d: 0.3, g: 1, type: 'bandpass', f: 1800, f2: 4200, q: 1.6 });
+    },
+  },
+  cut: {
+    group: 'body', length: 0.35, loud: -23,
+    make(k) {
+      k.tone({ d: 0.26, g: 0.7, wave: 'sawtooth', f: 420, f2: 70, slide: 0.2, lp: 1600, lp2: 200 });
+      k.clank(0, 420, 0.06, 0.2);
+    },
+  },
+  spent: {
+    group: 'alert', length: 0.6, loud: -20, drive: 1.3,
+    make(k) {
+      for (const t of [0, 0.14, 0.28]) k.noise({ t, d: 0.08, g: 0.8 - t, type: 'bandpass', f: 900 - t * 1500, q: 1.2 });
+      k.tone({ d: 0.5, g: 0.5, wave: 'sawtooth', f: 330, f2: 60, slide: 0.45, lp: 1500, lp2: 160 });
+    },
+  },
+  slam: {
+    group: 'boom', length: 1.5, loud: -11.5, takes: 2, drive: 3,
+    make(k) {
+      k.tone({ d: 0.6, g: 1.3, f: k.near(80), f2: 25, slide: 0.35 });
+      k.noise({ d: 0.3, g: 1.5, f: 2600, f2: 160 });
+      k.clank(0.004, 230, 0.5, 0.45);
+      k.crackle(0.1, 0.9, 16, 0.22, 1400);
+    },
+  },
+  refused: {
+    group: 'ui', length: 0.3, loud: -20,
+    make(k) {
+      for (const t of [0, 0.12]) k.tone({ t, d: 0.09, g: 0.6, wave: 'square', f: 190, f2: 160, lp: 1100 });
+    },
+  },
+
   // ---- Round and menu ----
   round: {
     group: 'ui', length: 2, loud: -15.5, drive: 1.7, tuned: true,

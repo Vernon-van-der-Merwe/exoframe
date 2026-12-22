@@ -11,7 +11,7 @@ import { toast } from './hud.ts';
 import { el } from './dom.ts';
 import { send, share } from './net.ts';
 import { placeDrones, removeFighter, addFighter } from './fighters.ts';
-import { castRay, hurt, spawnRocket, onKill, respawn } from './combat.ts';
+import { castRay, hurt, slam, spawnRocket, onKill, respawn } from './combat.ts';
 import { suitFx, loseSuit, dropField } from './skills.ts';
 import { recoil } from './animate.ts';
 import { play } from './sound.ts';
@@ -34,8 +34,8 @@ export let lastBotSend = 0;
 
 export const bots = new Bots({
   actors: () => {
-    const list: Actor[] = [...remotes].filter(([, r]) => r.seen).map(([id, r]) => ({ id, pos: r.pos, dead: r.dead, protected: r.protected, cloaked: r.cloaked }));
-    if (me.deployed) list.push({ id: me.id, pos: me.pos, dead: me.dead, protected: me.protT > 0, cloaked: me.cloakT > 0 });
+    const list: Actor[] = [...remotes].filter(([, r]) => r.seen).map(([id, r]) => ({ id, pos: r.pos, dead: r.dead, protected: r.protected, cloaked: r.cloaked, suit: r.suit }));
+    if (me.deployed) list.push({ id: me.id, pos: me.pos, dead: me.dead, protected: me.protT > 0, cloaked: me.cloakT > 0, suit: me.suit });
     return list;
   },
   ray: (o, d, max, skip) => {
@@ -50,6 +50,7 @@ export const bots = new Bots({
     const shooter = remotes.get(by);
     if (shooter) recoil(shooter.avatar);
   },
+  slam: (p, fell, by) => slam(p, fell, by),
   field: (p, owner) => {
     dropField(p, owner, p);
     send('field', { p: arr(p), by: owner });

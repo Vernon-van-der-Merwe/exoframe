@@ -3,30 +3,43 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { MAPS } from '../src/maps/index.ts';
 import { Bots } from '../src/bots.ts';
-import { boxes, current, GRAVITY, launch, loadMap, moveAndCollide, pickSpawn, rayBox, rayWorld, PAD, padAt, PH, PR, STEP_UP } from '../src/world.ts';
+import { mechFits } from '../src/nav.ts';
+import { SIZES, type Size } from '../src/suits.ts';
+import { boxes, current, GRAVITY, launch, loadMap, moveAndCollide, pickSpawn, rayBox, rayWorld, roomAt, PAD, padAt, STEP_UP } from '../src/world.ts';
 
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
-/**
- * Every spot a character can stand on, half a metre apart, and which of them lead back to the open floor using nothing
- * but walking, a low hop and dropping down. The weakest jumper is the Bastion.
- */
-function trapped() {
-  const cell = 0.5;
-  const hop = 0.8;
-  const n = Math.floor((current.half - PR) / cell);
+const CELL = 0.5;
+/** Every spot someone of this size can stand on, half a metre apart. */
+function standing(size: Size) {
+  const cell = CELL;
+  const n = Math.floor((current.half - size.half) / cell);
   const w = 2 * n + 1;
-  const r = PR - 0.001;
+  const r = size.half - 0.001;
   const near = Array.from({ length: w * w }, () => [] as typeof boxes);
   for (const b of boxes)
     for (let i = Math.max(-n, Math.ceil((b.min.x - r) / cell)); i <= n && i * cell < b.max.x + r; i++)
       for (let k = Math.max(-n, Math.ceil((b.min.z - r) / cell)); k <= n && k * cell < b.max.z + r; k++) near[(k + n) * w + i + n].push(b);
-  const clear = (c: number, low: number, high: number) => !near[c].some((b) => high + PH > b.min.y + 0.001 && low + 0.001 < b.max.y);
+  const clear = (c: number, low: number, high: number) => !near[c].some((b) => high + size.height > b.min.y + 0.001 && low + 0.001 < b.max.y);
   const levels = near.map((list, c) => [...new Set([0, ...list.map((b) => b.max.y)])].filter((y) => y < current.ceiling && clear(c, y, y)));
+  return { n, w, clear, levels };
+}
+
+/**
+ * The spots that do not lead back to the open floor using nothing but walking, a low hop and dropping down. Mechs fly, so
+ * for them it is the spots they can get to from the open sky but not back out of.
+ */
+function trapped(size = SIZES.marine) {
+  const cell = CELL;
+  const mech = size !== SIZES.marine;
+  const hop = mech ? 12 : 0.8;
+  const { n, w, clear, levels } = standing(size);
   const free = levels.map((l) => l.map(() => false));
   const start = current.spawns[0].map((s) => Math.round(s / cell) + n);
-  const queue: [number, number][] = [[start[1] * w + start[0], 0]];
-  free[queue[0][0]][0] = true;
+  const queue: [number, number][] = [];
+  if (!mech) queue.push([start[1] * w + start[0], 0]);
+  else levels.forEach((l, c) => l.forEach((y, k) => clear(c, y, current.ceiling) && queue.push([c, k])));
+  for (const [c, l] of queue) free[c][l] = true;
   // Walks backwards from a spawn: marks every spot that can step, hop or drop to one already marked
   for (const [c, l] of queue) {
     const to = levels[c][l];
@@ -43,7 +56,26 @@ function trapped() {
       });
     }
   }
-  return levels.flatMap((l, c) => l.filter((_, k) => !free[c][k]).map((y) => [((c % w) - n) * cell, y, (Math.floor(c / w) - n) * cell]));
+  const into = levels.map((l) => l.map(() => !mech));
+  if (mech) {
+    const way = queue.filter(([c, l]) => clear(c, levels[c][l], current.ceiling));
+    for (const [c, l] of way) into[c][l] = true;
+    for (const [c, l] of way) {
+      const y = levels[c][l];
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const x = (c % w) + dx;
+        const z = Math.floor(c / w) + dz;
+        if (x < 0 || z < 0 || x >= w || z >= w) continue;
+        const to = z * w + x;
+        levels[to].forEach((high, k) => {
+          if (into[to][k] || high - y > hop || (high > y ? !clear(c, y, high) : !clear(to, high, y))) return;
+          into[to][k] = true;
+          way.push([to, k]);
+        });
+      }
+    }
+  }
+  return levels.flatMap((l, c) => l.filter((_, k) => into[c][k] && !free[c][k]).map((y) => [((c % w) - n) * cell, y, (Math.floor(c / w) - n) * cell]));
 }
 
 for (const map of MAPS) test(`${map.name}: there is nowhere to get stuck`, () => {
@@ -53,22 +85,64 @@ for (const map of MAPS) test(`${map.name}: there is nowhere to get stuck`, () =>
   assert.deepEqual(bad.slice(0, 8), [], `${bad.length} spots with no way out`);
 });
 
+for (const map of MAPS) test(`${map.name}: no mech gets stuck anywhere`, () => {
+  loadMap(map.id);
+  for (const size of [SIZES.kestrel, SIZES.bastion]) {
+    const bad = trapped(size);
+    assert.deepEqual(bad.slice(0, 8), [], `${bad.length} spots with no way out for something ${size.height} m tall`);
+  }
+});
+
+for (const map of MAPS) test(`${map.name}: the inside of buildings is closed to every mech, and has two ways out for people`, () => {
+  loadMap(map.id);
+  const inside = [...map.places, ...map.spawns.map(([x, z]): [number, number, number] => [x, 0, z])].filter((q) => !mechFits(v(...q)));
+  assert.ok(inside.length >= 16, `only ${inside.length}`);
+  for (const q of map.core.spots) assert.equal(mechFits(v(...q)), map.id === 'tower', 'the core is in the open in Tower and indoors in Kiln');
+  const { n, w, clear, levels } = standing(SIZES.marine);
+  /** Where someone at this spot first gets outside, going no closer than 2 m to `shut`. */
+  const out = (from: THREE.Vector3, shut?: THREE.Vector3) => {
+    const c = (Math.round(from.z / CELL) + n) * w + Math.round(from.x / CELL) + n;
+    const queue = [[c, levels[c].findIndex((y) => Math.abs(y - from.y) < 0.6)]];
+    const seen = new Set([queue[0].join()]);
+    for (const [c, l] of queue) {
+      const y = levels[c]?.[l];
+      const p = v(((c % w) - n) * CELL, y, (Math.floor(c / w) - n) * CELL);
+      const near = shut && p.distanceTo(shut) < 2;
+      if (near && p.distanceTo(from) > 1.5) continue;
+      if (!near && mechFits(p)) return p;
+      for (const to of [c + 1, c - 1, c + w, c - w])
+        levels[to]?.forEach((high, k) => {
+          if (seen.has(`${to},${k}`) || high - y > 1.7 || (high > y ? !clear(c, y, high) : !clear(to, high, y))) return;
+          seen.add(`${to},${k}`);
+          queue.push([to, k]);
+        });
+    }
+  };
+  const bad = inside.filter((q) => {
+    const door = out(v(...q));
+    return !door || !out(v(...q), door);
+  });
+  assert.deepEqual(bad, []);
+});
+
 for (const map of MAPS) test(`${map.name}: solid all the way round, and nothing thin enough to pass through`, () => {
   loadMap(map.id);
   for (const b of boxes) {
     const size = b.max.clone().sub(b.min);
     assert.ok(Math.min(size.x, size.y, size.z) > 0.29, `a box at ${b.min.toArray()} is only ${size.toArray()}`);
   }
-  // Suits thrown at the walls from everywhere, at dash speed and the slowest frame rate
+  // People and suits thrown at the walls from everywhere, faster than any of them can go and at the slowest frame rate
   for (let i = 0; i < 400; i++) {
+    const size = [SIZES.marine, SIZES.kestrel, SIZES.bastion][i % 3];
     const [x, z] = map.spawns[i % map.spawns.length];
     const p = v(x, 0, z);
+    if (!roomAt(p, size)) p.copy(v(...map.places.filter((q) => mechFits(v(...q)))[i % 9]));
     const a = i * 2.4;
     const vel = v(0, 0, 0);
     for (let k = 0; k < 60; k++) {
-      vel.set(Math.cos(a) * 30, k % 20 < 8 ? 12 : -20, Math.sin(a) * 30);
-      moveAndCollide(p, vel, 1 / 30);
-      const inside = boxes.some((b) => p.x + PR > b.min.x + 0.01 && p.x - PR < b.max.x - 0.01 && p.z + PR > b.min.z + 0.01 && p.z - PR < b.max.z - 0.01 && p.y + PH > b.min.y + 0.01 && p.y < b.max.y - 0.01);
+      vel.set(Math.cos(a) * 52, k % 20 < 8 ? 20 : -40, Math.sin(a) * 52);
+      moveAndCollide(p, vel, 1 / 30, size);
+      const inside = boxes.some((b) => p.x + size.half > b.min.x + 0.01 && p.x - size.half < b.max.x - 0.01 && p.z + size.half > b.min.z + 0.01 && p.z - size.half < b.max.z - 0.01 && p.y + size.height > b.min.y + 0.01 && p.y < b.max.y - 0.01);
       assert.ok(!inside, `ended up inside a box at ${p.toArray()}`);
       assert.ok(Math.abs(p.x) < map.half && Math.abs(p.z) < map.half && p.y >= 0 && p.y <= map.ceiling);
     }
@@ -173,16 +247,16 @@ for (const map of MAPS) test(`${map.name}: flying bots reach every perch, most o
     const bots = new Bots({
       actors: () => [],
       ray: () => ({ t: 1 }),
-      hurt: () => {}, shot: () => {}, launch: () => {}, field: () => {}, suitFx: () => {}, killed: () => {},
+      hurt: () => {}, shot: () => {}, launch: () => {}, slam: () => {}, field: () => {}, suitFx: () => {}, killed: () => {},
     });
     bots.setCount(1);
     const [b] = bots.list;
-    const starts = map.spawns.filter((s) => Math.hypot(s[0] - goal.x, s[1] - goal.z) < 60);
+    const starts = map.places.filter((s) => s[1] === 0 && mechFits(v(...s)) && Math.hypot(s[0] - goal.x, s[2] - goal.z) < 60);
     let made = false;
-    for (const [x, z] of starts) {
+    for (const [x, , z] of starts) {
       if (made) break;
       flights++;
-      Object.assign(b, { suit: 'kestrel', armor: 120, energy: 100, flight: 'down', flyAt: 0, path: [], repathAt: 0, goalUntil: Infinity });
+      Object.assign(b, { suit: 'kestrel', armor: 120, energy: 100, flight: 'down', flying: false, flyAt: 0, path: [], repathAt: 0, goalUntil: Infinity });
       b.pos.set(x, 0, z);
       b.vel.set(0, 0, 0);
       b.goal.copy(goal);

@@ -59,14 +59,16 @@ try {
     check(r.up && off < 2.5, `pad ${pad.at} -> ${pad.to}: ${off.toFixed(1)} m off, top ${r.top.toFixed(1)} m`);
   }
 
-  await p.evaluate(() => Object.assign(exo.me, { charge: 100, hp: 100, dead: false }));
-  await p.keyboard.press('Digit1');
-  await wait(300);
   await p.evaluate(async () => {
+    Object.assign(exo.me, { charge: 100, hp: 100, dead: false });
     const { current } = await import('/src/world.ts');
     exo.me.pos.set(current.half * 0.4, 0, current.half * 0.42);
     Object.assign(exo.me, { yaw: 0.8, pitch: -0.05, energy: 100, protT: 99 });
   });
+  await p.keyboard.press('Digit1');
+  await wait(1500);
+  await p.keyboard.press('Space');
+  await wait(80);
   await p.keyboard.down('Space');
   await wait(2600);
   await p.keyboard.down('KeyW');

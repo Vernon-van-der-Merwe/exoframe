@@ -11,7 +11,7 @@ import { RECIPES } from './sound/recipes.ts';
 /** Every moment in the game that can make a sound. */
 export type SoundName =
   | 'shot' | 'launch' | 'explode' | 'hit' | 'hurt' | 'kill' | 'death' | 'droneDown'
-  | 'suitDrop' | 'suitBreak' | 'ability' | 'jump' | 'airJump' | 'wallKick' | 'land' | 'slide' | 'dash' | 'pad'
+  | 'suitDrop' | 'suitBreak' | 'ability' | 'jump' | 'airJump' | 'wallKick' | 'land' | 'slide' | 'dash' | 'pad' | 'wallRun' | 'climb' | 'takeoff' | 'cut' | 'spent' | 'slam' | 'refused'
   | 'round' | 'win' | 'lose' | 'click' | 'hover';
 
 export interface SoundOptions {

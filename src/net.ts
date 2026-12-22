@@ -7,7 +7,7 @@ import { fx } from './scene.ts';
 import { el } from './dom.ts';
 import { hosting, bots } from './session.ts';
 import { removeFighter, addFighter } from './fighters.ts';
-import { spawnRocket, applyDamage, onKill } from './combat.ts';
+import { spawnRocket, applyDamage, onKill, showSlam } from './combat.ts';
 import { suitFx, dropField } from './skills.ts';
 import { recoil } from './animate.ts';
 import { showMySuit } from './view.ts';
@@ -127,6 +127,7 @@ export async function connect(roomCode?: string) {
     if (d.t === me.id) applyDamage(d.d, from, push);
     else if (hosting()) bots.damage(d.t, d.d, from, push);
   });
+  RPC.register('slam', async (d: { p: number[]; by: string }) => showSlam(vec(d.p), d.by));
   RPC.register('field', async (d: { p: number[]; by: string }) => dropField(vec(d.p), d.by, vec(d.p)));
   RPC.register('kill', async (d: { k: string; v: string }) => onKill(d.k, d.v));
   RPC.register('suitfx', async (d: { p: number[]; k: string; c: number }) => suitFx(vec(d.p), d.k, d.c));

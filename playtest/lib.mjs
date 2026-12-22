@@ -102,6 +102,15 @@ export const autoaim = (page) =>
     step();
   });
 
+/** Puts the player on open ground, where there is room to call a suit. */
+export const outside = (page) =>
+  page.evaluate(async () => {
+    const [{ current }, { mechFits }] = await Promise.all([import('/src/world.ts'), import('/src/nav.ts')]);
+    const spot = current.places.map((p) => exo.me.pos.clone().set(...p)).find((p) => p.y === 0 && mechFits(p));
+    exo.me.pos.copy(spot);
+    exo.me.vel.set(0, 0, 0);
+  });
+
 export const fps = (page) =>
   page.evaluate(
     () =>

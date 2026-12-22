@@ -49,6 +49,13 @@ export interface MapDef {
   decorate?: (group: THREE.Group) => void;
 }
 
+/**
+ * Openings are made for people or for mechs, never in between. Anything lower than 5 m gets a lintel at 2.8 m, which no
+ * mech fits under, so inside is safe from them.
+ */
+const PEOPLE = 2.8;
+const MECHS = 5;
+
 export function kit() {
   const boxes: Box[] = [];
   function add(cx: number, cz: number, w: number, d: number, y0: number, h: number, color = 0x2a3140, glow = 0x35b8ff) {
@@ -115,7 +122,8 @@ export function kit() {
       else block(at - t / 2, at + t / 2, from, to, low, high, color, glow);
     };
     let done = a;
-    for (const [mid, w, h, sill = 0] of [...gaps].sort((p, q) => p[0] - q[0])) {
+    for (const [mid, w, high, sill = 0] of [...gaps].sort((p, q) => p[0] - q[0])) {
+      const h = high < MECHS ? Math.min(high, PEOPLE) : high;
       part(done, mid - w / 2, y0, y1);
       part(mid - w / 2, mid + w / 2, y0, y0 + sill);
       part(mid - w / 2, mid + w / 2, y0 + sill + h, y1);

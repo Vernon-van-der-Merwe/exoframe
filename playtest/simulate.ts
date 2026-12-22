@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { Bots, type BotWorld } from '../src/bots.ts';
-import { HITBOX, PROJ, SUIT_ORDER, type SuitId } from '../src/suits.ts';
-import { addField, blast, FIELD, fields, heavyAt, tickFields } from '../src/rules.ts';
+import { HITBOX, PROJ, SIZES, SUIT_ORDER, type SuitId } from '../src/suits.ts';
+import { addField, blast, FIELD, fields, heavyAt, slamAt, tickFields } from '../src/rules.ts';
 import { current, inCore, rayBox, rayWorld } from '../src/world.ts';
 
 export function simulate(count: number, seconds: number, level = 1) {
@@ -11,10 +11,10 @@ export function simulate(count: number, seconds: number, level = 1) {
     SuitId,
     { kills: number; damage: number; seconds: number; taken: number; called: number }
   >;
-  const stats = { kills: 0, selfKills: 0, suits: 0, core: 0, fields: 0, stuck: 0, moving: 0, maxStep: 0 };
+  const stats = { slams: 0, kills: 0, selfKills: 0, suits: 0, core: 0, fields: 0, stuck: 0, moving: 0, maxStep: 0 };
   const rockets: { p: THREE.Vector3; v: THREE.Vector3; kind: number; owner: string; suit: SuitId; life: number }[] = [];
   const find = (id: string) => bots.list.find((b) => b.id === id);
-  const actors = () => bots.list.map((b) => ({ id: b.id, pos: b.pos, dead: b.dead, protected: b.protT > 0, cloaked: b.cloakT > 0 }));
+  const actors = () => bots.list.map((b) => ({ id: b.id, pos: b.pos, dead: b.dead, protected: b.protT > 0, cloaked: b.cloakT > 0, suit: b.suit }));
   const ray: BotWorld['ray'] = (o, d, max, skip) => {
     let t = Math.min(max, rayWorld(o, d));
     let id: string | undefined;
@@ -42,6 +42,13 @@ export function simulate(count: number, seconds: number, level = 1) {
     field: (p, owner) => {
       stats.fields++;
       addField(p, owner);
+    },
+    slam: (p, fell, by) => {
+      stats.slams++;
+      for (const b of bots.list) {
+        const hit = b.id !== by && slamAt(fell, p, b.pos);
+        if (hit) hurt(b.id, hit.dmg, by, 'bastion', hit.push);
+      }
     },
     shot: () => {},
     launch: (o, d, kind, owner) =>
@@ -79,7 +86,7 @@ export function simulate(count: number, seconds: number, level = 1) {
       k.p.addScaledVector(d, hit.t);
       if (hit.t >= step && (k.life -= dt) > 0) continue;
       for (const b of bots.list) {
-        const hit = blast(k.kind, k.p, b.pos, b.id === k.owner);
+        const hit = blast(k.kind, k.p, b.pos, b.id === k.owner, SIZES[b.suit].height);
         if (hit) hurt(b.id, hit.dmg, k.owner, k.suit, hit.push);
       }
       rockets.splice(r, 1);

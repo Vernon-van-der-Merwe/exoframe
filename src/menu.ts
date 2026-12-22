@@ -424,19 +424,19 @@ function showTab(name: string) {
 
 for (const t of el.menu.querySelectorAll<HTMLElement>('[data-tab]')) t.addEventListener('click', () => showTab(t.dataset.tab!));
 
-const SLIDERS = ['sens', 'aimSens', 'vol', 'music', 'fov'] as const;
+const SLIDERS = ['sens', 'aimSens', 'vol', 'music', 'fov', 'motion'] as const;
 
 const TABS: Record<string, (keyof typeof DEFAULTS)[]> = {
   controls: ['sens', 'aimSens', 'invertY', 'keys'],
   sound: ['vol', 'music'],
-  video: ['fov', 'quality'],
+  video: ['fov', 'motion', 'quality'],
 };
 
 function drawSettings() {
   for (const key of SLIDERS) {
     el[key].value = String(settings[key]);
     const out = el[key].nextElementSibling as HTMLOutputElement;
-    out.textContent = key === 'fov' ? `${settings.fov}°` : key === 'vol' || key === 'music' ? `${Math.round(settings[key] * 100)}%` : settings[key].toFixed(2);
+    out.textContent = key === 'fov' ? `${settings.fov}°` : key === 'vol' || key === 'music' || key === 'motion' ? `${Math.round(settings[key] * 100)}%` : settings[key].toFixed(2);
   }
   el.invertY.checked = settings.invertY;
   el.quality.value = settings.quality;
@@ -516,9 +516,9 @@ function drawHelp() {
     ['Left click', 'Fire'],
     ['Right click', 'Aim, or second weapon'],
     [k('KeyE'), 'Ability'],
-    [k('Space'), 'Jump twice, kick off walls, or fly'],
-    [k('ShiftLeft'), 'Sprint, afterburner or dash'],
-    [k('KeyC'), 'Slide while running'],
+    [k('Space'), 'Jump twice, kick off walls. In a suit: take off, rise'],
+    [k('ShiftLeft'), 'Sprint. In the air, fly fast where you look'],
+    [k('KeyC'), 'Slide on foot, dash in a suit'],
     [`Hold ${k('KeyX')}`, 'Scrap your suit for some charge'],
     [`Hold ${k('F1')}`, 'What your weapons do'],
     ['Esc', 'Menu'],

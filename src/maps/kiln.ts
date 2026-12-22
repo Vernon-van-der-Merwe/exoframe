@@ -39,8 +39,9 @@ part.block(-3, -1, 4.5, 6.5, 0, 2, CLAY, SAND);
 part.block(-1, 1, 4.5, 6.5, 0, 3, CLAY, SAND);
 // Cover in the pit: hides you from one side at a time
 part.block(1, 3.6, 1.2, 2.2, 0.4, 1.7, CLAY, TEAL);
-// Beams across the skylight, to land on and to drop from
-part.block(-5, 5, 2.4, 3.4, 8, 8.4, STEEL, EMBER);
+// Beams across the skylight, to land on and to drop between. Mechs can shoot down through them but do not fit
+part.block(-5, 5, 2.4, 3.7, 8, 8.4, STEEL, EMBER);
+part.block(-5, 5, 0.7, 1.4, 8, 8.4, STEEL, EMBER);
 // Vents on the roof
 part.block(6, 8.5, -8.5, -6.5, 8.4, 10, STEEL, EMBER);
 // Parapet on part of the gallery

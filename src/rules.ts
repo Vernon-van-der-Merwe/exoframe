@@ -1,6 +1,6 @@
 /** Rules shared by people, bots and the simulation: how shots spread, what blasts do, and heavy ground. Pure. */
 import * as THREE from 'three';
-import { PROJ, type Weapon } from './suits.ts';
+import { PROJ, SLAM, type Weapon } from './suits.ts';
 import { rayWorld } from './world.ts';
 
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -26,9 +26,10 @@ export interface Blast {
 }
 
 /** What an explosion at `p` does to someone standing at `feet`, or undefined when out of reach. */
-export function blast(kind: number, p: THREE.Vector3, feet: THREE.Vector3, own: boolean): Blast | undefined {
+export function blast(kind: number, p: THREE.Vector3, feet: THREE.Vector3, own: boolean, height = 1.8): Blast | undefined {
   const P = PROJ[kind] ?? PROJ[0];
-  const away = feet.clone().setY(feet.y + 0.9).sub(p);
+  // From the nearest part of the body's middle line, so a tall body is not safe from what goes off at its feet
+  const away = feet.clone().setY(Math.max(feet.y + 0.9, Math.min(feet.y + height - 0.9, p.y))).sub(p);
   const near = 1 - 0.6 * (away.length() / P.splash);
   if (near <= 0.4) return;
   const dmg = Math.round(P.damage * near * (own ? 0.4 : 1));
@@ -36,6 +37,19 @@ export function blast(kind: number, p: THREE.Vector3, feet: THREE.Vector3, own: 
   const push = away.setY(0);
   if (push.lengthSq() > 0.01) push.normalize().multiplyScalar(P.push * near);
   return { dmg, push: push.setY(P.push * 0.9) };
+}
+
+/** What a Bastion landing at `p` after falling at speed `fell` does to someone at `feet`, or undefined when out of reach. */
+export function slamAt(fell: number, p: THREE.Vector3, feet: THREE.Vector3): Blast | undefined {
+  const hard = Math.min(1, fell / SLAM.from - 1);
+  const at = ([low, high]: readonly [number, number]) => low + (high - low) * hard;
+  const away = feet.clone().sub(p);
+  // It runs through the ground, so people in the air above it are safe
+  if (hard < 0 || away.y > 1.6 || away.y < -1.6) return;
+  const near = 1 - 0.5 * (away.setY(0).length() / at(SLAM.radius));
+  if (near <= 0.5) return;
+  const push = away.lengthSq() > 0.01 ? away.normalize() : away.set(0, 0, 0);
+  return { dmg: Math.round(at(SLAM.damage) * near), push: push.multiplyScalar(at(SLAM.push) * near).setY(at(SLAM.push) * 0.7) };
 }
 
 // ---- heavy ground: the Gyre's ability

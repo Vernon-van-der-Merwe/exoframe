@@ -1,6 +1,6 @@
 /** Suits: calling, losing, secondary fire and abilities. */
 import * as THREE from 'three';
-import { GAUNTLETS, SUIT_UP, SUITS, SLUG, type SuitId } from './suits.ts';
+import { GAUNTLETS, SIZES, SUITS, SLUG, type SuitId } from './suits.ts';
 import { me, arr, S } from './state.ts';
 import { fx } from './scene.ts';
 import { toast } from './hud.ts';
@@ -9,6 +9,9 @@ import { send } from './net.ts';
 import { weaponsLocked, fire, launch } from './combat.ts';
 import { showMySuit } from './view.ts';
 import { play } from './sound.ts';
+import { settle, suitUp } from './body.ts';
+import { fitNear } from './world.ts';
+import { mechOutside } from './nav.ts';
 import { addField, groundBelow, heavyAt, tickFields } from './rules.ts';
 
 /** Sets off heavy ground. `at` is only given for someone else's, so it is heard from there. */
@@ -31,15 +34,7 @@ export function updateSkills(dt: number) {
   if (heavy && !wasHeavy) toast('HEAVY GROUND · GET OUT');
   wasHeavy = heavy;
   const def = SUITS[me.suit];
-  if (me.suitT < 1) {
-    const on = Math.min(dt / SUIT_UP, 1 - me.suitT);
-    me.suitT += on;
-    me.armor += def.armor * on;
-    if (me.suitT > 0.9999) {
-      me.suitT = 1;
-      toast(`${def.name.toUpperCase()} ONLINE`);
-    }
-  }
+  if (suitUp(me, dt)) toast(`${def.name.toUpperCase()} ONLINE`);
   const active = S.locked && !me.dead;
   me.ads = active && (me.suit === 'marine' || me.suitT < GAUNTLETS) && input.altHeld;
 
@@ -110,7 +105,16 @@ export function suitFx(p: THREE.Vector3, kind: string, color: number) {
 
 export function callSuit(id: SuitId) {
   if (me.dead || me.suit !== 'marine' || me.charge < 100) return;
+  // It is built out larger than the body, so there has to be room for it, and a way out for something that size
+  const spot = fitNear(me.pos, SIZES[id]);
+  if (!spot || !mechOutside(spot)) {
+    toast('NO ROOM FOR A SUIT HERE');
+    play('refused');
+    return;
+  }
   const def = SUITS[id];
+  me.pos.copy(spot);
+  me.slideT = me.climbT = 0;
   me.suit = id;
   me.suitT = me.armor = 0;
   me.energy = 100;
@@ -128,7 +132,7 @@ export function loseSuit(announce: boolean) {
   me.suit = 'marine';
   me.suitT = 1;
   me.armor = 0;
-  me.dashT = 0;
+  settle(me);
   me.charge = 0;
   me.fortT = me.cloakT = me.overT = me.salvo = 0;
   me.cd2 = 0;

@@ -21,11 +21,12 @@ interface Track {
   /** smoothed climb speed; the hardest fall since last on the ground */
   climb: number;
   fall: number;
-  thrusting: boolean;
+  dashing: boolean;
   cloaked: boolean;
   shielded: boolean;
 }
 
+const FLAT_OUT = new Set(['cruise', 'dive']);
 const tracks = new Map<string, Track>();
 const DOWN = new THREE.Vector3(0, -1, 0);
 const probe = new THREE.Vector3();
@@ -49,10 +50,9 @@ export function updateOthers(mix: Mixer, dt: number, cue: Cue) {
     const shielded = r.shield.visible && !r.protected;
     let t = tracks.get(id);
     if (!t || t.pos.distanceToSquared(p) > 25) {
-      t = { pos: p.clone(), walked: 0, climb: 0, fall: 0, thrusting, cloaked: r.cloaked, shielded };
+      t = { pos: p.clone(), walked: 0, climb: 0, fall: 0, dashing: false, cloaked: r.cloaked, shielded };
       tracks.set(id, t);
     }
-    const def = SUITS[r.suit];
     const size = bulk(r.suit);
     const quiet = r.cloaked ? 0.3 : 1;
     const moved = Math.hypot(p.x - t.pos.x, p.z - t.pos.z);
@@ -66,7 +66,7 @@ export function updateOthers(mix: Mixer, dt: number, cue: Cue) {
       t.fall = 0;
     } else if (t.climb > 0) t.fall = 0;
 
-    if (speed > 1.5 && Math.abs(t.climb) < 2.5 && !(def.lift && thrusting)) {
+    if (speed > 1.5 && Math.abs(t.climb) < 2.5 && !thrusting) {
       t.walked += moved;
       if (t.walked >= stride(r.suit, speed)) {
         t.walked = 0;
@@ -74,14 +74,14 @@ export function updateOthers(mix: Mixer, dt: number, cue: Cue) {
       }
     }
 
-    if (thrusting && def.lift) jet(mix, id + ' jet', r.suit, 0.95, p);
-    if (thrusting && !t.thrusting && !def.lift && size) cue('dash', { at: p, kind: r.suit });
+    if (thrusting) jet(mix, id + ' jet', r.suit, r.suit === 'wraith' ? 0.3 : 0.95, p, FLAT_OUT.has(r.move) ? 1 : 0);
+    if (r.move === 'dash' && !t.dashing) cue('dash', { at: p, kind: r.suit });
     if (r.cloaked && !t.cloaked) cue('ability', { at: p, kind: r.suit });
     if (shielded && !t.shielded) cue('ability', { at: p, kind: r.suit });
     // A cloak hums, but only within a few metres
     const near = p.distanceTo(me.pos);
     if (r.cloaked && near < 13) mix.loop(id + ' cloak', 'loop:cloak', 0.75 * (1 - near / 13), { at: p, rate: 1 });
-    t.thrusting = thrusting;
+    t.dashing = r.move === 'dash';
     t.cloaked = r.cloaked;
     t.shielded = shielded;
   }
@@ -114,7 +114,6 @@ export const slideVoice = (v: ReturnType<Mixer['play']>) => (slide = v);
 export function updateMine(mix: Mixer, dt: number) {
   const alive = me.deployed && !me.dead;
   const size = bulk(me.suit);
-  const def = SUITS[me.suit];
   const speed = Math.hypot(me.vel.x, me.vel.z);
 
   if (slide && me.slideT <= 0) {
@@ -132,7 +131,7 @@ export function updateMine(mix: Mixer, dt: number) {
   } else walked = me.grounded ? 1 : stride(me.suit, speed) * 0.7;
   fallSpeed = me.vel.y;
 
-  if (alive && me.thrusting && def.lift) jet(mix, 'my jet', me.suit, size === 2 ? 0.5 : 0.4, undefined, speed > def.speed * 1.25 ? 1 : 0);
+  if (alive && me.thrusting) jet(mix, 'my jet', me.suit, me.suit === 'wraith' ? 0.16 : size === 2 ? 0.5 : 0.4, undefined, FLAT_OUT.has(me.move) ? 1 : 0);
   if (alive && me.cloakT > 0) mix.loop('my cloak', 'loop:cloak', 0.4, {});
   // Still air, rising to a rush at speed
   const rush = alive ? Math.min(1, Math.max(0, Math.hypot(speed, me.vel.y) - 9) / 16) : 0;

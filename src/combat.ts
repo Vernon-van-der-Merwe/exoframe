@@ -1,7 +1,7 @@
 /** Shooting, projectiles, damage, death and respawning. */
 import * as THREE from 'three';
-import { GAUNTLETS, SUITS, HITBOX, SLIDE_HEIGHT, PROJ, type SuitId, type Weapon } from './suits.ts';
-import { blast, FIELD, heavyAt, pelletDir } from './rules.ts';
+import { GAUNTLETS, SIZES, SUITS, HITBOX, SLIDE_HEIGHT, PROJ, type SuitId, type Weapon } from './suits.ts';
+import { blast, FIELD, heavyAt, pelletDir, slamAt } from './rules.ts';
 import { rayWorld, rayBox, inCore, pickSpawn } from './world.ts';
 import { me, type Drone, remotes, rockets, nameOf, arr, S } from './state.ts';
 import { scene, fx } from './scene.ts';
@@ -12,6 +12,7 @@ import { hosting, bots } from './session.ts';
 import { drones, dronesActive } from './fighters.ts';
 import { loseSuit } from './skills.ts';
 import { pushMe } from './movement.ts';
+import { settle } from './body.ts';
 import { firstPerson, kick, fwd, right, flat, camPos, pivot, tmp, tmp2, myAvatar } from './view.ts';
 import { recoil } from './animate.ts';
 import { play } from './sound.ts';
@@ -19,9 +20,9 @@ import { play } from './sound.ts';
 /** The gun in this player's hands. While a suit locks on, the carbine works until the gauntlets close. */
 export const gun = () => SUITS[me.suitT < GAUNTLETS ? 'marine' : me.suit].weapon;
 
-/** Flying suits cannot use weapons while their thrusters are firing; drifting or falling in the air is fine. */
+/** Flying flat out takes both hands. Hovering, gliding, rising and dashing leave them free. */
 export function weaponsLocked() {
-  return S.match.phase === 'end' || SUITS[me.suit].lift > 0 && me.thrusting;
+  return S.match.phase === 'end' || me.move === 'cruise' || me.move === 'dive';
 }
 
 export type HitKind = 'none' | 'world' | 'player' | 'drone' | 'me';
@@ -79,9 +80,9 @@ export function castRay(o: THREE.Vector3, d: THREE.Vector3, max: number, skipId?
   return hit;
 }
 
-/** Someone else is standing in the core. */
+/** Someone else is standing in the core on foot. Mechs neither charge there nor keep others from it. */
 export function coreContested() {
-  return [...remotes.values()].some((r) => r.seen && !r.dead && inCore(r.pos));
+  return [...remotes.values()].some((r) => r.seen && !r.dead && r.suit === 'marine' && inCore(r.pos));
 }
 
 export function addCharge(amount: number) {
@@ -134,8 +135,9 @@ export function takeAim(): THREE.Vector3 {
     tmp.copy(camPos).addScaledVector(fwd, skip);
     const sight = castRay(tmp, fwd, 300);
     aim.copy(tmp).addScaledVector(fwd, sight.t);
-    muzzle.copy(me.pos).addScaledVector(right, 0.35).addScaledVector(flat, 0.6);
-    muzzle.y += 1.4;
+    const { half, height } = SIZES[me.suit];
+    muzzle.copy(me.pos).addScaledVector(right, half * 0.8).addScaledVector(flat, half + 0.15);
+    muzzle.y += height * 0.76;
   }
   return tmp2.subVectors(aim, muzzle).normalize().clone();
 }
@@ -202,7 +204,7 @@ export function explode(p: THREE.Vector3, auth: boolean, kind: number, owner: st
   const byMe = owner === me.id;
   for (const [id, r] of remotes) {
     if (r.dead || !r.seen) continue;
-    const hit = blast(kind, p, r.pos, id === owner);
+    const hit = blast(kind, p, r.pos, id === owner, SIZES[r.suit].height);
     if (!hit) continue;
     if (byMe) damagePlayer(id, hit.dmg, hit.push);
     else hurt(id, hit.dmg, owner, hit.push);
@@ -213,8 +215,29 @@ export function explode(p: THREE.Vector3, auth: boolean, kind: number, owner: st
       if (hit) damageDrone(dr, hit.dmg);
     }
   }
-  const self = blast(kind, p, me.pos, byMe);
+  const self = blast(kind, p, me.pos, byMe, SIZES[me.suit].height);
   if (self) applyDamage(self.dmg, owner, self.push);
+}
+
+/** A Bastion hits the ground: hurts and throws whoever stands close. `fell` is how fast it came down. */
+export function slam(p: THREE.Vector3, fell: number, owner = me.id) {
+  showSlam(p, owner);
+  send('slam', { p: arr(p), by: owner });
+  for (const [id, r] of remotes) {
+    if (r.dead || !r.seen || id === owner) continue;
+    const hit = slamAt(fell, p, r.pos);
+    if (!hit) continue;
+    if (owner === me.id) damagePlayer(id, hit.dmg, hit.push);
+    else hurt(id, hit.dmg, owner, hit.push);
+  }
+  const hit = owner !== me.id && !me.dead && slamAt(fell, p, me.pos);
+  if (hit) applyDamage(hit.dmg, owner, hit.push);
+}
+
+export function showSlam(p: THREE.Vector3, owner: string) {
+  fx.explosion(p.clone().setY(p.y + 0.15), 2.6, 'drone');
+  if (p.distanceTo(me.pos) < 14) fx.shake = Math.min(1, fx.shake + (owner === me.id ? 0.55 : 0.3));
+  play('slam', owner === me.id ? {} : { at: p.clone() });
 }
 
 export function updateRockets(dt: number) {
@@ -303,7 +326,7 @@ export function respawn() {
   const [x, z] = pickSpawn(enemies);
   me.pos.set(x, 0, z);
   me.vel.set(0, 0, 0);
-  me.slideT = me.dashT = 0;
+  settle(me);
   me.yaw = Math.atan2(x, z);
   me.pitch = 0;
   me.hp = 100;
