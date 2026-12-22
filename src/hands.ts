@@ -114,8 +114,12 @@ export function poseHands(gun: Gun, holder: THREE.Object3D, scale: number, visib
   const calm = busy ? 0.25 : 1;
   w.calm = mix(w.calm ?? 1, calm, 1 - Math.exp(-18 * dt));
   for (const n of MOVED) if (GUN[n]) put(GUN[n]!, w[n] * w.calm * (1 - load.busy * 0.8));
-  // Rides higher and closer than the carbine, on the shoulder
-  if (heavy && !me.ads) put([[0.02, 0.03, 0.06], [0, 0.02, 0]], 1);
+  w.sight = mix(w.sight ?? 0, me.ads ? 1 : 0, 1 - Math.exp(-16 * dt));
+  if (heavy) {
+    // Rides higher and closer than the carbine, on the shoulder. Aimed, it is held further out, or its back end would reach past the eye
+    put([[0.02, 0.03, 0.06], [0, 0.02, 0]], 1 - w.sight);
+    put([[0, 0, -0.12], [0, 0, 0]], w.sight * calmed);
+  }
   const jolt = load.click;
   put(heavy ? [[0, -0.05 - jolt * 0.02, -0.2 - jolt * 0.03], [0.08, 0.32, 0.12]] : [[0.02, 0.04 + jolt * 0.025, 0.02], [0.3 - jolt * 0.06, 0.12, -0.5 + jolt * 0.05]], load.busy);
   put([[0.03, -0.24, 0.08], [-0.65, 0.3, -0.3]], swapping(S.now - swapped));
@@ -357,15 +361,8 @@ export function makeVisor(): Visor {
         set.add(m);
       };
       slab(0, 0.09, lining, 0, 0.03);
-      slab(0.03, 0.037, edge, 0.035, 0.008);
+      slab(0.031, 0.036, edge, 0.035, 0.008);
       slab(0.062, 0.75, plate, 0.035, 0.05);
-      // Clamps that hold the plate to the lining
-      for (const n of side ? [0.62, -0.62] : [-1.05, 1.05]) {
-        const at = side ? 0.075 * flip - (suit === 'gyre' ? 0.1 * flip : 0.07 * flip) : 0;
-        const m = new THREE.Mesh(side ? new THREE.BoxGeometry(0.07, 0.13, 0.05) : new THREE.BoxGeometry(0.16, 0.06, 0.05), lining);
-        m.position.set(side ? at : n, side ? n : (i ? -1 : 1) * 0.92, 0.1);
-        set.add(m);
-      }
       to.add(set);
     });
   };
@@ -374,7 +371,7 @@ export function makeVisor(): Visor {
     paint(color, seam) {
       const suit = suitIn(color);
       if (!suit) return;
-      edge.color.set(seam).multiplyScalar(1.1);
+      edge.color.set(seam).multiplyScalar(0.8);
       // Made the first time a suit is called
       if (!plates[0].getObjectByName(suit)) build(suit);
       for (const p of plates) for (const set of p.children) set.visible = set.name === suit;

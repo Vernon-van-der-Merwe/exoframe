@@ -622,7 +622,7 @@ export function makeGun(tint: number): Gun {
   add([bit(0.016, 0.01, 0.44, [0, 0.053, -0.36]), ...[-0.32, -0.48].flatMap((z) => [-0.02, 0, 0.02].map((o) => pipe(0.036, 0.036, 0.008, [0, 0.008, z + o])))], coils, lanceGroup);
   // Dark glass, with one glint across it
   add([pipe(0.0112, 0.0112, 0.002, [0.05, 0.052, 0.049], 16)], new THREE.MeshStandardMaterial({ color: 0x1a0a2c, roughness: 0.08, metalness: 0.4 }), lanceGroup);
-  add([bit(0.0016, 0.007, 0.001, [0.0465, 0.0545, 0.0505, 0, 0, -0.7])], new THREE.MeshBasicMaterial({ color: 0x8f6fb8 }), lanceGroup);
+  add([bit(0.0016, 0.007, 0.001, [0.0465, 0.0545, 0.0505, 0, 0, -0.7])], new THREE.MeshBasicMaterial({ color: 0x6a5590 }), lanceGroup);
   const breech = new THREE.Group();
   breech.position.set(0, 0.05, 0.17);
   put(
