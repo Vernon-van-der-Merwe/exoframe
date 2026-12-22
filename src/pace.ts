@@ -11,6 +11,8 @@ export interface Tier {
   every: number;
   /** drop effect lights and part of the particles */
   plain: boolean;
+  /** leave out the glow and the last smoothing: nine fewer passes over the picture */
+  bare?: boolean;
 }
 
 /** From best looking to fastest. */
@@ -20,7 +22,14 @@ export const TIERS: Tier[] = [
   { ratio: 1, scale: 0.85, samples: 0, shadows: 2048, every: 2, plain: true },
   { ratio: 1, scale: 0.67, samples: 0, shadows: 2048, every: 3, plain: true },
   { ratio: 1, scale: 0.5, samples: 0, shadows: 1024, every: 4, plain: true },
+  { ratio: 1, scale: 0.5, samples: 0, shadows: 1024, every: 8, plain: true, bare: true },
 ];
+/** Where automatic graphics start on a first visit, and how far they go up and down. Phones share their memory with the picture. */
+export const RANGE = { computer: { first: 0, best: 0, worst: 4, shadows: 4096 }, handheld: { first: 2, best: 1, worst: 5, shadows: 2048 } };
+
+/** A phone packs more pixels into fewer page pixels, so the same share of them would look coarse. A factor for `ratio`. */
+export const dense = (w: number, h: number) => Math.max(1, Math.min(1.6, Math.sqrt((1280 * 720) / (w * h))));
+
 export const HIGH = 0;
 export const LOW = 2;
 
@@ -40,6 +49,11 @@ export class Queue {
     // After two seconds something is wrong with the marker, not with the card
     while (sent.length && (gl.getSyncParameter(sent[0].sync, gl.SYNC_STATUS) !== gl.UNSIGNALED || now - sent[0].at > 2000)) gl.deleteSync(sent.shift()!.sync);
     return sent.length >= 2;
+  }
+
+  /** Forgets everything sent, after the card itself was lost. */
+  clear() {
+    this.sent.length = 0;
   }
 
   /** Call after drawing a picture. */

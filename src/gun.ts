@@ -41,6 +41,8 @@ export interface Gun {
   mag: THREE.Group;
   /** colours the gauntlets for a suit */
   paint: (color: number, seam: number) => void;
+  /** colours the gun for whoever holds it */
+  tint: (color: number) => void;
   /** the part that slides back with each shot */
   bolt: THREE.Mesh;
   muzzle: THREE.Object3D;
@@ -69,13 +71,21 @@ const half = (geo: THREE.BufferGeometry, at: At) => {
 const plate = (w: number, h: number, d: number, at: At, bevel = 0.005, more: Opts = {}) => half(block(w * 2, h * 2, d * 2, { bevel: bevel * 2, ...more }), at);
 const pipe = (front: number, back: number, len: number, at: At, sides = 12) => half(barrel(front * 2, back * 2, len * 2, sides), at);
 const bit = (w: number, h: number, d: number, at: At) => half(chip(w * 2, h * 2, d * 2), at);
+/** In place of a colour: the colour of whoever holds the gun. */
+const HOLDER = -1;
 /** One mesh's worth of parts, each group in its own colour, ready for the armour surface. */
-function solid(groups: [color: number, parts: THREE.BufferGeometry[], l?: Look][]) {
+function solid(groups: [color: number, parts: THREE.BufferGeometry[], l?: Look][], tint: number) {
   const all: THREE.BufferGeometry[] = [];
-  for (const [color, parts, l] of groups) {
+  /** The corners that take the holder's colour. */
+  const tinted: [from: number, to: number][] = [];
+  let corners = 0;
+  for (const [which, parts, l] of groups) {
+    const color = which === HOLDER ? tint : which;
     const c = new THREE.Color(color);
     for (const p of parts) {
       const n = p.attributes.position.count;
+      if (which === HOLDER) tinted.push([corners, corners + n]);
+      corners += n;
       if (!p.attributes.normal) p.computeVertexNormals();
       p.deleteAttribute('uv');
       const fill = (name: string, v: number[]) => p.setAttribute(name, new THREE.Float32BufferAttribute(Array.from({ length: n * v.length }, (_, i) => v[i % v.length]), v.length));
@@ -89,7 +99,7 @@ function solid(groups: [color: number, parts: THREE.BufferGeometry[], l?: Look][
   const geo = mergeGeometries(all);
   for (const n of Object.keys(SURFACE)) if (!geo.attributes[n]) throw new Error(`no ${n}`);
   for (const p of all) p.dispose();
-  return geo;
+  return { geo, tinted };
 }
 
 export function makeGun(tint: number): Gun {
@@ -107,8 +117,11 @@ export function makeGun(tint: number): Gun {
   const mag = new THREE.Group();
   group.add(mag);
   const metal = surfaced();
+  const inTint: ReturnType<typeof solid>[] = [];
   const put = (groups: Parameters<typeof solid>[0], to: THREE.Object3D = group, mat: THREE.Material = metal) => {
-    const m = new THREE.Mesh(solid(groups), mat);
+    const made = solid(groups, tint);
+    if (made.tinted.length) inTint.push(made);
+    const m = new THREE.Mesh(made.geo, mat);
     to.add(m);
     return m;
   };
@@ -172,7 +185,7 @@ export function makeGun(tint: number): Gun {
         ...sides.map((s) => pipe(0.006, 0.006, 0.03, [s * 0.024, 0.022, 0.19])),
       ],
     ],
-    [tint, [plate(0.0545, 0.0185, 0.03, [0, 0.0425, -0.385], 0.004, { top: [0.72, 1] }), plate(0.068, 0.012, 0.09, [0, 0.0, 0.07], 0.003), plate(0.072, 0.004, 0.02, [0, SIGHT + 0.037, 0.018], 0.001)]],
+    [HOLDER, [plate(0.0545, 0.0185, 0.03, [0, 0.0425, -0.385], 0.004, { top: [0.72, 1] }), plate(0.068, 0.012, 0.09, [0, 0.0, 0.07], 0.003), plate(0.072, 0.004, 0.02, [0, SIGHT + 0.037, 0.018], 0.001)]],
   ]);
   add([tube(0.017, 0.24, [0, 0.005, -0.27], 10)], heat);
   add([...sides.map((s) => bit(0.004, 0.007, 0.05, [s * 0.034, 0.0, -0.075])), bit(0.02, 0.006, 0.004, [0, 0.063, 0.0595]), bit(0.004, 0.004, 0.006, [0, 0.074, -0.4])], lit);
@@ -180,7 +193,7 @@ export function makeGun(tint: number): Gun {
   put(
     [
       [DARK, [plate(0.042, 0.075, 0.066, [0, -0.082, -0.036, 0.1], 0.007), plate(0.042, 0.08, 0.064, [0, -0.142, -0.052, 0.3], 0.007), ...[0, 1, 2].map((i) => bit(0.046, 0.006, 0.05, [0, -0.115 - i * 0.02, -0.04 - i * 0.006, 0.28]))]],
-      [tint, [plate(0.048, 0.018, 0.072, [0, -0.182, -0.064, 0.3], 0.005)]],
+      [HOLDER, [plate(0.048, 0.018, 0.072, [0, -0.182, -0.064, 0.3], 0.005)]],
     ],
     mag,
   );
@@ -234,7 +247,7 @@ export function makeGun(tint: number): Gun {
         [SLEEVE, [arm.toNonIndexed()], CLOTH],
         [DARK, lie([pipe(0.044, 0.046, 0.026, [0, 0, 0.075]), pipe(0.053, 0.054, 0.02, [0, 0, 0.27])])],
         [DEEP, lie([plate(0.064, 0.03, 0.15, [0, 0.036, 0.185, 0.05], 0.009, { top: [0.72, 0.9], marks: { top: ['tally', 0.07, 0, -0.06] } }), plate(0.05, 0.018, 0.05, [0, 0.034, 0.07], 0.006, { top: [0.8, 0.8] })])],
-        [tint, lie([plate(0.05, 0.006, 0.022, [0, 0.053, 0.13], 0.002)])],
+        [HOLDER, lie([plate(0.05, 0.006, 0.022, [0, 0.053, 0.13], 0.002)])],
       ],
       g,
     );
@@ -300,6 +313,16 @@ export function makeGun(tint: number): Gun {
     seams.color.set(seam).multiplyScalar(1.6);
   };
 
+  const tintTo = (color: number) => {
+    const c = new THREE.Color(color);
+    for (const { geo, tinted } of inTint) {
+      const at = geo.attributes.color as THREE.BufferAttribute;
+      for (const [from, to] of tinted) for (let i = from; i < to; i++) at.setXYZ(i, c.r, c.g, c.b);
+      at.needsUpdate = true;
+    }
+    glass.material.color.set(color).multiplyScalar(0.03);
+  };
+
   // ---- the piercer
   const lanceGroup = new THREE.Group();
   const coils = new THREE.MeshBasicMaterial({ toneMapped: false });
@@ -342,7 +365,7 @@ export function makeGun(tint: number): Gun {
         ],
       ],
       [WHITE, [-0.24, -0.4, -0.56].map((z) => pipe(0.0515, 0.0515, 0.012, [0, 0.008, z], 14))],
-      [tint, [plate(0.087, 0.012, 0.09, [0, -0.008, 0.08], 0.003)]],
+      [HOLDER, [plate(0.087, 0.012, 0.09, [0, -0.008, 0.08], 0.003)]],
     ],
     lanceGroup,
   );
@@ -374,5 +397,5 @@ export function makeGun(tint: number): Gun {
   const muzzle = new THREE.Object3D();
   muzzle.position.set(0, 0.005, -0.61);
   group.add(muzzle);
-  return { group, lance, hands, mag, paint, bolt, muzzle, heat };
+  return { group, lance, hands, mag, paint, tint: tintTo, bolt, muzzle, heat };
 }

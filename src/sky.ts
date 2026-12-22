@@ -1,5 +1,6 @@
 /** Everything beyond the walls: sky, a planet or a moon, and a city or a works yard to the horizon, coloured from the map's look. */
 import * as THREE from 'three';
+import { handheld } from './state.ts';
 import { painted, seeded, noiseTexture } from './textures.ts';
 
 export interface Look {
@@ -844,7 +845,7 @@ export function buildSky(renderer: THREE.WebGLRenderer, look: Look, half: number
   // The sky itself is painted once onto a cube, so it is cheap to draw
   const paint = new THREE.Scene();
   paint.add(dome(look));
-  const cube = new THREE.WebGLCubeRenderTarget(768, { type: THREE.HalfFloatType });
+  const cube = new THREE.WebGLCubeRenderTarget(handheld ? 512 : 768, { type: THREE.HalfFloatType });
   new THREE.CubeCamera(1, 1000, cube).update(renderer, paint);
   free(paint);
 

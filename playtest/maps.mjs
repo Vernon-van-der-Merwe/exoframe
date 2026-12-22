@@ -78,8 +78,8 @@ async function solo() {
   await until('a new round once the game goes on', async () => ((v) => v.phase === 'play' && v.round === before + 1)(await look(p)));
   await wait(2500);
   step('alone, while dead');
-  await p.evaluate(() => exo.applyDamage(500, 'bot-rivet'));
-  await p.evaluate(() => exo.applyDamage(500, 'bot-rivet'));
+  await p.evaluate(() => exo.applyDamage({ foot: 500, suit: 500 }, 'bot-rivet'));
+  await p.evaluate(() => exo.applyDamage({ foot: 500, suit: 500 }, 'bot-rivet'));
   await pick(p, 'kiln');
   await p.click('#go');
   await on(p, 'player', 'kiln');

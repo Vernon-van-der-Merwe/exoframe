@@ -276,6 +276,23 @@ export const RECIPES: Record<string, Recipe> = {
       k.tone({ d: 0.05, g: 0.4, f: 420, f2: 220 });
     },
   },
+  'hit:back': {
+    group: 'alert', length: 0.3, loud: -17, takes: 2,
+    make(k) {
+      k.tone({ d: 0.05, g: 0.8, f: k.near(1750, 0.02), f2: 1500 });
+      k.clank(0.012, k.near(980), 0.18, 0.4);
+      k.tone({ d: 0.1, g: 0.8, f: 260, f2: 90 });
+    },
+  },
+  'hurt:back': {
+    group: 'alert', length: 0.45, loud: -15,
+    make(k) {
+      // Two falling notes: a warning, not just another hit
+      k.tone({ d: 0.14, g: 0.6, wave: 'square', f: 880, f2: 700, lp: 2600 });
+      k.tone({ t: 0.13, d: 0.26, g: 0.6, wave: 'square', f: 590, f2: 440, lp: 2200 });
+      k.clank(0, 420, 0.2, 0.3);
+    },
+  },
   'hurt:body': {
     group: 'alert', length: 0.3, loud: -16.5, takes: 3, drive: 1.8,
     make(k) {

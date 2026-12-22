@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { SUITS, SUIT_ORDER } from './suits.ts';
 import { current } from './world.ts';
-import { buildAvatar, disposeAvatar, fitShield, makeShield, makeField, addOutline } from './models.ts';
+import { buildAvatar, disposeAvatar, fitShield, makeShield, makeField } from './models.ts';
 import { animateAvatar } from './animate.ts';
 import { fell, giveBack, vanished } from './bodies.ts';
 import { burst } from './plates.ts';
@@ -50,7 +50,6 @@ export function removeFighter(id: string) {
 export function addFighter(id: string, name: string, color: number, bot: boolean, packet: Remote['packet'], shared: Remote['shared']) {
   const holder = new THREE.Group();
   const avatar = buildAvatar('marine', color);
-  addOutline(avatar, color);
   holder.add(avatar);
   const shield = makeShield();
   holder.add(shield);
@@ -118,7 +117,6 @@ export function updateRemotes(dt: number) {
       r.suit = suit;
       fitShield(r.shield, suit);
       r.avatar = swapAvatar(r.holder, r.avatar, suit, r.color);
-      addOutline(r.avatar, r.color);
       if (suit === 'marine') (r.avatar.userData.rig as Rig).aux.eject = 0.75;
     }
     const wasDead = r.dead;
@@ -182,14 +180,18 @@ function drawFields() {
       scene.add(g);
     }
     // Opens fast and closes in the last moments
-    const size = Math.min(1, (FIELD.seconds - f.left) * 5 + 0.1, f.left * 4 + 0.05);
-    g.scale.set(size, 1, size);
-    (g.userData.rings as THREE.Mesh[]).forEach((ring, i, all) => {
-      const k = (S.now * 0.7 + i / all.length) % 1;
-      ring.position.y = FIELD.height * (1 - k) ** 2;
-      (ring.material as THREE.MeshBasicMaterial).opacity = 0.65 * Math.min(1, k * 4);
-    });
+    poseField(g, f.left, S.now);
   }
+}
+
+export function poseField(g: THREE.Group, left: number, now: number) {
+  const size = Math.min(1, (FIELD.seconds - left) * 5 + 0.1, left * 4 + 0.05);
+  g.scale.set(size, 1, size);
+  (g.userData.rings as THREE.Mesh[]).forEach((ring, i, all) => {
+    const k = (now * 0.7 + i / all.length) % 1;
+    ring.position.y = FIELD.height * (1 - k) ** 2;
+    (ring.material as THREE.MeshBasicMaterial).opacity = 0.65 * Math.min(1, k * 4);
+  });
 }
 
 export function updateDrones() {

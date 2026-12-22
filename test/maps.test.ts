@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { MAPS } from '../src/maps/index.ts';
 import { Bots } from '../src/bots.ts';
 import { mechFits } from '../src/nav.ts';
-import { SIZES, type Size } from '../src/suits.ts';
+import { CALLABLE, SIZES, type Size } from '../src/suits.ts';
 import { boxes, current, GRAVITY, launch, loadMap, moveAndCollide, pickSpawn, rayBox, rayWorld, roomAt, PAD, padAt, STEP_UP } from '../src/world.ts';
 
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -126,10 +126,10 @@ for (const map of MAPS) test(`${map.name}: the inside of buildings is closed to 
 });
 
 /** Every place a body this size can fly to from high above the middle: for each square, the heights its feet can be at. */
-function flyable({ half, height }: { half: number; height: number }, top: number, edge: number) {
-  const n = Math.floor((edge - half) / CELL);
+function flyable({ half, height }: { half: number; height: number }, top: number, edge: number, cell = CELL / 2) {
+  const n = Math.floor((edge - half) / cell);
   const w = 2 * n + 1;
-  const at = (i: number) => (i - n) * CELL;
+  const at = (i: number) => (i - n) * cell;
   const free: [number, number][][] = [];
   for (let c = 0; c < w * w; c++) {
     const [x, z] = [at(c % w), at(Math.floor(c / w))];
@@ -154,7 +154,7 @@ function flyable({ half, height }: { half: number; height: number }, top: number
         queue.push([to, k]);
       });
   return ([x, y, z]: [number, number, number]) => {
-    const c = (Math.round(z / CELL) + n) * w + Math.round(x / CELL) + n;
+    const c = (Math.round(z / cell) + n) * w + Math.round(x / cell) + n;
     return !!free[c]?.some(([low, high], k) => y > low - 0.6 && y < high + 0.6 && seen.has(`${c},${k}`));
   };
 }
@@ -166,6 +166,8 @@ for (const map of MAPS) test(`${map.name}: not even the smallest mech can fly in
   assert.ok(map.perches.every((q) => reach(q)), 'perches can be flown to');
   // The gallery in Tower's hangar is out of the Bastion's reach, but the hangar is meant for mechs
   assert.deepEqual(inside.filter((q) => reach(q) && q[1] !== 5), []);
+  // The second floor of Tower's terraces, where the stairs come up through a hole in the roof
+  if (map.id === 'tower') assert.deepEqual([[62, 7, -10], [68, 7, -10], [62, 7, 10], [65, 7, 16]].filter((q) => reach(q as [number, number, number])), []);
 });
 
 for (const map of MAPS) test(`${map.name}: solid all the way round, and nothing thin enough to pass through`, () => {
@@ -248,6 +250,44 @@ for (const map of MAPS) test(`${map.name}: shots hit the same thing as when ever
   }
 });
 
+test('mech bots find the way out of the glazing shed, whose only opening for them is in the roof', () => {
+  loadMap('kiln');
+  let total = 0;
+  for (const suit of [...CALLABLE, ...CALLABLE]) {
+    const bots = new Bots({
+      actors: () => [],
+      ray: () => ({ t: 1 }),
+      hurt: () => {}, shot: () => {}, launch: () => {}, slam: () => {}, field: () => {}, suitFx: () => {}, broke: () => {}, killed: () => {},
+    });
+    bots.setCount(1);
+    const [b] = bots.list;
+    for (const [x, z] of [[-18, 54], [-16, 60], [-10, 54]]) {
+      Object.assign(b, { suit, armor: 200, energy: 100, flight: 'down', flying: false, flyAt: 0, path: [], repathAt: 0, goalUntil: 0 });
+      b.pos.set(x, 0, z);
+      b.vel.set(0, 0, 0);
+      for (let i = 0; i < 60 * 60 && b.pos.y < 6 && b.pos.x < 14 && b.pos.x > -20 && b.pos.z > 52 && b.pos.z < 62; i++, total++) bots.update(1 / 60);
+    }
+  }
+  // Some need a second try
+  const each = total / 60 / 24;
+  assert.ok(each < 9, `${each.toFixed(1)} s each`);
+});
+
+test('jumping with the head against a ceiling does not push anyone through the floor', () => {
+  // The warehouse gallery and the load under the crane in Kiln are exactly as high as a Bastion
+  loadMap('kiln');
+  for (const [x, y, z] of [[58, 5, -56], [22.6, 7.6, -22.1]]) {
+    const p = v(x, y, z);
+    assert.ok(roomAt(p, SIZES.bastion));
+    const vel = v(0, 7, 0);
+    for (let i = 0; i < 60; i++) {
+      vel.y -= GRAVITY / 60;
+      moveAndCollide(p, vel, 1 / 60, SIZES.bastion);
+      assert.ok(p.y > y - 0.01, `fell from ${y} to ${p.y}`);
+    }
+  }
+});
+
 test('people arriving together get different spawns', () => {
   for (const map of MAPS) {
     loadMap(map.id);
@@ -290,7 +330,7 @@ for (const map of MAPS) test(`${map.name}: flying bots reach every perch, most o
     const bots = new Bots({
       actors: () => [],
       ray: () => ({ t: 1 }),
-      hurt: () => {}, shot: () => {}, launch: () => {}, slam: () => {}, field: () => {}, suitFx: () => {}, killed: () => {},
+      hurt: () => {}, shot: () => {}, launch: () => {}, slam: () => {}, field: () => {}, suitFx: () => {}, broke: () => {}, killed: () => {},
     });
     bots.setCount(1);
     const [b] = bots.list;

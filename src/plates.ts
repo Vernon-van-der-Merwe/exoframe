@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { Mover } from './animate.ts';
 import { animateAvatar, moments } from './animate.ts';
 import { clamp, mix, ramp } from './legs.ts';
-import { addOutline, buildAvatar } from './models.ts';
+import { buildAvatar } from './models.ts';
 import type { Rig } from './rig.ts';
 import type { Reloading } from './reloads.ts';
 import { shed } from './scrap.ts';
@@ -150,7 +150,6 @@ function pilot(avatar: THREE.Object3D, r: Rig, who: Mover, now: number) {
   }
   if (!r.pilot) {
     r.pilot = buildAvatar('marine', avatar.userData.tint ?? 0x4cc9f0);
-    if (avatar.userData.edge) addOutline(r.pilot, avatar.userData.tint);
     avatar.add(r.pilot);
     r.pilot.traverse((o) => (o.layers.mask = avatar.children[0].layers.mask));
   }

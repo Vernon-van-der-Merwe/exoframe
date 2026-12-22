@@ -1,13 +1,13 @@
 /** Shooting, projectiles, damage, death and respawning. */
 import * as THREE from 'three';
 import { SIZES, SUITS, HITBOX, SLIDE_HEIGHT, PROJ, type SuitId, type Weapon } from './suits.ts';
-import { blast, FIELD, heavyAt, pelletDir, slamAt } from './rules.ts';
+import { blast, CHARGE, FIELD, heavyAt, isBehind, pelletDir, reward, shotHarm, slamAt, soak, worth, type Harm } from './rules.ts';
 import { rayWorld, rayBox, inCore, pickSpawn } from './world.ts';
 import { me, type Drone, type Remote, remotes, rockets, nameOf, arr, S } from './state.ts';
 import { beats, canFire, gunOf, lastRounds, PAUSE, rearm, roundsIn, spend, startReload, SWAP, swap, tickReload, type Beat } from './ammo.ts';
 import { input } from './input.ts';
 import { scene, fx } from './scene.ts';
-import { toast, hitmarker, feed } from './hud.ts';
+import { toast, hitmarker, feed, warnBack } from './hud.ts';
 import { el } from './dom.ts';
 import { send, share } from './net.ts';
 import { hosting, bots } from './session.ts';
@@ -18,6 +18,7 @@ import { settle } from './body.ts';
 import { firstPerson, kick, fwd, right, flat, camPos, pivot, tmp, tmp2 } from './view.ts';
 import { blastAt, launched, shotBy } from './bodies.ts';
 import { play } from './sound.ts';
+import { killed, note } from './replay.ts';
 
 /** Flying flat out takes both hands. Hovering, gliding, rising and dashing leave them free. */
 export function weaponsLocked() {
@@ -84,22 +85,29 @@ export function coreContested() {
   return [...remotes.values()].some((r) => r.seen && !r.dead && r.suit === 'marine' && inCore(r.pos));
 }
 
+/** How many others wear a suit, and how many others there are. */
+export function enemySuits(): [suited: number, all: number] {
+  const all = [...remotes.values()].filter((r) => r.seen);
+  return [all.filter((r) => !r.dead && r.suit !== 'marine').length, all.length];
+}
+
 export function addCharge(amount: number) {
   if (me.suit === 'marine') me.charge = Math.min(100, me.charge + amount);
 }
 
 /** Delivers damage, and any shove that comes with it, to whoever owns the target: this player, a bot run here, or another client. */
-export function hurt(id: string, dmg: number, from: string, push?: THREE.Vector3) {
-  if (id === me.id) applyDamage(dmg, from, push);
-  else if (hosting() && remotes.get(id)?.bot) bots.damage(id, dmg, from, push);
-  else send('hit', { t: id, d: dmg, by: from, ...(push && { v: arr(push) }) });
+export function hurt(id: string, harm: Harm, from: string) {
+  if (id === me.id) applyDamage(harm, from);
+  else if (hosting() && remotes.get(id)?.bot) bots.damage(id, harm, from);
+  else send('hit', { t: id, d: harm.foot, a: harm.suit, by: from, ...(harm.back && { b: 1 }), ...(harm.push && { v: arr(harm.push) }) });
 }
 
-export function damagePlayer(id: string, dmg: number, push?: THREE.Vector3) {
-  if (S.match.phase === 'end' || remotes.get(id)?.protected) return;
-  hurt(id, dmg, me.id, push);
-  hitmarker();
-  addCharge(dmg * 0.15);
+export function damagePlayer(id: string, harm: Harm) {
+  const r = remotes.get(id);
+  if (!r || S.match.phase === 'end' || r.protected) return;
+  hurt(id, harm, me.id);
+  hitmarker(!!harm.back && r.suit !== 'marine');
+  addCharge(worth(harm, r.suit, r.suitT) * CHARGE.damage);
 }
 
 export function damageDrone(dr: Drone, dmg: number) {
@@ -162,7 +170,7 @@ export function updateGun(dt: number) {
     if (last) play('lastRounds', { kind: last });
   } else if (!me.dead && ready && roundsIn(me) <= 0 && startReload(me) && input.firing) play('dry');
   input.swapPressed = input.reloadPressed = input.firePressed = false;
-  watchReloads();
+  watchOthers(dt);
 }
 
 /** What is seen and heard of a reload at each of its beats. `by` is left out for this player. */
@@ -173,12 +181,13 @@ function reloadBeat(b: Beat, w: Weapon, by?: Remote) {
 }
 
 const reloading = new WeakMap<Remote, number>();
-/** Everyone else's reloads, from what they share. */
-function watchReloads() {
+/** Everyone else's reloads, from what they share, and the weak spots of their suits. */
+function watchOthers(dt: number) {
   for (const r of remotes.values()) {
     const from = reloading.get(r) ?? 1;
     reloading.set(r, r.reloadT);
     if (r.reloadT < 1 && r.holder.visible) for (const b of beats(from, r.reloadT)) reloadBeat(b, gunOf(r), r);
+    if (r.holder.visible && r.suit !== 'marine' && r.suitT >= 1) fx.weakSpot(r.pos, r.yaw, SIZES[r.suit], dt);
   }
 }
 
@@ -187,15 +196,17 @@ export function fire(w: Weapon, spreadMul = 1) {
   const base = takeAim();
   const ends: THREE.Vector3[] = [];
   const dealt = new Map<string, number>();
+  // Close up the gun can be past the middle of whoever it hits, so what counts is where the shooter stands
+  const behind = (id: string) => isBehind(remotes.get(id)!.yaw, remotes.get(id)!.pos, me.pos);
   for (let i = 0; i < w.pellets; i++) {
     const d = pelletDir(base, w, i, spreadMul);
     const hit = castRay(muzzle, d, w.range);
     const end = muzzle.clone().addScaledVector(d, hit.t);
     ends.push(end);
-    if (hit.kind === 'player') dealt.set(hit.id!, (dealt.get(hit.id!) ?? 0) + w.damage);
+    if (hit.kind === 'player') dealt.set(hit.id!, (dealt.get(hit.id!) ?? 0) + 1);
     else if (hit.kind === 'drone') damageDrone(hit.drone!, w.damage);
   }
-  for (const [id, dmg] of dealt) damagePlayer(id, dmg);
+  for (const [id, pellets] of dealt) damagePlayer(id, shotHarm(w, pellets, behind(id)));
   fx.shot(muzzle, ends, w.color, w.casing);
   send('shot', { o: arr(muzzle), e: ends.map(arr), c: w.color, w: w.name });
   shotBy(me.id, muzzle, ends, w.name);
@@ -234,6 +245,7 @@ export function spawnRocket(pos: THREE.Vector3, dir: THREE.Vector3, auth: boolea
   scene.add(mesh);
   rockets.push({ mesh, pos, vel: dir.clone().multiplyScalar(P.speed), dir: dir.clone(), auth, ownerId, life: 4, kind });
   launched(ownerId, kind);
+  note('launch', ownerId, [pos, dir], '', kind);
 }
 
 export function explode(p: THREE.Vector3, auth: boolean, kind: number, owner: string) {
@@ -241,23 +253,24 @@ export function explode(p: THREE.Vector3, auth: boolean, kind: number, owner: st
   fx.explosion(p, radius, kind);
   play('explode', { kind, at: p });
   blastAt(p, kind, owner);
+  note('blast', owner, [p], '', kind);
   if (!auth) return;
   const byMe = owner === me.id;
   for (const [id, r] of remotes) {
     if (r.dead || !r.seen) continue;
     const hit = blast(kind, p, r.pos, id === owner, SIZES[r.suit].height);
     if (!hit) continue;
-    if (byMe) damagePlayer(id, hit.dmg, hit.push);
-    else hurt(id, hit.dmg, owner, hit.push);
+    if (byMe) damagePlayer(id, hit);
+    else hurt(id, hit, owner);
   }
   if (dronesActive()) {
     for (const dr of drones) {
       const hit = blast(kind, p, tmp.copy(dr.pos).setY(dr.pos.y - 0.9), false);
-      if (hit) damageDrone(dr, hit.dmg);
+      if (hit) damageDrone(dr, hit.foot);
     }
   }
   const self = blast(kind, p, me.pos, byMe, SIZES[me.suit].height);
-  if (self) applyDamage(self.dmg, owner, self.push);
+  if (self) applyDamage(self, owner);
 }
 
 /** A Bastion hits the ground: hurts and throws whoever stands close. `fell` is how fast it came down. */
@@ -268,14 +281,15 @@ export function slam(p: THREE.Vector3, fell: number, owner = me.id) {
     if (r.dead || !r.seen || id === owner) continue;
     const hit = slamAt(fell, p, r.pos);
     if (!hit) continue;
-    if (owner === me.id) damagePlayer(id, hit.dmg, hit.push);
-    else hurt(id, hit.dmg, owner, hit.push);
+    if (owner === me.id) damagePlayer(id, hit);
+    else hurt(id, hit, owner);
   }
   const hit = owner !== me.id && !me.dead && slamAt(fell, p, me.pos);
-  if (hit) applyDamage(hit.dmg, owner, hit.push);
+  if (hit) applyDamage(hit, owner);
 }
 
 export function showSlam(p: THREE.Vector3, owner: string) {
+  note('slam', owner, [p]);
   fx.explosion(p.clone().setY(p.y + 0.15), 2.6, 'drone');
   if (p.distanceTo(me.pos) < 14) fx.shake = Math.min(1, fx.shake + (owner === me.id ? 0.55 : 0.3));
   play('slam', owner === me.id ? {} : { at: p.clone() });
@@ -304,7 +318,7 @@ export function updateRockets(dt: number) {
   }
 }
 
-export function applyDamage(dmg: number, from: string, push?: THREE.Vector3) {
+export function applyDamage(harm: Harm, from: string) {
   if (me.dead || me.protT > 0 || S.match.phase === 'end') return;
   me.hurtAt = S.now;
   play('hurt');
@@ -316,21 +330,25 @@ export function applyDamage(dmg: number, from: string, push?: THREE.Vector3) {
     const side = Math.cos(me.yaw) * tmp.x - Math.sin(me.yaw) * tmp.z;
     el.hurtDir.style.transform = `rotate(${Math.atan2(side, ahead)}rad)`;
   }
-  if (push) pushMe(push, me.fortT > 0 ? 0.4 : 1);
-  if (me.fortT > 0) dmg = Math.round(dmg * 0.4);
-  if (me.suitT < 1) {
-    // Half in a suit: what the pieces so far do not stop goes through
-    const stopped = Math.min(me.armor, dmg);
-    me.armor -= stopped;
-    dmg -= stopped;
-  }
-  if (me.suit !== 'marine' && me.suitT >= 1) {
-    me.armor -= dmg;
-    if (me.armor <= 0) loseSuit(true);
-  } else {
-    me.hp -= dmg;
-    if (me.hp <= 0) die(from);
-  }
+  if (harm.push) pushMe(harm.push, me.fortT > 0 ? 0.4 : 1);
+  if (harm.back && me.suit !== 'marine') warnBack();
+  const suit = me.suit;
+  const end = soak(me, harm, me.fortT > 0 ? 0.4 : 1);
+  if (end === 'died') die(from);
+  if (end !== 'broke') return;
+  loseSuit(true);
+  send('broke', { k: from, v: me.id, s: suit });
+  onBroke(from, me.id, suit);
+}
+
+/** Someone's armour ran out. Whoever did it earns a good part of a suit. */
+export function onBroke(by: string, victim: string, suit: SuitId) {
+  if (by === victim) return;
+  feed(`${nameOf(by)} ▸ ${nameOf(victim)}'s ${SUITS[suit].name}`);
+  if (hosting()) bots.broke(by);
+  if (by !== me.id) return;
+  reward(me, 'broke');
+  toast(`${SUITS[suit].name.toUpperCase()} BROKEN`);
 }
 
 export function die(from: string) {
@@ -351,11 +369,12 @@ export function die(from: string) {
 }
 
 export function onKill(killer: string, victim: string) {
+  killed(killer, victim);
   feed(killer === victim ? `${nameOf(victim)} blew themselves up` : `${nameOf(killer)} ▸ ${nameOf(victim)}`);
   if (killer !== victim && hosting()) bots.credit(killer);
   if (killer === me.id && victim !== me.id) {
     me.kills++;
-    addCharge(35);
+    reward(me, 'kill');
     share();
     toast(`YOU GOT ${nameOf(victim)}`);
     play('kill');

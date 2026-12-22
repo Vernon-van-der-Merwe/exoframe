@@ -1,8 +1,11 @@
-// Goes through every menu path, solo and online:  node playtest/menus.mjs [folder for screenshots]
+// Goes through every menu path, solo and online:  node playtest/menus.mjs [solo] [folder for screenshots]
+// With `solo` it leaves the room service alone.
 import assert from 'node:assert/strict';
 import { createRoom, escape, open, ready, serve, state, wait } from './lib.mjs';
+import { dropAll, service } from './rooms.mjs';
 
-const [shots] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const shots = args.find((a) => a !== 'solo');
 const site = await serve();
 const p = await open();
 const pages = [p];
@@ -28,6 +31,34 @@ try {
     await shot('main-first-visit');
   });
 
+  await test('a key chosen in an older version does not clash with an action added since', async () => {
+    await p.evaluate(() => (localStorage.exoframe = JSON.stringify({ keys: { KeyE: 'KeyQ' } })));
+    await p.reload();
+    await at('main');
+    await press('settings');
+    assert.deepEqual([await text('[data-key=KeyE]'), await text('[data-key=KeyQ]')], ['Q', 'E']);
+    await p.evaluate(() => localStorage.removeItem('exoframe'));
+    await p.reload();
+    await at('main');
+  });
+
+  await test('Automatic graphics go back to what they were after trying Low', async () => {
+    const drawn = () => p.evaluate(async () => {
+      const { renderer, sun } = await import('/src/scene.ts');
+      return [renderer.getPixelRatio(), sun.shadow.mapSize.x];
+    });
+    await press('settings');
+    await p.click('[data-tab=video]');
+    const before = await drawn();
+    await p.selectOption('#graphics', 'low');
+    assert.notDeepEqual(await drawn(), before);
+    await p.selectOption('#graphics', 'auto');
+    assert.deepEqual(await drawn(), before);
+    await p.click('[data-tab=controls]');
+    await p.keyboard.press('Escape');
+    await at('main');
+  });
+
   await test('settings: tabs, sliders, rebinding by keyboard, reset', async () => {
     await press('settings');
     await shot('settings-controls');
@@ -43,6 +74,7 @@ try {
     await p.keyboard.press('Escape');
     assert.equal(await screen(), 'settings');
     await p.focus('[data-tab=controls]');
+    await p.keyboard.press('ArrowRight');
     await p.keyboard.press('ArrowRight');
     assert.equal(await p.isVisible('#music'), true);
     await shot('settings-sound');
@@ -168,6 +200,7 @@ try {
     await wait(500);
   });
 
+  if (args.includes('solo')) throw 'solo';
   const [q, r] = await Promise.all([open(), open()]);
   pages.push(q, r);
   let code;
@@ -246,23 +279,61 @@ try {
     assert.equal(await q.inputValue('#name'), 'Bo');
   });
 
-  await test('no server: a plain message, Try again and a way back', async () => {
-    let up = false;
-    await r.routeWebSocket(/joinplayroom/, (ws) => (up ? ws.connectToServer() : ws.close({ code: 1011 })));
+  const says = (page, id, what, timeout) => page.waitForFunction(([id, what]) => document.getElementById(id).textContent.includes(what), [id, what], { timeout });
+  await test('no server: tries again by itself, then a plain message, Try again and a way back', async () => {
+    service.mode = 'down';
     await r.goto('about:blank');
     // An invite link, so the reload Playroom does by itself could go round forever
     await r.goto(p.url());
-    await r.waitForFunction(() => /No connection/.test(document.getElementById('busytitle').textContent), null, { timeout: 20000 });
-    await shot('no-connection', r);
-    up = true;
+    await says(r, 'busytext', 'Trying again, 2 of 3', 30000);
+    await says(r, 'busytitle', 'No answer', 50000);
+    await shot('no-answer', r);
+    service.mode = 'up';
     await r.click('#retry');
     await ready(r);
     assert.match(await text('#setuptitle', r), new RegExp(code));
   });
+
+  await test('a service that hangs is tried again, and gets in once it answers', async () => {
+    service.mode = 'silent';
+    await r.goto('about:blank');
+    await r.goto(p.url());
+    await says(r, 'busytext', 'slow right now', 20000);
+    service.mode = 'up';
+    await r.waitForSelector('#go', { state: 'visible', timeout: 40000 });
+    assert.match(await text('#setuptitle', r), new RegExp(code));
+  });
+
+  await test('no places left today: says so at once, and Playroom keeps quiet', async () => {
+    service.mode = 'quota';
+    const before = service.opened;
+    await r.goto('about:blank');
+    await r.goto(p.url());
+    await says(r, 'busytitle', 'No places left today', 20000);
+    await wait(500);
+    assert.equal(service.opened, before + 1);
+    assert.equal(await r.isVisible('#full-room-popup'), false);
+    await shot('no-places', r);
+    service.mode = 'up';
+  });
+
+  await test('cut off during a match: back in by itself, or told why not', async () => {
+    assert.equal(await screen(p), 'game');
+    dropAll();
+    await wait(5000);
+    assert.equal(await screen(p), 'game');
+    assert.equal(await p.evaluate(() => exo.S.online), true);
+    service.mode = 'quota';
+    dropAll();
+    await says(p, 'busytitle', 'No places left today', 25000);
+    service.mode = 'up';
+  });
 } catch (e) {
-  console.log('FAILED', e.stack.split('\n').slice(0, 14).join('\n'));
-  for (const [i, page] of pages.entries()) await shot(`failed-${i}`, page);
-  process.exitCode = 1;
+  if (e !== 'solo') {
+    console.log('FAILED', e.stack.split('\n').slice(0, 14).join('\n'));
+    for (const [i, page] of pages.entries()) await shot(`failed-${i}`, page);
+    process.exitCode = 1;
+  }
 }
 for (const page of pages) {
   if (page.errors.length) (console.log('PAGE ERRORS', [...new Set(page.errors)]), (process.exitCode = 1));
