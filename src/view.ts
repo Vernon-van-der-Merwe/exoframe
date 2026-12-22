@@ -65,8 +65,9 @@ const climb = new Spring(300, 20);
 const twist = new Spring(260, 16);
 const zoom = new Spring(260, 24);
 const dip = new Spring(170, 17);
-const swayX = new Spring(110, 15);
-const swayY = new Spring(110, 15);
+// Quick and small: a gun that swings after the view makes the mouse feel late
+const swayX = new Spring(600, 48);
+const swayY = new Spring(600, 48);
 const lean = new Spring(120, 18);
 
 /** How far into each pose the gun is, 0 to 1. */
