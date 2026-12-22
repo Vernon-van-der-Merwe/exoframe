@@ -126,8 +126,11 @@ document.addEventListener('pointerlockchange', () => {
   openPause();
 });
 
-/** Ask for the mouse's own movement, without the speed-up the system adds for pointing. Not every system can. */
-let raw = true;
+/**
+ * Ask for the mouse's own movement, without the speed-up the system adds for pointing. Not every system can,
+ * and in Firefox on Windows it makes fast mice jump (bug 2055058).
+ */
+let raw = !navigator.userAgent.includes('Firefox');
 
 function askForMouse() {
   return new Promise<boolean>((done) => {
