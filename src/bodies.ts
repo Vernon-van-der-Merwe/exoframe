@@ -10,7 +10,7 @@ import { camera, fx, scene } from './scene.ts';
 import { clearScrap, scrap, updateScrap } from './scrap.ts';
 import { play } from './sound.ts';
 import { me, remotes, type Remote } from './state.ts';
-import { HITBOX, SLUG, SUITS, type SuitId } from './suits.ts';
+import { HITBOX, SLUG, weaponNamed, type SuitId } from './suits.ts';
 import { myAvatar } from './view.ts';
 
 scene.add(scrap);
@@ -55,8 +55,6 @@ function felt(id: string, b: Body, x: number, z: number, damage: number, blown: 
   lastHit.set(id, { push, blast: blown, at: clock });
 }
 
-let damages: Map<string, number> | undefined;
-
 /** Someone fired: their weapon kicks, and everyone the shots reached jerks back. */
 export function shotBy(id: string, from: THREE.Vector3, ends: THREE.Vector3[], weapon?: string) {
   const by = bodyOf(id);
@@ -64,8 +62,7 @@ export function shotBy(id: string, from: THREE.Vector3, ends: THREE.Vector3[], w
     recoil(by.avatar);
     if (weapon === SLUG.name) act(by.avatar, 'slug');
   }
-  damages ??= new Map([...Object.values(SUITS).map((s) => s.weapon), SLUG].map((w) => [w.name, w.damage]));
-  const each = damages.get(weapon ?? '') ?? 10;
+  const each = weaponNamed(weapon)?.damage ?? 10;
   const reached = (other: string, b: Body) => {
     if (other === id) return;
     const [half, tall] = HITBOX[b.suit];
@@ -95,7 +92,7 @@ export function weighed(id: string) {
 /** A projectile went off: everyone it reached is thrown about by it. */
 export function blastAt(p: THREE.Vector3, kind: number, owner: string) {
   const reached = (id: string, b: Body) => {
-    const hit = blast(kind, p, b.pos, id === owner);
+    const hit = blast(kind, p, b.pos, id === owner, HITBOX[b.suit][1]);
     if (hit) felt(id, b, b.pos.x - p.x || 0.01, b.pos.z - p.z, Math.max(hit.dmg, 25), true);
   };
   for (const [id, r] of remotes) if (!r.dead && r.seen) reached(id, r);
