@@ -208,6 +208,16 @@ export function wallBeside(p: THREE.Vector3, within: number, { half, height } = 
       if (south > -EPS && south < gap) best = { nx: 0, nz: 1, gap: (gap = south), top: b.max.y };
     }
   }
+  // A wall goes on up through whatever stands on it, such as the edge of a roof
+  if (best) {
+    const x = p.x - best.nx * (half + best.gap + 0.1);
+    const z = p.z - best.nz * (half + best.gap + 0.1);
+    const above = boxesNear(p).filter((b) => x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z);
+    for (let on = true; on; ) {
+      const next = above.find((b) => b.max.y > best!.top + EPS && b.min.y <= best!.top + EPS);
+      if ((on = !!next)) best.top = next!.max.y;
+    }
+  }
   return best;
 }
 

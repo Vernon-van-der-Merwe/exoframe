@@ -10,6 +10,7 @@ import { scene, showArena, fx } from './scene.ts';
 import { toast } from './hud.ts';
 import { el } from './dom.ts';
 import { send, share } from './net.ts';
+import { smooth } from './smooth.ts';
 import { placeDrones, removeFighter, addFighter } from './fighters.ts';
 import { castRay, hurt, slam, spawnRocket, onKill, respawn } from './combat.ts';
 import { suitFx, loseSuit, dropField } from './skills.ts';
@@ -133,7 +134,7 @@ export function updateBots(dt: number) {
   for (const b of botStates) {
     if (remotes.has(b.id)) continue;
     const find = () => botStates.find((x) => x.id === b.id);
-    addFighter(b.id, b.name, b.color, true, () => find()?.s, () => {
+    addFighter(b.id, b.name, b.color, true, smooth(() => find()?.s, () => S.now), () => {
       const s = find();
       return s && { n: S.match.n, k: s.k, d: s.d, ready: S.match.n, deployed: true };
     });

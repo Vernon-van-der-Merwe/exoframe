@@ -399,7 +399,8 @@ export class Bots {
     c.hop = undefined;
     const flying = b.flight !== 'down';
     const hurt = b.suit === 'marine' && (b.hp < 35 || (!!target && target.suit !== 'marine' && b.hp < 75 && b.charge < 100));
-    const want = RANGE[b.suit];
+    // A Gyre with its field ready wants to be on top of people
+    const want = b.suit === 'gyre' && b.cdE <= 0 ? 5 : RANGE[b.suit];
     if (target && !hurt && (dist < want * 1.3 || flying)) {
       if (now >= b.strafeAt) {
         b.strafeAt = now + rand(0.4, 1.3);

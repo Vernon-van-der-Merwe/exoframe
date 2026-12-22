@@ -125,6 +125,49 @@ for (const map of MAPS) test(`${map.name}: the inside of buildings is closed to 
   assert.deepEqual(bad, []);
 });
 
+/** Every place a body this size can fly to from high above the middle: for each square, the heights its feet can be at. */
+function flyable({ half, height }: { half: number; height: number }, top: number, edge: number) {
+  const n = Math.floor((edge - half) / CELL);
+  const w = 2 * n + 1;
+  const at = (i: number) => (i - n) * CELL;
+  const free: [number, number][][] = [];
+  for (let c = 0; c < w * w; c++) {
+    const [x, z] = [at(c % w), at(Math.floor(c / w))];
+    let y = 0;
+    const gaps: [number, number][] = [];
+    const over = boxes.filter((b) => x + half > b.min.x && x - half < b.max.x && z + half > b.min.z && z - half < b.max.z).sort((p, q) => p.min.y - q.min.y);
+    for (const b of over) {
+      if (b.min.y - height >= y) gaps.push([y, b.min.y - height]);
+      y = Math.max(y, b.max.y);
+    }
+    gaps.push([y, top]);
+    free.push(gaps);
+  }
+  const start = n * w + n;
+  const seen = new Set([`${start},${free[start].length - 1}`]);
+  const queue = [[start, free[start].length - 1]];
+  for (const [c, g] of queue)
+    for (const to of [c % w ? c - 1 : -1, (c + 1) % w ? c + 1 : -1, c - w, c + w])
+      free[to]?.forEach(([low, high], k) => {
+        if (seen.has(`${to},${k}`) || Math.max(low, free[c][g][0]) > Math.min(high, free[c][g][1])) return;
+        seen.add(`${to},${k}`);
+        queue.push([to, k]);
+      });
+  return ([x, y, z]: [number, number, number]) => {
+    const c = (Math.round(z / CELL) + n) * w + Math.round(x / CELL) + n;
+    return !!free[c]?.some(([low, high], k) => y > low - 0.6 && y < high + 0.6 && seen.has(`${c},${k}`));
+  };
+}
+
+for (const map of MAPS) test(`${map.name}: not even the smallest mech can fly into a building`, () => {
+  loadMap(map.id);
+  const inside = [...map.places, ...map.spawns.map(([x, z]): [number, number, number] => [x, 0, z])].filter((q) => !mechFits(v(...q)));
+  const reach = flyable(SIZES.kestrel, map.ceiling, map.half);
+  assert.ok(map.perches.every((q) => reach(q)), 'perches can be flown to');
+  // The gallery in Tower's hangar is out of the Bastion's reach, but the hangar is meant for mechs
+  assert.deepEqual(inside.filter((q) => reach(q) && q[1] !== 5), []);
+});
+
 for (const map of MAPS) test(`${map.name}: solid all the way round, and nothing thin enough to pass through`, () => {
   loadMap(map.id);
   for (const b of boxes) {
