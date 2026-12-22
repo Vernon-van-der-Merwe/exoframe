@@ -1,7 +1,7 @@
 /** Main menu, room screen, pause menu and settings. Leaving a game reloads the page, which stops everything in it. */
 import * as THREE from 'three';
 import { CALLABLE, SUITS, type SuitId } from './suits.ts';
-import { DEFAULTS, dev, me, query, rules, S, saveSettings, settings } from './state.ts';
+import { DEFAULTS, dev, handheld, me, query, rules, S, saveSettings, settings } from './state.ts';
 import { el } from './dom.ts';
 import { span } from './hud.ts';
 import { ACTIONS, keyFor, keyName, rebind, takeMouse } from './input.ts';
@@ -360,6 +360,8 @@ function clearCrew() {
 function placeCrew(stage: Stage) {
   clearCrew();
   crewOn = current.id;
+  // A small phone starts sooner without them, and its menu covers the view anyway
+  if (handheld && innerHeight <= 560) return;
   crew = stage.crew.map(([suit, x, y, z, yaw, air]) => {
     const avatar = buildAvatar(suit, TRIM[suit]);
     const holder = new THREE.Group();
