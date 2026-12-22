@@ -126,7 +126,7 @@ kbd { font: 600 13px/1.4 var(--display); }
 #dead.on { display: flex; }
 #dead, #dead small { text-shadow: var(--edge); }
 #dead small { font-weight: 600; }
-#hud:has(#dead.on, #results.on) #crosshair, #hud:has(#info.on) #toast { visibility: hidden; }
+#hud:has(#dead.on, #results.on) #crosshair, #hud:has(#dead.on) #hurtdir, #hud:has(#info.on) :is(#toast, #suits) { visibility: hidden !important; }
 /* On foot there is neither armor nor energy to show */
 #hud:not(:has(#suits.suited)) :is(.armor, .energy) { display: none; }
 
@@ -291,7 +291,7 @@ kbd { font: 600 13px/1.4 var(--display); }
 
 /* ---- menus: one column down the left, with the arena carrying on beside it */
 #menu { position: fixed; inset: 0; display: none; flex-direction: column; justify-content: center; padding: 28px 24px 28px 6vw;
-  --solid: calc(6vw + 390px); background: var(--dots, none) var(--solid) 0 repeat-y, linear-gradient(90deg, rgba(8,11,17,.94) var(--solid), transparent 0); }
+  --solid: calc(6vw + 390px); background: var(--dots, none) var(--solid) 0 / min(324px, 17vw) auto repeat-y, linear-gradient(90deg, rgba(8,11,17,.94) var(--solid), transparent 0); }
 .in-menu #menu { display: flex; }
 #menu:has(.wide:not([hidden], .slim)) { --solid: calc(6vw + 800px); }
 #menu section { width: min(400px, 100%); }
