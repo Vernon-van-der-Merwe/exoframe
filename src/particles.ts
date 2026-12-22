@@ -339,8 +339,10 @@ export class Marks {
             float s = t * 3.5014 + sin(t * 3. + seed * 9.) * .5 + 40., i = mod(floor(s), 22.), tip = 1. - abs(fract(s) - .5) * 2.;
             float reach = .42 + (.2 + .36 * hash(i)) * smoothstep(0., .8, tip) + (n - .5) * .25;
             a = smoothstep(reach, reach - .04, r) * mix(.88, .5, smoothstep(.1, .75, r + n * .3));
-            float x = t * 1.1141 + sin(r * 9. + seed * 20.) * .12 + (n - .5) * .5 + 40.;
-            float crack = smoothstep(.09, .03, abs(fract(x) - .5) * r) * smoothstep(.62, .3, r);
+            // Each crack kinks in its own way and stops at its own length
+            float x = t * 1.1141 + 40., arm = mod(floor(x), 7.) * 11., k = r * 9., far = .42 + .3 * hash(arm + 5.);
+            float kink = mix(hash(arm + floor(k)), hash(arm + floor(k) + 1.), fract(k)) - .5;
+            float crack = smoothstep(.07, .025, abs(fract(x) - .5 + kink * .5) * r) * smoothstep(far, far * .6, r);
             heat = max(crack, smoothstep(.3, .0, r + n * .15) * .6) * exp(-age * 1.5) * 1.6;
           } else {
             // A hole, a chipped rim and three or four cracks

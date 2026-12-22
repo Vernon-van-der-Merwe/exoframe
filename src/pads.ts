@@ -119,7 +119,7 @@ export function updatePads(dt: number) {
       p.set(at.x + v.x * t, at.y + 0.2 + v.y * t - (GRAVITY * t * t) / 2, at.z + v.z * t);
       q.setFromUnitVectors(AHEAD, way.set(v.x, v.y - GRAVITY * t, v.z).normalize());
       // One right in front of the camera would block the view
-      const clear = Math.min(1, Math.max(0, p.distanceTo(camera.position) - 1.5) / 2.5);
+      const clear = Math.min(1, Math.max(0, p.distanceTo(camera.position) - 3) / 5);
       const wide = Math.min(1, part * 8) * (1 - part) * (0.42 + 0.3 * s.flash) * clear;
       climbers.setMatrixAt(i * CLIMB + k, m.compose(p, q, size.setScalar(wide)));
       climbers.setColorAt(i * CLIMB + k, tint.copy(COLOR).multiplyScalar(0.5 + 0.5 * (1 - part) + s.flash));

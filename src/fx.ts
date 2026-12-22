@@ -336,7 +336,7 @@ export class Fx {
     for (let i = 0; i < 16 * few; i++) {
       const a = (i / (16 * few)) * Math.PI * 2 + rand(-0.12, 0.12);
       const d = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
-      this.add({ shape: PUFF, p: g.clone().addScaledVector(d, 0.8), v: d.clone().multiplyScalar(radius * rand(3, 4)).setY(rand(0.6, 2)), color: DUST, life: rand(0.35, 0.6), size: [0.2, rand(0.35, 0.65)], drag: 4.5 });
+      this.add({ shape: PUFF, p: g.clone().addScaledVector(d, 0.8).setY(p.y + 0.35), v: d.clone().multiplyScalar(radius * rand(2.2, 4.2)).setY(rand(0.6, 2.4)), color: DUST, life: rand(0.3, 0.62), size: [0.2, rand(0.22, 0.8)], drag: 4.5 });
       if (i % 2) this.add({ shape: SPIKE, p: g.clone().addScaledVector(d, 0.9).setY(p.y + 0.25), v: d.multiplyScalar(radius * 5).setY(radius * 0.8), color: hot(i % 4 > 1 ? 0xffc832 : orange, 1.5), life: 0.28, size: [0.14, 0.05], length: radius * 0.4, drag: 6 });
     }
     this.scrap(p, 14, RUBBLE, 8, 0.5);
@@ -421,7 +421,7 @@ export class Fx {
     for (let i = 0; i < 18; i++) {
       const a = (i / 18) * Math.PI * 2 + rand(-0.1, 0.1);
       const d = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
-      this.add({ shape: PUFF, p: feet.clone().addScaledVector(d, 0.7).setY(feet.y + 0.25), v: d.clone().multiplyScalar(rand(7, 11)).setY(rand(0.2, 1)), color: DUST.clone().lerp(tint, 0.25), life: rand(0.35, 0.6), size: [0.2, rand(0.35, 0.6)], drag: 4.5 });
+      this.add({ shape: PUFF, p: feet.clone().addScaledVector(d, 0.7).setY(feet.y + 0.35), v: d.clone().multiplyScalar(rand(5, 12)).setY(rand(0.2, 1.8)), color: DUST.clone().lerp(tint, 0.25), life: rand(0.3, 0.6), size: [0.2, rand(0.2, 0.75)], drag: 4.5 });
     }
     for (let i = 0; i < 22; i++) {
       const a = rand(0, 6.28);
@@ -484,9 +484,9 @@ export class Fx {
     const n = Math.round(Math.min(12, 2 + power * 6) * (this.low ? 0.5 : 1));
     const start = rand(0, 6);
     for (let i = 0; i < n; i++) {
-      const a = start + (i / n) * Math.PI * 2;
+      const a = start + (i / n) * Math.PI * 2 + rand(-0.25, 0.25);
       const d = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
-      this.add({ shape: PUFF, p: feet.clone().addScaledVector(d, 0.25).setY(feet.y + 0.08), v: d.multiplyScalar(1.5 + power * 2.6).setY(0.5), color: DUST, life: 0.25 + 0.15 * Math.min(1, power), size: [0.06, 0.12 + 0.13 * Math.min(1.4, power)], drag: 4.5 });
+      this.add({ shape: PUFF, p: feet.clone().addScaledVector(d, 0.25).setY(feet.y + 0.08), v: d.multiplyScalar((1.5 + power * 2.6) * rand(0.65, 1.2)).setY(rand(0.3, 0.8)), color: DUST, life: 0.25 + 0.15 * Math.min(1, power), size: [0.06, (0.12 + 0.13 * Math.min(1.4, power)) * rand(0.6, 1.4)], drag: 4.5 });
     }
     if (power > 1) this.add({ shape: RING, p: feet.clone().setY(feet.y + 0.06), color: hot(DUST, 1.2), life: 0.3, size: [0.3, 1.3 + power] });
   }
@@ -705,12 +705,13 @@ export class Fx {
     const tint = SUITS.wraith.color;
     this.add({ shape: HALO, light: true, p: mid, color: hot(tint, 1.6), life: 0.3, size: hides ? [tall * 0.65, 0.1] : [0.2, tall * 0.55] });
     // Slices as tall as the body, each gone at its own moment
-    for (let i = 0; i < 11; i++) {
+    for (let i = 0; i < 12; i++) {
       const a = i * 2.4;
-      const p = new THREE.Vector3(mid.x + Math.cos(a) * 0.65, mid.y + (hides ? -1 : 1) * tall * rand(0.3, 0.55), mid.z + Math.sin(a) * 0.65);
-      this.add({ shape: SPIKE, p, v: new THREE.Vector3(0, (hides ? 1 : -1) * rand(20, 30), 0), color: hot(i % 3 ? 0x8a3dff : 0xe6c8ff, 1), life: rand(0.2, 0.4), size: [0.13, 0.03], length: tall * rand(0.6, 0.95), drag: 8, wait: rand(0, 0.06) });
+      const d = 0.16 * Math.sqrt(i + 1);
+      const p = new THREE.Vector3(mid.x + Math.cos(a) * d, mid.y + tall * rand(-0.5, 0.35), mid.z + Math.sin(a) * d);
+      this.add({ shape: SPIKE, p, v: new THREE.Vector3(0, (hides ? 1 : -1) * rand(6, 16), 0), color: hot(i % 4 ? 0x7a2dff : 0xc79aff, 1), life: rand(0.16, 0.34), size: [0.1, 0.02], length: tall * rand(0.25, 0.55), drag: 8, wait: rand(0, 0.08) });
     }
-    if (hides) for (let i = 0; i < 6; i++) this.add({ shape: PUFF, p: mid.clone().addScaledVector(sphere(), 0.7), v: sphere().multiplyScalar(1.2).setY(0.8), color: new THREE.Color(0.3, 0.17, 0.5), life: rand(0.35, 0.6), size: [0.34, 0.12], drag: 2 });
+    if (hides) for (let i = 0; i < 7; i++) this.add({ shape: PUFF, p: mid.clone().add(new THREE.Vector3(rand(-0.4, 0.4), tall * (i / 6 - 0.5) * 0.9, rand(-0.4, 0.4))), v: sphere().multiplyScalar(0.9).setY(rand(0.4, 1.6)), color: new THREE.Color(0.3, 0.17, 0.5), life: rand(0.3, 0.55), size: [rand(0.4, 0.75), 0.15], drag: 2 });
   }
 
   /** Every suit leaves its dash behind in its own way. */
@@ -840,7 +841,7 @@ export class Fx {
     this.shake = Math.max(0, this.shake - dt * (0.6 + this.shake * 1.6));
     this.clock += dt;
     if (this.flying === rockets) this.watch(dt);
-    this.wakes();
+    this.wakes(dt);
     for (const l of this.lights) {
       l.age += dt;
       const k = Math.max(0, 1 - l.age / l.life);
@@ -861,7 +862,9 @@ export class Fx {
   }
 
   /** What flies leaves a wake: flame and smoke for a rocket, a thin line for a missile, a dotted arc for what is thrown. */
-  private wakes() {
+  private wakes(dt: number) {
+    // Long enough for this picture and no other, or a fast rocket drags a row of them
+    const once = dt * 1.5;
     for (const r of this.flying) {
       const wake = this.smoked.get(r);
       // The first moment only tells where it starts
@@ -882,18 +885,18 @@ export class Fx {
         // Drawn afresh every frame, so it licks
         this.add({ shape: LINE, p: tail, v: back, color: hot(0xff6a1a, 5), life: 0.04, size: [0.2, 0.1], length: rand(1.5, 2.3) });
         this.add({ shape: LINE, p: tail, v: back, color: hot(0xffe0a0, 6), life: 0.04, size: [0.09, 0.04], length: rand(0.7, 1) });
-        this.add({ shape: FLASH, p: tail, color: hot(0xffa030, 1.5), life: 0.04, size: [0.3, 0.3] });
+        this.add({ shape: FLASH, p: tail, color: hot(0xffa030, 1.5), life: once, size: [0.3, 0.3] });
       } else if (r.kind === 1) {
         this.add({ shape: LINE, p: tail, v: back, color: hot(SUITS.kestrel.color, 4), life: 0.04, size: [0.09, 0.05], length: rand(0.8, 1.3) });
       } else {
         const tint = lift ? PROJ[r.kind].color : 0xff5a2a;
-        this.add({ shape: FLASH, p: r.pos, color: hot(tint, 1.5), life: 0.04, size: [lift ? 0.3 : 0.2, 0.3] });
+        this.add({ shape: FLASH, p: r.pos, color: hot(tint, 1.5), life: once, size: [lift ? 0.3 : 0.2, 0.3] });
       }
-      const gap = r.kind === 0 ? 0.8 : r.kind === 1 ? 1.1 : 0.75;
+      const gap = r.kind === 0 ? 0.5 : r.kind === 1 ? 1.1 : 0.75;
       if (len < gap) continue;
       for (let d = gap; d <= len; d += gap) {
         const p = last.clone().addScaledVector(step, d / len);
-        if (r.kind === 0) this.add({ shape: PUFF, p, v: sphere().multiplyScalar(0.7), color: SMOKE, warm: 1, life: rand(0.36, 0.6), size: [0.13, rand(0.26, 0.38)] });
+        if (r.kind === 0) this.add({ shape: PUFF, p, v: sphere().multiplyScalar(0.8), color: SMOKE, warm: 1, life: rand(0.25, 0.6), size: [0.14, rand(0.18, 0.46)] });
         else if (r.kind === 1) this.add({ shape: PUFF, p, v: sphere().multiplyScalar(0.5), color: DUST, life: rand(0.2, 0.34), size: [0.05, 0.13] });
         else if (lift) this.add({ shape: HALO, light: true, p, color: hot(PROJ[r.kind].color, 1.6), life: 0.32, size: [0.42, 0.06] });
         else this.add({ shape: PUFF, p, color: DUST, life: 0.34, size: [0.11, 0.05] });
