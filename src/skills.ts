@@ -1,6 +1,6 @@
 /** Suits: calling, losing, secondary fire and abilities. */
 import * as THREE from 'three';
-import { SUITS, SLUG, type SuitId } from './suits.ts';
+import { GAUNTLETS, SUIT_UP, SUITS, SLUG, type SuitId } from './suits.ts';
 import { me, arr, S } from './state.ts';
 import { fx } from './scene.ts';
 import { toast } from './hud.ts';
@@ -31,10 +31,19 @@ export function updateSkills(dt: number) {
   if (heavy && !wasHeavy) toast('HEAVY GROUND · GET OUT');
   wasHeavy = heavy;
   const def = SUITS[me.suit];
+  if (me.suitT < 1) {
+    const on = Math.min(dt / SUIT_UP, 1 - me.suitT);
+    me.suitT += on;
+    me.armor += def.armor * on;
+    if (me.suitT > 0.9999) {
+      me.suitT = 1;
+      toast(`${def.name.toUpperCase()} ONLINE`);
+    }
+  }
   const active = S.locked && !me.dead;
-  me.ads = active && me.suit === 'marine' && input.altHeld;
+  me.ads = active && (me.suit === 'marine' || me.suitT < GAUNTLETS) && input.altHeld;
 
-  if (active && input.altPressed && me.cd2 <= 0 && def.secondary.cd > 0 && !weaponsLocked()) {
+  if (active && input.altPressed && me.cd2 <= 0 && me.suitT >= 1 && def.secondary.cd > 0 && !weaponsLocked()) {
     me.cd2 = def.secondary.cd;
     if (me.suit === 'kestrel') {
       me.salvo = 4;
@@ -48,7 +57,7 @@ export function updateSkills(dt: number) {
       launch(3);
     }
   }
-  if (active && input.abilityPressed && me.cdE <= 0) {
+  if (active && input.abilityPressed && me.cdE <= 0 && me.suitT >= 1) {
     me.cdE = def.ability.cd;
     if (me.suit !== 'marine') play('ability', { kind: me.suit });
     if (me.suit === 'marine') {
@@ -75,7 +84,7 @@ export function updateSkills(dt: number) {
   input.abilityPressed = false;
 
   // Hold X to scrap the suit: you eject on foot and get back part of the charge for the armor that was left
-  if (active && me.suit !== 'marine' && keys.has('KeyX')) {
+  if (active && me.suit !== 'marine' && me.suitT >= 1 && keys.has('KeyX')) {
     me.ejectT += dt;
     if (me.ejectT >= 0.7) {
       const left = Math.max(0, me.armor / def.armor);
@@ -103,7 +112,7 @@ export function callSuit(id: SuitId) {
   if (me.dead || me.suit !== 'marine' || me.charge < 100) return;
   const def = SUITS[id];
   me.suit = id;
-  me.armor = def.armor;
+  me.suitT = me.armor = 0;
   me.energy = 100;
   me.charge = 0;
   me.cd2 = 0;
@@ -111,13 +120,13 @@ export function callSuit(id: SuitId) {
   showMySuit();
   suitFx(me.pos, 'drop', def.color);
   send('suitfx', { p: arr(me.pos), k: 'drop', c: def.color });
-  toast(`${def.name.toUpperCase()} ONLINE`);
 }
 
 export function loseSuit(announce: boolean) {
   if (me.suit === 'marine') return;
   const color = SUITS[me.suit].color;
   me.suit = 'marine';
+  me.suitT = 1;
   me.armor = 0;
   me.dashT = 0;
   me.charge = 0;

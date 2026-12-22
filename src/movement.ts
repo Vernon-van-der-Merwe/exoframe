@@ -90,7 +90,7 @@ export function updateMe(dt: number) {
           speed *= def.sprint;
           me.energy -= 16 * dt;
           me.thrusting = true;
-          me.move = 'boost';
+          me.move = 'cruise';
         }
       } else if (me.grounded) {
         speed *= def.sprint;

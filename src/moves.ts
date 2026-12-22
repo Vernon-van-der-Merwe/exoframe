@@ -1,36 +1,48 @@
 /**
  * What a fighter is doing right now, beyond walking and standing. Movement sets it, the room shares it, animation shows it.
- * Sent as a place in this list, so add new ones at the end. Sliding is not in here: that is `slideT`.
+ * Sent as a place in this list, so add new ones at the end. Sliding is `slideT` and putting on a suit is `suitT`: both can
+ * happen together with one of these.
  */
 export const MOVES = [
   'none',
-  /** on foot: running along a wall on this side, body tilted away from it, legs striding against it. Up to 1.3 s */
+  /** on foot: running along a wall on this side, body tilted away from it, legs striding against it. Up to 2 s */
   'wallLeft', 'wallRight',
-  /** on foot: pulling up over a ledge, hands first, facing the wall. Up to 0.3 s */
+  /** on foot: pulling up a wall towards its edge, facing it. Up to 0.3 s, then `mantle` */
   'climb',
-  /**
-   * Wraith dash, a 0.17 s burst; Kestrel flying flat out, body along the way it goes and banking into turns;
-   * Kestrel holding still in the air to shoot, upright; Gyre made light, drifting up or down with loose limbs
-   */
-  'dash', 'boost', 'hover', 'float',
+  /** in a suit, on the ground or in the air: a short burst any way, seldom the way it faces. 0.15 to 0.25 s */
+  'dash',
+  /** in a suit: flying flat out where it looks, head first and banking into turns */
+  'cruise',
+  /** in a suit: hanging in the air on its thrusters, upright, free to shoot. Also while rising and drifting about slowly */
+  'hover',
+  /** Gyre out of flight: its own gravity lets it sink slowly, limbs loose */
+  'float',
   /** flying off a launch pad */
   'ride',
-  /** Kestrel: thrusters off but still fast, wings carrying it. Level body, arms free to shoot */
+  /** in a suit: leaving the ground or catching itself in mid-air, thrusters flaring. 0.3 s */
+  'takeoff',
+  /** in a suit: thrusters eased off but still fast, carried by its speed. Free to shoot */
   'glide',
-  /** Bastion: a 0.3 s thruster kick, flames down, body straight */
-  'burn',
-  /** Bastion: just came down hard, for 0.4 s. Knees deep, a fist or both feet driven into the floor */
-  'stomp',
-  /** Bastion: running with its full weight, shoulder first. Hard to push over and slow to turn */
+  /** in a suit: `cruise` pointed steeply down, gaining speed */
+  'dive',
+  /** in a suit: flaring to a stop in the air, feet forward */
+  'brake',
+  /** in a suit: thrusters cut on purpose, dropping feet first */
+  'drop',
+  /** Bastion: just hit the ground hard enough to shake it. 0.4 s */
+  'slam',
+  /** Bastion on the ground: running with its full weight, shoulder first, slow to turn */
   'charge',
-  /** Wraith: hanging on to a wall it dashed into, for under half a second, coiled to spring off. Faces any way */
-  'cling',
-  /** Gyre: made heavy, dropping like a stone. Tucked in, feet first */
-  'plunge',
-  /** Gyre: skating over the floor without steps, leaning into turns. Feet still and apart */
+  /** Gyre on the ground: skating over the floor without steps, leaning into turns */
   'drift',
-  /** on foot and Wraith: just pushed off a wall, for 0.25 s, one leg stretched back at it */
-  'kick',
+  /** on foot, and Wraith: just pushed off a wall. 0.25 s */
+  'wallKick',
+  /** on foot: the second jump. 0.3 s */
+  'doubleJump',
+  /** on foot: jumped out of a slide, long and low. 0.3 s */
+  'slideJump',
+  /** on foot: the last of a climb, over the edge and back to running. 0.2 s */
+  'mantle',
 ] as const;
 
 export type Move = (typeof MOVES)[number];

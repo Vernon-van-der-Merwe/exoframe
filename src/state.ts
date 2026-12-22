@@ -49,6 +49,8 @@ export const me = {
   yaw: 0,
   pitch: 0,
   suit: 'marine' as SuitId,
+  /** how much of the suit is on, from 0 when called to 1, where it stays */
+  suitT: 1,
   hp: 100,
   armor: 0,
   energy: 100,
@@ -112,6 +114,11 @@ export interface Remote {
   /** above 0 while sliding */
   slideT: number;
   move: Move;
+  /** how much of the suit is on, 0 to 1, and how much armour is left, 0 to 1 */
+  suitT: number;
+  armor01: number;
+  /** above 0 while Overdrive is on */
+  overT: number;
   dead: boolean;
   seen: boolean;
   protected: boolean;
