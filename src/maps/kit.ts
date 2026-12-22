@@ -9,10 +9,20 @@ export interface Box {
   glow: number;
 }
 
-type Spot = [x: number, y: number, z: number];
+export type Spot = [x: number, y: number, z: number];
 
 /** An opening in a wall: its middle along the wall, width, height, and how far the sill is above the wall's foot. */
 export type Gap = [mid: number, width: number, height: number, sill?: number];
+
+/** Openings per side of a building: n and s run along x, w and e along z. */
+export type Sides = { n?: Gap[] | null; s?: Gap[] | null; w?: Gap[] | null; e?: Gap[] | null };
+
+/** A launch pad: stepping on it throws you in an arc that peaks at height "apex" and comes down at "to". */
+export interface Pad {
+  at: Spot;
+  to: Spot;
+  apex: number;
+}
 
 export interface MapDef {
   id: string;
@@ -24,8 +34,12 @@ export interface MapDef {
   boxes: Box[];
   /** x, z on the floor; at least 8, spread out */
   spawns: [number, number][];
+  /** launch pads, for getting about on foot */
+  pads: Pad[];
   /** where bots wander, as standable spots */
   places: Spot[];
+  /** high spots only a flyer gets to, for bots that can fly */
+  perches: Spot[];
   /** power core: a square zone charging the suit of whoever holds it alone on foot */
   core: { x: number; z: number; half: number; floor: number; top: number; spots: Spot[] };
   /** practice drones shown in warm-up */
@@ -110,6 +124,23 @@ export function kit() {
     part(done, b, y0, y1);
   }
 
+  /**
+   * Four walls with openings, listed per side; a side that is null is left out. The bounds are the outer faces.
+   * The top is open; put a slab on it for a roof.
+   */
+  function room(x0: number, x1: number, z0: number, z1: number, y0: number, y1: number, gaps: Sides, color?: number, glow?: number, t = 0.5) {
+    if (gaps.n !== null) wall('x', z0 + t / 2, x0, x1, y0, y1, gaps.n, color, glow, t);
+    if (gaps.s !== null) wall('x', z1 - t / 2, x0, x1, y0, y1, gaps.s, color, glow, t);
+    if (gaps.w !== null) wall('z', x0 + t / 2, z0 + t, z1 - t, y0, y1, gaps.w, color, glow, t);
+    if (gaps.e !== null) wall('z', x1 - t / 2, z0 + t, z1 - t, y0, y1, gaps.e, color, glow, t);
+  }
+
+  /** A tall building: a lobby you can walk through, and solid above it up to its roof. */
+  function highrise(x0: number, x1: number, z0: number, z1: number, h: number, gaps: Sides, color?: number, glow?: number, lobby = 4.6) {
+    room(x0, x1, z0, z1, 0, lobby, gaps, color, glow);
+    block(x0, x1, z0, z1, lobby, h, color, glow);
+  }
+
   /** A flat floor or roof with its top at y, and room for one rectangular hole. */
   function slab(x0: number, x1: number, z0: number, z1: number, y: number, hole?: [x0: number, x1: number, z0: number, z1: number], color?: number, glow?: number, t = 0.4) {
     if (!hole) return block(x0, x1, z0, z1, y - t, y, color, glow);
@@ -133,7 +164,7 @@ export function kit() {
     }
   }
 
-  return { boxes, add, walls, building, container, block, wall, slab, steps };
+  return { boxes, add, walls, building, container, block, wall, room, highrise, slab, steps };
 }
 
 /**
@@ -147,3 +178,7 @@ export const turned = (boxes: Box[], paint: Record<number, number> = {}): Box[] 
     min: [-b.max[0], b.min[1], -b.max[2]],
     max: [-b.min[0], b.max[1], -b.min[2]],
   }));
+
+/** Spots together with the same ones turned half a turn. */
+export const both = (list: Spot[]): Spot[] => list.flatMap(([x, y, z]): Spot[] => [[x, y, z], [-x, y, -z]]);
+export const bothPads = (list: Pad[]): Pad[] => list.flatMap((p) => [p, { ...p, at: both([p.at])[1], to: both([p.to])[1] }]);

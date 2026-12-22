@@ -1,6 +1,6 @@
 /** Draws the loaded map: clad surfaces, light strips, the power core and the sky beyond the walls. */
 import * as THREE from 'three';
-import { boxes, current, type Box } from './world.ts';
+import { boxes, boxesNear, current, type Box } from './world.ts';
 import { bakeLight, type Face, type Lamp } from './bake.ts';
 import { buildSky, free, lift, type Look, type Sky } from './sky.ts';
 import { noiseTexture, painted, seeded, sheets, type Sheet } from './textures.ts';
@@ -39,7 +39,7 @@ function side(b: Box, i: number) {
 }
 
 const inside = (p: THREE.Vector3, skip?: Box) =>
-  p.y < 0 || boxes.some((b) => b !== skip && p.x > b.min.x && p.x < b.max.x && p.y > b.min.y && p.y < b.max.y && p.z > b.min.z && p.z < b.max.z);
+  p.y < 0 || boxesNear(p).some((b) => b !== skip && p.x > b.min.x && p.x < b.max.x && p.y > b.min.y && p.y < b.max.y && p.z > b.min.z && p.z < b.max.z);
 
 /** Adds rounded edges, dirt near the floor and large-scale colour changes to a tiled sheet. */
 function clad(sheet: Sheet, light: { lightMap: THREE.Texture; aoMap: THREE.Texture }) {
@@ -365,7 +365,7 @@ function powerCore(look: Look) {
       (from + to) / 2,
       `float edge = abs(dot(normalize(n), normalize(e)));
        float flow = texture2D(noise, vec2(p.x * 2., p.y * 1.2 - time * .22)).r * .6 + texture2D(noise, vec2(p.x * 5., p.y * 3. - time * .5)).g * .4;
-       a = pow(edge, 2.5) * (.35 + flow) * ${strength.toFixed(2)} * smoothstep(0., .04, p.y) * pow(1. - p.y, 1.3);`,
+       a = pow(edge, 2.5) * (.35 + flow) * ${strength.toFixed(2)} * smoothstep(0., .04, p.y) * pow(max(0., 1. - p.y), 1.3);`,
     );
   column(0.95, y - 1.7, y + 46, 0.5);
   column(0.3, y - 1.7, y + 46, 1.3);

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { MAPS } from './maps/index.ts';
-import type { MapDef } from './maps/kit.ts';
+import type { MapDef, Pad } from './maps/kit.ts';
 
 /** The loaded arena: its collision boxes, spawns and core. */
 
@@ -25,7 +25,37 @@ export let boxes: Box[] = [];
 export function loadMap(id: string) {
   current = MAPS.find((m) => m.id === id) ?? MAPS[0];
   boxes = current.boxes.map((b) => ({ ...b, min: new THREE.Vector3(...b.min), max: new THREE.Vector3(...b.max) }));
+  taken = [];
+  cells = Math.ceil((current.half * 2 + 8) / CELL);
+  around = Array.from({ length: cells * cells }, () => []);
+  crossed = Array.from({ length: cells * cells }, () => []);
+  boxes.forEach((b, i) => {
+    file(around, b, REACH, b);
+    file(crossed, b, 0, i);
+  });
+  rayed = new Uint32Array(boxes.length);
 }
+
+// Boxes by square of floor, so that moving and shooting only look at what is close by
+const CELL = 6;
+/** The furthest someone moves in one step, plus their own size. */
+const REACH = 1.5;
+let cells = 0;
+/** boxes within reach of anyone standing in each square */
+let around: Box[][] = [];
+/** which boxes are over each square itself, for shots passing through */
+let crossed: number[][] = [];
+const cellAt = (v: number) => Math.max(0, Math.min(cells - 1, Math.floor((v + current.half + 4) / CELL)));
+function file<T>(grid: T[][], b: Box, margin: number, item: T) {
+  for (let z = cellAt(b.min.z - margin); z <= cellAt(b.max.z + margin); z++)
+    for (let x = cellAt(b.min.x - margin); x <= cellAt(b.max.x + margin); x++) grid[z * cells + x].push(item);
+}
+/** Everything someone at this spot could touch. */
+export const boxesNear = (p: THREE.Vector3) => around[cellAt(p.z) * cells + cellAt(p.x)];
+/** the last ray that tried each box, so one spanning several squares is only tried once */
+let rayed = new Uint32Array();
+let rays = 0;
+let taken: [number, number][] = [];
 loadMap(MAPS[0].id);
 
 /** The power core: standing here alone on foot charges your suit quickly. */
@@ -34,22 +64,53 @@ export function inCore(p: THREE.Vector3) {
   return Math.abs(p.x - c.x) < c.half && Math.abs(p.z - c.z) < c.half && p.y > c.floor - 0.5 && p.y < c.top;
 }
 
-/** The last two spawns handed out, skipped so that people arriving together do not land on each other. */
-let taken: [number, number][] = [];
+/** How far from the nearest enemy people like to start: close enough to be back in a fight soon, too far to be shot at. */
+const FRESH = [30, 46];
 
-/** A random pick among the three free spawn points furthest from any enemy. */
+/**
+ * A random pick among the three best spawn points: out of every enemy's sight and a short run from the nearest one.
+ * The last two handed out are skipped, so that people arriving together do not land on each other.
+ */
 export function pickSpawn(enemies: THREE.Vector3[]): [number, number] {
-  const spot = freeSpawn(enemies);
+  const free = current.spawns.filter((s) => !taken.includes(s));
+  const cost = new Map<[number, number], number>();
+  for (const s of free) {
+    const eye = new THREE.Vector3(s[0], 1.6, s[1]);
+    let near = Infinity;
+    let seen = 0;
+    for (const e of enemies) {
+      const d = new THREE.Vector3(e.x - eye.x, e.y + 1.5 - eye.y, e.z - eye.z);
+      const far = d.length();
+      near = Math.min(near, far);
+      if (rayWorld(eye, d.divideScalar(far || 1)) >= far) seen++;
+    }
+    const late = near === Infinity ? 0 : Math.max(0, near - FRESH[1]);
+    cost.set(s, Math.max(0, FRESH[0] - near) * 4 + late + seen * 40 + Math.random() * 12);
+  }
+  const spot = free.sort((a, b) => cost.get(a)! - cost.get(b)!)[Math.floor(Math.random() * 3)];
   taken = [spot, ...taken].slice(0, 2);
   return spot;
 }
 
-function freeSpawn(enemies: THREE.Vector3[]): [number, number] {
-  const spawns = current.spawns.filter((s) => !taken.includes(s));
-  if (!enemies.length) return spawns[Math.floor(Math.random() * spawns.length)];
-  const nearest = ([x, z]: [number, number]) => Math.min(...enemies.map((e) => Math.hypot(e.x - x, e.z - z)));
-  const best = [...spawns].sort((a, b) => nearest(b) - nearest(a));
-  return best[Math.floor(Math.random() * 3)];
+// ---- launch pads
+
+/** Half the width of a launch pad. */
+export const PAD = 1.3;
+
+/** The launch pad someone is standing on. */
+export const padAt = (p: THREE.Vector3) =>
+  current.pads.find(({ at }) => Math.abs(p.x - at[0]) < PAD && Math.abs(p.z - at[2]) < PAD && Math.abs(p.y - at[1]) < 0.1);
+
+/**
+ * Sets the speed that carries someone from here along the pad's arc, and says how many seconds the flight takes. Only
+ * gravity may act on them until then. "dt" is the frame time, so that slow computers land in the same place.
+ */
+export function launch(pad: Pad, p: THREE.Vector3, v: THREE.Vector3, dt = 0): number {
+  const [x, y, z] = pad.to;
+  const up = Math.sqrt(2 * GRAVITY * (pad.apex - p.y));
+  const seconds = up / GRAVITY + Math.sqrt((2 * (pad.apex - y)) / GRAVITY);
+  v.set((x - p.x) / seconds, up + (GRAVITY * dt) / 2, (z - p.z) / seconds);
+  return seconds;
 }
 
 function overlaps(p: THREE.Vector3, b: Box) {
@@ -72,7 +133,7 @@ const EPS = 0.001;
 export const contact = { wall: false, nx: 0, nz: 0, top: 0, step: 0 };
 
 /** Lifts someone on the ground onto whatever low steps they just walked into. */
-function stepUp(p: THREE.Vector3) {
+function stepUp(p: THREE.Vector3, boxes: Box[]) {
   const from = p.y;
   let top = from;
   for (const b of boxes) if (overlaps(p, b)) top = Math.max(top, b.max.y);
@@ -83,7 +144,7 @@ function stepUp(p: THREE.Vector3) {
 }
 
 /** How high the ground right under someone is, if it is within a step of their feet. */
-function footing(p: THREE.Vector3) {
+function footing(p: THREE.Vector3, boxes: Box[]) {
   let top = p.y <= STEP_UP ? 0 : -Infinity;
   for (const b of boxes) {
     if (b.max.y > p.y + EPS || b.max.y < p.y - STEP_UP || b.max.y <= top) continue;
@@ -96,13 +157,22 @@ function footing(p: THREE.Vector3) {
 export function moveAndCollide(p: THREE.Vector3, v: THREE.Vector3, dt: number): boolean {
   contact.wall = false;
   contact.step = 0;
+  // Fast movers go in several short steps, so nobody passes through a wall or a floor
+  const parts = Math.ceil((Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) * dt) / 0.7) || 1;
+  let grounded = false;
+  for (let i = 0; i < parts; i++) grounded = move(p, v, dt / parts) || (grounded && v.y <= 0);
+  return grounded;
+}
+
+function move(p: THREE.Vector3, v: THREE.Vector3, dt: number): boolean {
+  const boxes = boxesNear(p);
   // Which way each push goes is settled before the first box stops the movement, or a second box would push back through
   const east = v.x > 0;
   const south = v.z > 0;
   const falling = v.y <= 0;
-  const walking = falling && p.y - footing(p) <= EPS;
+  const walking = falling && p.y - footing(p, boxes) <= EPS;
   p.x += v.x * dt;
-  if (walking) stepUp(p);
+  if (walking) stepUp(p, boxes);
   for (const b of boxes) {
     if (overlaps(p, b)) {
       contact.wall = true;
@@ -114,7 +184,7 @@ export function moveAndCollide(p: THREE.Vector3, v: THREE.Vector3, dt: number): 
     }
   }
   p.z += v.z * dt;
-  if (walking) stepUp(p);
+  if (walking) stepUp(p, boxes);
   for (const b of boxes) {
     if (overlaps(p, b)) {
       contact.wall = true;
@@ -138,7 +208,7 @@ export function moveAndCollide(p: THREE.Vector3, v: THREE.Vector3, dt: number): 
   let grounded = false;
   if (walking) {
     // Follow stairs down instead of flying off each one
-    const ground = footing(p);
+    const ground = footing(p, boxes);
     if (ground < p.y - EPS && ground > -Infinity) {
       contact.step += ground - p.y;
       p.y = ground;
@@ -204,9 +274,58 @@ export function rayBox(
 export function rayWorld(o: THREE.Vector3, d: THREE.Vector3): number {
   let best = Infinity;
   if (d.y < -1e-8 && o.y > 0) best = -o.y / d.y;
-  for (const b of boxes) {
-    const t = rayBox(o, d, b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z);
-    if (t < best) best = t;
+  if (++rays === 0xffffffff) {
+    rays = 1;
+    rayed.fill(0);
   }
-  return best;
+  // Walk the squares under the ray, nearest first, and stop once the next one is beyond the best hit
+  const edge = -current.half - 4;
+  let x = cellAt(o.x);
+  let z = cellAt(o.z);
+  const sx = d.x > 0 ? 1 : -1;
+  const sz = d.z > 0 ? 1 : -1;
+  const ix = 1 / d.x;
+  const iy = 1 / d.y;
+  const iz = 1 / d.z;
+  let tx = Math.abs(d.x) < 1e-9 ? Infinity : (edge + (x + (sx > 0 ? 1 : 0)) * CELL - o.x) * ix;
+  let tz = Math.abs(d.z) < 1e-9 ? Infinity : (edge + (z + (sz > 0 ? 1 : 0)) * CELL - o.z) * iz;
+  const dtx = Math.abs(CELL * ix);
+  const dtz = Math.abs(CELL * iz);
+  for (;;) {
+    for (const i of crossed[z * cells + x]) {
+      if (rayed[i] === rays) continue;
+      rayed[i] = rays;
+      const { min, max } = boxes[i];
+      let near = 0;
+      let far = best;
+      // A side the ray runs along gives infinities, or NaN right on its edge, which Math.min and max would spread
+      let a = (min.x - o.x) * ix;
+      let c = (max.x - o.x) * ix;
+      if (a > c) [a, c] = [c, a];
+      if (a > near) near = a;
+      if (c < far) far = c;
+      a = (min.y - o.y) * iy;
+      c = (max.y - o.y) * iy;
+      if (a > c) [a, c] = [c, a];
+      if (a > near) near = a;
+      if (c < far) far = c;
+      a = (min.z - o.z) * iz;
+      c = (max.z - o.z) * iz;
+      if (a > c) [a, c] = [c, a];
+      if (a > near) near = a;
+      if (c < far) far = c;
+      if (near <= far && near < best) best = near;
+    }
+    const next = Math.min(tx, tz);
+    if (next >= best || next === Infinity) return best;
+    if (tx < tz) {
+      x += sx;
+      tx += dtx;
+      if (x < 0 || x >= cells) return best;
+    } else {
+      z += sz;
+      tz += dtz;
+      if (z < 0 || z >= cells) return best;
+    }
+  }
 }

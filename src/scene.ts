@@ -56,6 +56,8 @@ export function showArena() {
   scene.background = arena.sky.background;
   scene.environment = arena.sky.environment;
   scene.environmentIntensity = 1.15;
+  // Haze starts further out in a bigger arena, so its far side stays readable
+  Object.assign(scene.fog!, { near: current.half * 0.75, far: current.half * 3.8 });
   scene.fog!.color.copy(arena.sky.fog);
   // Fit the shadows to the size of the map
   const r = current.half * 1.35;
@@ -83,7 +85,8 @@ export function applyQuality() {
   const low = settings.quality === 'low';
   post?.dispose();
   post = new Post(renderer, low);
-  sun.shadow.mapSize.setScalar(low ? 1024 : 2048);
+  // One map covers the whole arena: about 6 cm per point on high
+  sun.shadow.mapSize.setScalar(low ? 2048 : 4096);
   sun.shadow.map?.dispose();
   sun.shadow.map = null;
   fx.setQuality(low);

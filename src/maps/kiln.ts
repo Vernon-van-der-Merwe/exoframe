@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { kit, turned, type MapDef } from './kit.ts';
+import { both, bothPads, kit, turned, type MapDef, type Pad, type Sides } from './kit.ts';
 
 /**
  * A packed brickworks. The core lies on the floor of the firing hall in the middle, overlooked by a gallery and open to
- * the sky, so holding it means being shot at from above. Everything around it is built once and turned half a turn.
+ * the sky, so holding it means being shot at from above. The close, indoor middle is ringed by works on a larger scale: two
+ * flues to fly up through, aqueducts, silos and warehouses. Everything is built once and turned half a turn.
  */
 
 const BRICK = 0x7a4634;
@@ -18,8 +19,8 @@ const PAINT = { [PLASTER]: 0x8f7440, [TEAL]: 0xffd45e };
 
 const whole = kit();
 const part = kit();
-const half = 30;
-whole.walls(half, 12, 0x33262a, 0x6b4038);
+const half = 66;
+whole.walls(half, 18, 0x33262a, 0x6b4038);
 
 // ---- Firing hall: pit in the middle, gallery at 4 m, roof with a wide skylight at 8 m
 whole.slab(-9.5, 9.5, -9.5, 9.5, 4, [-6.5, 6.5, -6.5, 6.5], STEEL, EMBER);
@@ -75,7 +76,7 @@ part.block(14, 16, 14, 23, 0, 3.1, BRICK, EMBER);
 part.slab(14, 27, 14, 23, 3.5, undefined, BRICK, EMBER);
 part.steps(13, 24, '-z', 2, 0, 3.5, STEEL, EMBER);
 part.block(12, 14, 16, 18, 0, 3.5, STEEL, EMBER);
-part.block(17.5, 20.5, 19.5, 22.5, 3.5, 21, BRICK, EMBER);
+part.block(17.5, 20.5, 19.5, 22.5, 3.5, 32, BRICK, EMBER);
 part.block(22, 24, 15, 17, 3.5, 10, BRICK, EMBER);
 part.slab(18.8, 21.2, 8, 14, 4, undefined, STEEL, TEAL);
 
@@ -112,12 +113,127 @@ part.block(13, 29.5, -21.6, -20.4, 11, 11.8, STEEL, TEAL);
 part.block(21, 24, -22.5, -19.5, 6, 7.6, CLAY, TEAL);
 part.add(22.5, -21, 0.3, 0.3, 7.6, 3.4, STEEL, TEAL);
 
-// ---- Stubs that break up the long lanes along the edge
-part.block(28.9, 30, 3, 5, 0, 3, STEEL, EMBER);
-part.block(27, 28.1, -3, -1, 0, 3, STEEL, EMBER);
-part.block(0, 1, 27, 30, 0, 3.4, STEEL, EMBER);
-part.block(11, 12, 25, 28, 0, 3.4, STEEL, EMBER);
-part.block(-10, -9, 27, 30, 0, 3.4, STEEL, EMBER);
+// ---- Over the hall: two crane rails from flue to flue, with a load hanging from each
+part.block(-38, 38, 7.5, 9.5, 23, 24, STEEL, EMBER);
+part.block(-12, -8, 6.5, 10.5, 17, 21, CLAY, SAND);
+part.add(-10, 8.5, 0.4, 0.4, 21, 2, STEEL, EMBER);
+
+// ---- East: the great flue, a hollow shaft open to the sky, with arches to fly through and a ledge halfway up
+part.room(38, 58, -10, 10, 0, 13, { w: [[-3, 4, 3.4]], e: [[3, 3, 3]], n: [[48, 3, 3]], s: [[48, 3, 3]] }, BRICK, EMBER, 0.8);
+part.slab(38, 58, -10, 10, 13.6, [43, 53, -5, 5], STEEL, EMBER, 0.6);
+part.room(38, 58, -10, 10, 13.6, 28, { w: [[0, 8, 8]], e: [[0, 8, 8]], n: [[48, 6, 8, 3]], s: [[48, 6, 8, 3]] }, BRICK, EMBER, 0.8);
+part.room(38, 58, -10, 10, 28, 44, { w: [[-3, 6, 8, 2]], e: [[3, 6, 8, 2]], n: [[48, 8, 9, 3]], s: [[48, 8, 9, 3]] }, BRICK, EMBER, 0.8);
+part.block(40, 42, 5, 8, 0, 2.4, CLAY, SAND);
+part.block(53, 55, -7, -4, 0, 2.4, CLAY, SAND);
+part.block(54.5, 56, -9, -6, 13.6, 16, STEEL, EMBER);
+
+// ---- South: an aqueduct at 15 m on pillars, the clay yard in front of it and the glazing shed behind
+part.slab(-34, 38, 44, 48, 15, undefined, CLAY, SAND, 1.2);
+for (const x of [-32, -18, -4, 10, 24]) part.block(x - 1, x + 1, 44.8, 47.2, 0, 13.8, BRICK, SAND);
+part.block(-17, -5, 45.4, 46.6, 0, 3.4, BRICK, SAND);
+part.block(11, 23, 45.4, 46.6, 0, 3.4, BRICK, SAND);
+part.block(-2, 0, 44, 46, 15, 17.2, CLAY, SAND);
+part.block(22, 24, 46, 48, 15, 17.2, CLAY, SAND);
+part.block(-34, -20, 47.6, 48, 15, 16.1, CLAY, SAND);
+part.block(-6, -2, 30, 33, 0, 2.4, CLAY, SAND);
+part.block(5, 10, 34, 36, 0, 3.6, CLAY, SAND);
+part.block(14, 17, 29, 31, 0, 1.2, CLAY, SAND);
+part.container(20, 36, 7);
+part.block(-20, -17, 30, 36, 0, 3.6, CLAY, SAND);
+part.block(-29, -25, 33, 37, 0, 30, BRICK, EMBER);
+part.block(27, 29, 30, 38, 0, 3.4, STEEL, EMBER);
+part.block(5, 7, 28, 30, 0, 14, BRICK, EMBER);
+part.room(-20, 14, 52, 62, 0, 5.5, { n: [[-14, 3, 3], [-2, 4, 3.4], [9, 3, 3]], s: [[-8, 3, 3], [5, 3, 3]], w: [[57, 3, 3]], e: [[57, 3, 3]] }, PLASTER, SAND);
+part.wall('z', -5, 52.5, 61.5, 0, 5.5, [[55, 3, 3]], PLASTER, SAND);
+part.wall('z', 5, 52.5, 61.5, 0, 5.5, [[59, 3, 3]], PLASTER, SAND);
+part.slab(-20, 14, 52, 62, 6, [-13, -7, 55, 59], PLASTER, SAND, 0.5);
+part.block(-13, -11, 57, 59, 0, 1.2, CLAY, SAND);
+part.block(-11, -9, 57, 59, 0, 2.4, CLAY, SAND);
+part.block(-9, -7, 57, 59, 0, 3.6, CLAY, SAND);
+part.block(-7, -5.25, 57, 59, 0, 4.8, CLAY, SAND);
+part.block(-3, 6, 56.4, 57.6, 6, 14, PLASTER, SAND);
+part.block(20, 27, 54, 60, 0, 11, BRICK, EMBER);
+part.block(-32, -26, 53, 59, 0, 8, BRICK, EMBER);
+part.block(-31, -28, 54, 57, 8, 27, BRICK, EMBER);
+part.block(-24, -22.8, 62, 66, 0, 3.4, STEEL, EMBER);
+part.block(16, 17.2, 62, 66, 0, 3.4, STEEL, EMBER);
+part.block(-3, -1.8, 63.8, 66, 0, 3.4, STEEL, EMBER);
+
+// ---- South-east: silos on legs, with catwalks from roof to roof
+const under = (x: number, z: number): Sides => ({ n: [[x, 4.4, 3]], s: [[x, 4.4, 3]], w: [[z, 4.4, 3]], e: [[z, 4.4, 3]] });
+part.highrise(36, 44, 27, 35, 14, under(40, 31), STEEL, SAND, 3.4);
+part.block(50, 58, 27, 35, 0, 22, STEEL, SAND);
+part.highrise(38, 46, 42, 50, 15, under(42, 46), STEEL, SAND, 3.4);
+part.highrise(52, 60, 42, 50, 22, under(56, 46), STEEL, SAND, 3.4);
+part.block(44, 51, 55, 62, 0, 34, STEEL, SAND);
+part.block(39, 41, 35, 42, 13.6, 14, STEEL, TEAL);
+part.block(53, 55, 35, 42, 21.6, 22, STEEL, TEAL);
+part.block(38, 40, 28, 30, 14, 16.4, CLAY, SAND);
+part.block(57, 59, 46, 48, 22, 24.4, CLAY, SAND);
+part.block(47, 48.2, 36, 41, 0, 3, STEEL, SAND);
+part.block(33, 36, 55, 61, 0, 3.6, CLAY, SAND);
+part.block(56, 62, 55, 56.2, 0, 3.4, STEEL, SAND);
+part.block(61, 63.4, 36, 38, 0, 2.4, CLAY, SAND);
+
+// ---- East, either side of the flue: a store, beehive kilns with chimneys, and stubs along the outer lane
+part.room(42, 56, 14, 22, 0, 4, { n: [[45, 3, 2.8]], s: [[52, 3, 2.8]], w: [[18, 2.4, 2.8]], e: [[18, 2.4, 2.8]] }, PLASTER, TEAL);
+part.slab(42, 56, 14, 22, 4.4, undefined, PLASTER, TEAL);
+part.block(47, 52, 16, 20, 4.4, 11, PLASTER, TEAL);
+part.highrise(40, 48, -26, -16, 7, { n: [[44, 3, 3]], s: [[44, 3, 3]], e: [[-21, 3, 3]] }, BRICK, EMBER, 3.6);
+part.block(42.5, 45.5, -22.5, -19.5, 7, 25, BRICK, EMBER);
+part.highrise(54, 61, -30, -18, 9, { n: [[57, 3, 3]], w: [[-24, 3, 3]], e: [[-22, 3, 3]] }, BRICK, EMBER, 3.6);
+part.block(31, 33, -18, -13, 0, 3.4, STEEL, EMBER);
+part.block(33, 35, 11, 16, 0, 3.4, STEEL, EMBER);
+part.block(30, 34, 20, 23, 0, 2.4, CLAY, SAND);
+part.block(32, 34, 1, 4, 0, 1.2, CLAY, SAND);
+part.container(33, -26, 6);
+part.block(48, 51, -34.5, -32, 0, 2.6, CLAY, SAND);
+part.block(62, 66, -8, -6.8, 0, 3.4, STEEL, EMBER);
+part.block(58, 62, 6, 7.2, 0, 3.4, STEEL, EMBER);
+part.block(62, 66, 20, 21.2, 0, 3.4, STEEL, EMBER);
+
+// ---- North-east: a warehouse with a saw-tooth roof, open under every tooth
+part.wall('x', -61.7, 36, 62, 0, 8.4, [[45, 6, 5]], PLASTER, TEAL, 0.6);
+part.wall('x', -38.3, 36, 62, 0, 9, [[49, 10, 8]], PLASTER, TEAL, 0.6);
+part.wall('x', -38.3, 36, 62, 9, 18.4, [[43, 6, 6, 1], [55, 6, 6, 1]], PLASTER, TEAL, 0.6);
+for (const [x, door] of [[36.3, -58], [61.7, -56]]) {
+  part.wall('z', x, -61.4, -54, 0, 8.4, [[door, 3, 3]], PLASTER, TEAL, 0.6);
+  part.wall('z', x, -54, -46, 0, 13.4, [[-50, 6, 6, 6]], PLASTER, TEAL, 0.6);
+  part.wall('z', x, -46, -38.6, 0, 18.4, [[-42, 3, 3]], PLASTER, TEAL, 0.6);
+}
+part.slab(36, 62, -62, -54, 9, undefined, PLASTER, TEAL, 0.6);
+part.slab(36, 62, -54, -46, 14, undefined, PLASTER, TEAL, 0.6);
+part.slab(36, 62, -46, -38, 19, undefined, PLASTER, TEAL, 0.6);
+part.block(48, 50, -55, -54, 0, 8.4, STEEL, TEAL);
+part.block(48, 50, -47, -46, 0, 13.4, STEEL, TEAL);
+part.slab(52, 61.4, -61.4, -48, 5, undefined, STEEL, TEAL);
+part.steps(59.8, -39, '-z', 3.2, 0, 5, STEEL, TEAL);
+part.block(54, 57, -52, -50, 5, 6.2, CLAY, SAND);
+part.container(42, -50, 7);
+part.block(46, 49, -60, -58, 0, 2.4, CLAY, SAND);
+part.block(53, 55, -44, -42, 0, 1.2, CLAY, SAND);
+part.block(39, 42, -44, -41.5, 0, 3, CLAY, SAND);
+part.block(44, 47, -44, -41, 19, 21.4, STEEL, TEAL);
+part.block(64, 66, -44, -42.8, 0, 3.4, STEEL, EMBER);
+part.block(62, 64, -53, -51.8, 0, 3.4, STEEL, EMBER);
+
+const pads: Pad[] = [
+  // Lane to the workshop roof
+  { at: [32, 0, -3], to: [23, 8, 0], apex: 12 },
+  // Up the flue to its ledge, and out through its arch onto the hall
+  { at: [48, 0, 0], to: [40.6, 13.6, 0], apex: 18 },
+  { at: [41.5, 13.6, 2], to: [8.6, 8.4, 1], apex: 17 },
+  // Yard to the aqueduct, and from there onto the hall
+  { at: [-12, 0, 37], to: [-12, 15, 46], apex: 20 },
+  { at: [10, 15, 46], to: [1, 8.4, 8], apex: 19 },
+  // Silos: ground, first roof, second roof
+  { at: [47.5, 0, 32], to: [41, 14, 32], apex: 19 },
+  { at: [44, 15, 46], to: [55, 22, 45], apex: 26 },
+  // Warehouse: yard to the middle tooth, top tooth to the workshop roof
+  { at: [32, 0, -50], to: [40, 14, -50], apex: 19 },
+  { at: [58, 14, -51], to: [57, 19, -42], apex: 23 },
+  { at: [50, 19, -41], to: [23, 8, 0], apex: 24 },
+];
 
 // ---- Lamps, drawn only: centre, then size
 const LAMPS: [number, number, number, number, number, number, number][] = [
@@ -144,23 +260,24 @@ const LAMPS: [number, number, number, number, number, number, number][] = [
   [25, 3.07, 18.5, 0.2, 0.06, 8, EMBER],
   [-1, 3.07, 22, 6.5, 0.06, 0.25, SAND],
   [6.5, 3.07, 22, 5, 0.06, 0.25, SAND],
-  [19, 19.6, 21, 3.08, 0.35, 3.08, EMBER],
-  [19, 18.6, 21, 3.08, 0.15, 3.08, EMBER],
+  [19, 30.6, 21, 3.08, 0.35, 3.08, EMBER],
+  [19, 29.6, 21, 3.08, 0.15, 3.08, EMBER],
   [23, 9.5, 16, 2.08, 0.2, 2.08, EMBER],
   [23, 2.37, -26, 0.2, 0.06, 4, TEAL],
   [21.2, 11.1, -21, 15, 0.1, 1.24, TEAL],
 ];
 
-type Spot = [number, number, number];
-const both = (list: Spot[]): Spot[] => list.flatMap(([x, y, z]): Spot[] => [[x, y, z], [-x, y, -z]]);
-const spawnHalf: [number, number][] = [[29, 27], [6, 28], [-5, 28], [28, -28], [14, -28], [29, 0]];
+const spawnHalf: [number, number][] = [
+  [-38, 49], [54, 12], [18, 59], [-59, 23], [-26, 23], [24, 25], [-10, 54], [50, 39], [-42, 7], [-63, 4], [3, 35], [-42, 24], [0, 64],
+];
 
 export const kiln: MapDef = {
   id: 'kiln',
   name: 'Kiln',
   half,
-  ceiling: 32,
+  ceiling: 56,
   boxes: [...whole.boxes, ...part.boxes, ...turned(part.boxes, PAINT)],
+  pads: bothPads(pads),
   spawns: spawnHalf.flatMap(([x, z]): [number, number][] => [[x, z], [-x, -z]]),
   places: both([
     [19, 0, 0],
@@ -172,12 +289,33 @@ export const kiln: MapDef = {
     [8, 4, 6],
     [22, 0, -17],
     [13, 0, 0],
+    [23, 8, 0],
+    [8, 8.4, 0],
+    [48, 0, -4],
+    [40.5, 13.6, 0],
+    [-12, 15, 46],
+    [30, 15, 46],
+    [0, 0, 57],
+    [0, 0, 40],
+    [40, 14, 32],
+    [56, 22, 44],
+    [42, 0, 46],
+    [49, 0, 18],
+    [44, 0, -21],
+    [50, 0, -50],
+    [56, 5, -56],
+    [40, 14, -50],
+    [52, 19, -42],
   ]),
+  perches: both([[47, 34, 58], [54, 22, 30], [-27, 30, 35], [14, 24, 8.5], [44, 25, -21], [39, 19, -43], [-29.5, 27, 55.5], [23, 11, 57]]),
   core: { x: 0, z: 0, half: 4.2, floor: 0.4, top: 3.4, spots: [[0, 0.4, 0], [3, 0.4, -3], [-3, 0.4, 3], [3, 0.4, 0], [-3, 0.4, 0]] },
   drones: both([
     [13, 3, 8],
     [0, 10, 0],
     [20, 9, -18],
+    [48, 18, 0],
+    [0, 19, 40],
+    [34, 16, -44],
   ]),
   look: { sky: 0x1a0f16, floor: 0x3a2d2b, grid: [0x8a5236, 0x3d2a28], core: 0x4dffd2 },
   decorate(group) {
