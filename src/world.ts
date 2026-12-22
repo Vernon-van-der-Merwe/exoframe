@@ -15,6 +15,8 @@ export const GRAVITY = 24;
 /** Player collision half-width and height. */
 export const PR = 0.4;
 export const PH = 1.8;
+/** Steps up to this high are walked up and down without jumping. */
+export const STEP_UP = 0.55;
 
 /** The loaded map. Changes when the host picks another. */
 export let current: MapDef;
@@ -32,9 +34,18 @@ export function inCore(p: THREE.Vector3) {
   return Math.abs(p.x - c.x) < c.half && Math.abs(p.z - c.z) < c.half && p.y > c.floor - 0.5 && p.y < c.top;
 }
 
-/** A random pick among the three spawn points furthest from any enemy. */
+/** The last two spawns handed out, skipped so that people arriving together do not land on each other. */
+let taken: [number, number][] = [];
+
+/** A random pick among the three free spawn points furthest from any enemy. */
 export function pickSpawn(enemies: THREE.Vector3[]): [number, number] {
-  const spawns = current.spawns;
+  const spot = freeSpawn(enemies);
+  taken = [spot, ...taken].slice(0, 2);
+  return spot;
+}
+
+function freeSpawn(enemies: THREE.Vector3[]): [number, number] {
+  const spawns = current.spawns.filter((s) => !taken.includes(s));
   if (!enemies.length) return spawns[Math.floor(Math.random() * spawns.length)];
   const nearest = ([x, z]: [number, number]) => Math.min(...enemies.map((e) => Math.hypot(e.x - x, e.z - z)));
   const best = [...spawns].sort((a, b) => nearest(b) - nearest(a));
@@ -109,31 +120,63 @@ function overlaps(p: THREE.Vector3, b: Box) {
 
 const EPS = 0.001;
 
-/** Wall touched during the last moveAndCollide call: its outward normal and the height of its top. */
-export const contact = { wall: false, nx: 0, nz: 0, top: 0 };
+/**
+ * Wall touched during the last moveAndCollide call: its outward normal and the height of its top. "step" is how far
+ * that call moved the character up, or down when negative, to follow stairs.
+ */
+export const contact = { wall: false, nx: 0, nz: 0, top: 0, step: 0 };
+
+/** Lifts someone on the ground onto whatever low steps they just walked into. */
+function stepUp(p: THREE.Vector3) {
+  const from = p.y;
+  let top = from;
+  for (const b of boxes) if (overlaps(p, b)) top = Math.max(top, b.max.y);
+  if (top === from || top - from > STEP_UP) return;
+  p.y = top;
+  if (boxes.some((b) => overlaps(p, b))) p.y = from;
+  else contact.step += top - from;
+}
+
+/** How high the ground right under someone is, if it is within a step of their feet. */
+function footing(p: THREE.Vector3) {
+  let top = p.y <= STEP_UP ? 0 : -Infinity;
+  for (const b of boxes) {
+    if (b.max.y > p.y + EPS || b.max.y < p.y - STEP_UP || b.max.y <= top) continue;
+    if (p.x + PR > b.min.x && p.x - PR < b.max.x && p.z + PR > b.min.z && p.z - PR < b.max.z) top = b.max.y;
+  }
+  return top;
+}
 
 /** Moves `p` (feet position) by `v * dt`, resolving against the arena. Returns true when standing on something. */
 export function moveAndCollide(p: THREE.Vector3, v: THREE.Vector3, dt: number): boolean {
   contact.wall = false;
+  contact.step = 0;
+  // Which way each push goes is settled before the first box stops the movement, or a second box would push back through
+  const east = v.x > 0;
+  const south = v.z > 0;
+  const falling = v.y <= 0;
+  const walking = falling && p.y - footing(p) <= EPS;
   p.x += v.x * dt;
+  if (walking) stepUp(p);
   for (const b of boxes) {
     if (overlaps(p, b)) {
       contact.wall = true;
-      contact.nx = v.x > 0 ? -1 : 1;
+      contact.nx = east ? -1 : 1;
       contact.nz = 0;
       contact.top = b.max.y;
-      p.x = v.x > 0 ? b.min.x - PR - EPS : b.max.x + PR + EPS;
+      p.x = east ? b.min.x - PR - EPS : b.max.x + PR + EPS;
       v.x = 0;
     }
   }
   p.z += v.z * dt;
+  if (walking) stepUp(p);
   for (const b of boxes) {
     if (overlaps(p, b)) {
       contact.wall = true;
       contact.nx = 0;
-      contact.nz = v.z > 0 ? -1 : 1;
+      contact.nz = south ? -1 : 1;
       contact.top = b.max.y;
-      p.z = v.z > 0 ? b.min.z - PR - EPS : b.max.z + PR + EPS;
+      p.z = south ? b.min.z - PR - EPS : b.max.z + PR + EPS;
       v.z = 0;
     }
   }
@@ -148,10 +191,18 @@ export function moveAndCollide(p: THREE.Vector3, v: THREE.Vector3, dt: number): 
     v.z = 0;
   }
   let grounded = false;
+  if (walking) {
+    // Follow stairs down instead of flying off each one
+    const ground = footing(p);
+    if (ground < p.y - EPS && ground > -Infinity) {
+      contact.step += ground - p.y;
+      p.y = ground;
+    }
+  }
   p.y += v.y * dt;
   for (const b of boxes) {
     if (overlaps(p, b)) {
-      if (v.y <= 0) {
+      if (falling) {
         p.y = b.max.y;
         grounded = true;
       } else {

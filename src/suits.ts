@@ -161,7 +161,7 @@ export const KIT_INFO: Record<SuitId, KitEntry[]> = {
     { key: 'Space', name: 'Parkour', desc: 'Double jump, kick off walls, and climb any ledge you run at.' },
     { key: 'Shift / C', name: 'Sprint and slide', desc: 'Sprint, then slide for a burst of speed. Jump out of a slide to keep it.' },
     { key: 'Passive', name: 'Recover', desc: 'Health comes back after 5 seconds without being hit, in or out of a suit.' },
-    { key: '1 / 2 / 3', name: 'Call a suit', desc: 'Available when the charge bar is full. Kills fill it, and so does holding the core on the tower.' },
+    { key: '1 / 2 / 3', name: 'Call a suit', desc: 'Available when the charge bar is full. Kills fill it, and so does holding the power core.' },
   ],
   kestrel: [
     { key: 'Left click', name: 'Pulse repeater', desc: 'Fast, accurate energy rifle. Cannot fire while flying; shooting in the air makes you hover, which burns energy.' },

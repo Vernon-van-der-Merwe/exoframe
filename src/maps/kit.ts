@@ -11,6 +11,9 @@ export interface Box {
 
 type Spot = [x: number, y: number, z: number];
 
+/** An opening in a wall: its middle along the wall, width, height, and how far the sill is above the wall's foot. */
+export type Gap = [mid: number, width: number, height: number, sill?: number];
+
 export interface MapDef {
   id: string;
   name: string;
@@ -85,5 +88,62 @@ export function kit() {
     add(cx, cz, 3.3, len, 2.4, 0.3, 0x34403a, 0x3ddc84);
   }
 
-  return { boxes, add, walls, building, container };
+  /** A box given by its edges instead of its centre. */
+  function block(x0: number, x1: number, z0: number, z1: number, y0: number, y1: number, color?: number, glow?: number) {
+    add((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, y0, y1 - y0, color, glow);
+  }
+
+  /** A wall with doors and windows cut out, running from a to b along x or z. "at" is its centre line on the other axis. */
+  function wall(along: 'x' | 'z', at: number, a: number, b: number, y0: number, y1: number, gaps: Gap[] = [], color?: number, glow?: number, t = 0.5) {
+    const part = (from: number, to: number, low: number, high: number) => {
+      if (to - from < 0.01 || high - low < 0.01) return;
+      if (along === 'x') block(from, to, at - t / 2, at + t / 2, low, high, color, glow);
+      else block(at - t / 2, at + t / 2, from, to, low, high, color, glow);
+    };
+    let done = a;
+    for (const [mid, w, h, sill = 0] of [...gaps].sort((p, q) => p[0] - q[0])) {
+      part(done, mid - w / 2, y0, y1);
+      part(mid - w / 2, mid + w / 2, y0, y0 + sill);
+      part(mid - w / 2, mid + w / 2, y0 + sill + h, y1);
+      done = mid + w / 2;
+    }
+    part(done, b, y0, y1);
+  }
+
+  /** A flat floor or roof with its top at y, and room for one rectangular hole. */
+  function slab(x0: number, x1: number, z0: number, z1: number, y: number, hole?: [x0: number, x1: number, z0: number, z1: number], color?: number, glow?: number, t = 0.4) {
+    if (!hole) return block(x0, x1, z0, z1, y - t, y, color, glow);
+    const [hx0, hx1, hz0, hz1] = hole;
+    const strips = [[x0, x1, z0, hz0], [x0, x1, hz1, z1], [x0, hx0, hz0, hz1], [hx1, x1, hz0, hz1]];
+    for (const [a, b, c, d] of strips) if (b - a > 0.01 && d - c > 0.01) block(a, b, c, d, y - t, y, color, glow);
+  }
+
+  /**
+   * A ramp of half-metre steps, low enough to run up without jumping. The low end is at x, z. It climbs one step per
+   * metre and stops one step short of y1, so it meets a floor at that height.
+   */
+  function steps(x: number, z: number, dir: '+x' | '-x' | '+z' | '-z', width: number, y0: number, y1: number, color?: number, glow?: number) {
+    const s = dir[0] === '+' ? 1 : -1;
+    const n = Math.round((y1 - y0) / 0.5) - 1;
+    for (let i = 0; i < n; i++) {
+      const mid = s * (i + 0.5);
+      const h = (i + 1) * 0.5;
+      if (dir[1] === 'x') add(x + mid, z, 1, width, y0, h, color, glow);
+      else add(x, z + mid, width, 1, y0, h, color, glow);
+    }
+  }
+
+  return { boxes, add, walls, building, container, block, wall, slab, steps };
 }
+
+/**
+ * The same boxes turned half a turn around the middle, so both ends of an arena are equally good. "paint" swaps colours,
+ * so people can still tell the two ends apart.
+ */
+export const turned = (boxes: Box[], paint: Record<number, number> = {}): Box[] =>
+  boxes.map((b) => ({
+    color: paint[b.color] ?? b.color,
+    glow: paint[b.glow] ?? b.glow,
+    min: [-b.max[0], b.min[1], -b.max[2]],
+    max: [-b.min[0], b.max[1], -b.min[2]],
+  }));

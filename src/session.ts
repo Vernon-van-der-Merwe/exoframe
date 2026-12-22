@@ -168,11 +168,18 @@ export function tickMatch() {
 
 /** Loads another arena and starts a fresh round in it. */
 function switchMap(id: string) {
+  // A room can ask for a map this page does not have, when someone still has an older version open
+  if (!MAPS.some((m) => m.id === id)) return;
   loadMap(id);
   showArena();
   placeDrones();
   rockets.splice(0).forEach((r) => scene.remove(r.mesh));
-  if (hosting()) S.match = { ...S.match, phase: 'warmup', left: 0 };
+  if (hosting()) {
+    S.match = { ...S.match, phase: 'warmup', left: 0 };
+    if (S.online) setState('match', S.match, true);
+  }
+  // Where everyone stood in the last arena says nothing about this one
+  for (const r of remotes.values()) r.seen = false;
   bots.reset();
   respawn();
   if (!me.deployed) {
