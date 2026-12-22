@@ -224,13 +224,13 @@ kbd { font: 600 13px/1.4 var(--display); }
 @media (max-height: 560px) {
   .touch #score .row:nth-child(n + 5):not(.me) { display: none; }
   .touch #feed div:nth-child(n + 4) { display: none; }
-  .touch #info { width: min(720px, 94vw); padding: 12px 18px; }
-  .touch #info.on { display: grid; grid-template-columns: 1fr 1fr; gap: 0 22px; }
-  .touch #info h2 { font-size: 20px; }
-  .touch #info .role { margin: 0; align-self: center; font-size: 12px; }
-  .touch #info .entry { grid-template-columns: 62px 1fr; gap: 8px; padding: 4px 0; }
+  .touch #info { width: min(820px, 96vw); max-height: calc(100vh - 12px); padding: 8px 60px 8px 16px; columns: 3; column-gap: 16px; }
+  .touch #info h2 { font-size: 18px; column-span: all; }
+  .touch #info .role { display: none; }
+  .touch #info .entry { display: block; padding: 3px 0 4px; font-size: 11px; line-height: 1.22; break-inside: avoid; }
+  .touch #info .entry kbd { float: right; padding: 0 0 0 6px; }
   .touch #info .entry b { font-size: 13px; }
-  .touch #info :is(.entry span, .entry kbd) { font-size: 11px; line-height: 1.25; }
+  .touch #info :is(.entry span, .entry kbd) { font-size: 11px; line-height: 1.22; }
 }
 /* A tablet is held at its sides, and has room for more */
 @media (min-height: 561px) {
@@ -277,6 +277,8 @@ kbd { font: 600 13px/1.4 var(--display); }
 #menu .quiet:focus { color: var(--amber); }
 #menu footer { display: flex; align-items: center; gap: 10px; margin-top: 22px; }
 #menu footer .quiet:first-child { margin-left: -16px; }
+/* The page is there well before the game on a slow phone */
+.loading #menu nav { opacity: .3; pointer-events: none; }
 #note { min-height: 22px; margin: 16px 0 0 !important; color: var(--amber); }
 
 #menu .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 48px; }

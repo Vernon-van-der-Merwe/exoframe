@@ -61,7 +61,8 @@ function byCell<T>(half: number, items: T[], bounds: (t: T) => [number, number, 
   };
 }
 
-export function bakeLight(faces: Face[], boxes: Box[], lamps: Lamp[], half: number) {
+/** `detail` is a share of the usual points along each side: half of them takes a quarter of the time. */
+export function bakeLight(faces: Face[], boxes: Box[], lamps: Lamp[], half: number, detail = 1) {
   // Pack the faces in rows, tallest first
   let x = 0;
   let y = 0;
@@ -69,7 +70,7 @@ export function bakeLight(faces: Face[], boxes: Box[], lamps: Lamp[], half: numb
   const spots = new Map<Face, [number, number, number, number]>();
   const texels = (m: number, fine: number) => Math.min(WIDTH, Math.max(2, Math.ceil(m * fine) + 1));
   for (const f of [...faces].sort((a, b) => b.h - a.h)) {
-    const fine = Math.min(f.o.y, f.o.y + f.v.y * f.h) > HIGH || (f.v.y && f.h > HIGH) ? PER_METRE / 2 : PER_METRE;
+    const fine = Math.min(f.o.y, f.o.y + f.v.y * f.h) > HIGH || (f.v.y && f.h > HIGH) ? (PER_METRE * detail) / 2 : PER_METRE * detail;
     const w = texels(f.w, fine);
     const h = texels(f.h, fine);
     if (x + w > WIDTH) {

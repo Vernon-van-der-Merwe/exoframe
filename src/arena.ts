@@ -413,12 +413,12 @@ function dust(half: number, look: Look) {
   return { m, time };
 }
 
-export function buildArena(renderer: THREE.WebGLRenderer): Arena {
+export function buildArena(renderer: THREE.WebGLRenderer, detail = 1): Arena {
   const { half, look } = current;
   const group = new THREE.Group();
   const faces = surfaces(look, half);
   const strips = dress(half, look);
-  const light = bakeLight(faces, boxes, strips.lamps, half);
+  const light = bakeLight(faces, boxes, strips.lamps, half, detail);
   const s = sheets();
   const mats = { wall: clad(s.wall, light), deck: clad(s.deck, light), crate: clad(s.crate, light) };
   group.add(...meshes(faces, mats), strips.mesh(), ...wallNumbers(half, look));

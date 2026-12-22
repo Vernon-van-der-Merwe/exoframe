@@ -11,6 +11,9 @@ export const canvas = document.getElementById('game') as HTMLCanvasElement;
 
 export const renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance' });
 
+// Asking every shader for its error messages makes the first picture slow, and only helps while developing
+renderer.debug.checkShaderErrors = import.meta.env.DEV;
+
 renderer.shadowMap.enabled = true;
 
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -54,7 +57,8 @@ let arena: Arena | undefined;
 export function showArena() {
   arena?.dispose();
   fx.newMap();
-  arena = buildArena(renderer);
+  // Working out the light takes a phone several seconds at full detail
+  arena = buildArena(renderer, handheld ? 0.5 : 1);
   scene.add(arena.group);
   scene.background = arena.sky.background;
   scene.environment = arena.sky.environment;

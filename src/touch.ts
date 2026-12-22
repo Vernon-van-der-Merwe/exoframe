@@ -90,8 +90,10 @@ addEventListener('pagehide', away);
 document.addEventListener('fullscreenchange', () => !document.fullscreenElement && away());
 document.addEventListener('visibilitychange', () => document.hidden && away());
 document.addEventListener('pointerlockchange', () => {
+  if (!captured()) return;
   // The mouse took over
-  if (captured()) wanted = false;
+  wanted = false;
+  dress();
 });
 
 // ---- buttons

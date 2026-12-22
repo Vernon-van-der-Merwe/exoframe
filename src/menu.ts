@@ -189,6 +189,7 @@ function drawColors() {
 
 /** Decides what the page opens on. */
 export function startMenu() {
+  document.body.classList.remove('loading');
   drawColors();
   const failed = note(TRYING);
   const join = location.hash.includes('r=R') ? readCode(location.hash) : note(JOIN);
