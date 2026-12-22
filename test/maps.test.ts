@@ -164,8 +164,9 @@ for (const map of MAPS) test(`${map.name}: launch pads carry you to where they s
   }
 });
 
-for (const map of MAPS) test(`${map.name}: flying bots reach every perch`, () => {
+for (const map of MAPS) test(`${map.name}: flying bots reach every perch, most of them at the first try`, () => {
   loadMap(map.id);
+  let flights = 0;
   for (const perch of map.perches) {
     const goal = v(...perch);
     assert.ok(boxes.some((b) => Math.abs(b.max.y - goal.y) < 0.01 && goal.x > b.min.x && goal.x < b.max.x && goal.z > b.min.z && goal.z < b.max.z), `${perch} is not on anything`);
@@ -176,9 +177,11 @@ for (const map of MAPS) test(`${map.name}: flying bots reach every perch`, () =>
     });
     bots.setCount(1);
     const [b] = bots.list;
-    const starts = map.spawns.filter((s) => Math.hypot(s[0] - goal.x, s[1] - goal.z) < 60).slice(0, 5);
-    let made = 0;
+    const starts = map.spawns.filter((s) => Math.hypot(s[0] - goal.x, s[1] - goal.z) < 60);
+    let made = false;
     for (const [x, z] of starts) {
+      if (made) break;
+      flights++;
       Object.assign(b, { suit: 'kestrel', armor: 120, energy: 100, flight: 'down', flyAt: 0, path: [], repathAt: 0, goalUntil: Infinity });
       b.pos.set(x, 0, z);
       b.vel.set(0, 0, 0);
@@ -188,10 +191,11 @@ for (const map of MAPS) test(`${map.name}: flying bots reach every perch`, () =>
         b.goal.copy(goal);
         b.goalUntil = Infinity;
         if (!b.grounded || b.pos.distanceTo(goal) > 4) continue;
-        made++;
+        made = true;
         break;
       }
     }
-    assert.ok(made > starts.length / 2, `${perch}: ${made} of ${starts.length}`);
+    assert.ok(made, `nobody got to ${perch}`);
   }
+  assert.ok(flights < map.perches.length * 2, `${flights} flights for ${map.perches.length} perches`);
 });

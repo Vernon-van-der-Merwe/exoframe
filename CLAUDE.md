@@ -17,7 +17,8 @@ Browser arena shooter: fight on foot, earn a mech suit, lose it, keep fighting. 
 | `src/models.ts`, `src/rig.ts`, `src/animate.ts` | Character models; armour shapes and skeletons; posing them each frame from how a fighter moves |
 | `src/fighters.ts` | Other players, bots and drones as drawn here |
 | `src/bots.ts`, `src/nav.ts` | Bot brains; walkable grid built from the loaded map |
-| `src/world.ts`, `src/maps/` | Collision and spawns; one file per map, registered in `maps/index.ts` |
+| `src/world.ts`, `src/maps/` | Collision, spawns and launch pad flights; one file per map, registered in `maps/index.ts` |
+| `src/pads.ts` | Launch pads as seen and heard |
 | `src/arena.ts`, `src/bake.ts`, `src/sky.ts`, `src/textures.ts` | Draws any map from its data: surfaces and strips, baked light, sky and skyline, textures |
 | `src/scene.ts`, `src/post.ts` | Renderer, lights and quality; the comic-page look (ink, dots, outlines on fighters) |
 | `src/view.ts`, `src/gun.ts` | Camera feel and recoil; first-person gun model |
@@ -44,6 +45,7 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `node playtest/maps.mjs [solo|room]` switches arenas before and during a round, with a guest and a late joiner
 - `node playtest/look.mjs map folder [x,y,z,yaw,pitch ...]` takes pictures of an empty arena from above and at eye height
 - `node playtest/soundfight.mjs` measures a real fight, `sound.mjs [folder]` and `soundpage.mjs` every sound. Listen with `npx vite --open /playtest/sounds.html`
+- `node playtest/pads.mjs [map] [folder]` rides every launch pad of an arena and flies the Kestrel over it
 - `node playtest/gyre.mjs` checks the Gyre's shove and heavy ground reach another player
 - `node playtest/models.mjs <folder>` takes pictures of every character in every pose
 - `node playtest/balance.mjs [runs] [bots] [difficulty]` compares the suits over many bot matches

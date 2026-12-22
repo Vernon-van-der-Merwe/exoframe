@@ -274,8 +274,9 @@ export function updateMenu(dt: number) {
   watchProfile();
   if (me.deployed) return;
   angle += dt * 0.035;
-  const from = current.half * 0.8;
-  const height = Math.min(current.ceiling - 3, 21);
+  // Above every roof, so the view never passes through a building
+  const from = current.half * 0.85;
+  const height = current.ceiling - 6;
   me.pos.set(Math.sin(angle) * from, height, Math.cos(angle) * from);
   // Aim left of the middle, so the middle of the arena shows beside the menu
   me.yaw = angle + 0.3;

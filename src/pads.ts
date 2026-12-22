@@ -10,7 +10,7 @@ const COLOR = new THREE.Color(0x9dff57);
 const DARK = new THREE.Color(0x1d2a18);
 const ARROWS = 3;
 /** Sparks per pad, spread over the first part of the arc. */
-const SPARKS = 7;
+const SPARKS = 9;
 const SHOWN = 0.32;
 
 interface Shown {
@@ -113,7 +113,7 @@ export function updatePads(dt: number) {
       const t = part * s.seconds;
       p.set(at.x + v.x * t, at.y + 0.1 + v.y * t - (GRAVITY * t * t) / 2, at.z + v.z * t);
       const fade = 1 - part / SHOWN;
-      sparks.setMatrixAt(i * SPARKS + k, m.compose(p, q, size.setScalar(0.05 + 0.17 * fade * (1 + s.flash))));
+      sparks.setMatrixAt(i * SPARKS + k, m.compose(p, q, size.setScalar(0.03 + 0.09 * fade * (1 + s.flash))));
       sparks.setColorAt(i * SPARKS + k, tint.copy(COLOR).multiplyScalar(0.4 + 0.6 * fade));
     }
   });

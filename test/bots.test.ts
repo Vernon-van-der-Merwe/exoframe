@@ -33,7 +33,7 @@ for (const map of MAPS) test(`${map.name}: a bot match is lively, and nobody get
   const r = simulate(4, 480);
   assert.ok(r.kills > 15, `kills ${r.kills}`);
   assert.ok(r.suits > 5, `suits ${r.suits}`);
-  assert.ok(r.core > 1, `core seconds ${r.core}`);
+  assert.ok(r.core > 15, `core seconds ${r.core}`);
   assert.ok(r.bySuit.gyre.called === 0 || r.fields > 0, 'Gyre bots never set off their heavy ground');
   assert.ok(r.stuck < Math.max(3, r.moving * 0.1), `stuck ${r.stuck}/${r.moving}`);
 });
