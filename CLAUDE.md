@@ -70,6 +70,7 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `node playtest/pads.mjs [map] [folder]` rides every launch pad of an arena and flies the Kestrel over it
 - `node playtest/flow.mjs [map] [runs]` lets thousands of pretend people and suits loose on an arena, without a browser, and counts what stops them
 - `node playtest/moves.mjs [folder]` does every move with real keys and measures it; `node playtest/seen.mjs` checks how a fast mover looks to someone else, and that shots at it count
+- `node playtest/feel.mjs [folder]` checks what moving looks like through the camera, keys held through a pause, and running out of energy in the air
 - `node playtest/duel.mjs [folder]` checks that two screens agree on rounds, reloads, damage from behind, charge and broken suits
 - `node playtest/gyre.mjs` checks the Gyre's shove and heavy ground reach another player
 - `node playtest/lag.mjs [url]` measures how far the picture trails the mouse at growing loads

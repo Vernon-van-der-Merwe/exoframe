@@ -26,6 +26,11 @@ const seen = (after = 0) =>
     return out;
   }, after);
 const n = (v) => v.toFixed(2);
+/** Back in control after a pause. Browsers give the mouse back only after about a second. */
+const resume = async () => {
+  await p.click('[data-do=resume]');
+  await p.waitForFunction(() => exo.S.locked && !exo.S.paused, null, { timeout: 5000 });
+};
 const motion = (k) => p.evaluate(async (k) => void ((await import('/src/state.ts')).settings.motion = k), k);
 try {
   await p.goto(`${site.url}?dev&offline&kills=500`);
@@ -66,8 +71,7 @@ try {
   await wait(500);
   await escape(p);
   await wait(400);
-  await p.click('[data-do=resume]');
-  await p.waitForFunction(async () => (await import('/src/state.ts')).S.locked, null, { timeout: 5000 });
+  await resume();
   await place(82, 0, -78, Math.PI);
   await wait(700);
   const after = await seen();
@@ -76,8 +80,7 @@ try {
   await escape(p);
   await wait(300);
   await keys.up('ShiftLeft');
-  await p.click('[data-do=resume]');
-  await wait(1200);
+  await resume();
   await place(82, 0, -78, Math.PI);
   await wait(500);
   check((await seen()).speed[1] < 0.1, 'and stands still when they were let go of meanwhile');
