@@ -445,8 +445,3 @@ body:not(.touch) .fingers, body:not(.touch, .gamepad) .thumbs, .touch .mouse { d
 .gamepad.touch .card { flex: none; margin: 0; padding: 3px 7px 4px; border-top-width: 2px; font-size: 0; background: rgba(14, 18, 26, .5) !important; }
 .gamepad.touch .card b { display: inline; font-size: 11px; }
 .gamepad.touch .card kbd { float: none; margin-right: 5px; padding: 0 4px; font-size: 11px; }
-
-/* Playroom's own notice covers the whole page. The menu says the same in our words */
-#full-room-popup {
-  display: none !important;
-}
