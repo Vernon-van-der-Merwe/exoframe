@@ -1,6 +1,6 @@
 /** Playroom connection and messages between players. */
 import { SUIT_ORDER } from './suits.ts';
-import { insertCoin, onPlayerJoin, myPlayer, RPC, getRoomCode, getState, type PlayerState } from 'playroomkit';
+import { insertCoin, onPlayerJoin, myPlayer, RPC, getRoomCode, getState, setState, type PlayerState } from 'playroomkit';
 import { me, type Shared, myShared, arr, vec, remotes, S } from './state.ts';
 import { fx } from './scene.ts';
 import { el } from './dom.ts';
@@ -60,7 +60,11 @@ export function setWho(name: string, color: number) {
     me.color = color;
     showMySuit();
   }
-  if (S.online) myPlayer().setState('who', { name, color, at: joinedAt } satisfies Who, true);
+  tellWho();
+}
+
+function tellWho() {
+  if (S.online) myPlayer().setState('who', { name: me.name, color: me.color, at: joinedAt } satisfies Who, true);
 }
 
 /** Puts people into the game once they enter the arena, when their name and colour are settled. */
@@ -125,6 +129,13 @@ export async function connect(roomCode?: string) {
   el.room.textContent = `ROOM ${code}`;
   S.session = true;
   setInterval(admitPeople, 200);
+  // The room service has slow spells and can drop a change, so what others must know is repeated
+  setInterval(() => {
+    tellWho();
+    share();
+    const setup = getState('setup');
+    if (hosting() && setup) setState('setup', setup, true);
+  }, 2000);
   return code;
 }
 

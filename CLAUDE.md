@@ -17,8 +17,11 @@ Browser arena shooter: fight on foot, earn a mech suit, lose it, keep fighting. 
 | `src/models.ts`, `src/rig.ts`, `src/animate.ts` | Character models; armour shapes and skeletons; posing them each frame from how a fighter moves |
 | `src/fighters.ts` | Other players, bots and drones as drawn here |
 | `src/bots.ts`, `src/nav.ts` | Bot brains; walkable grid built from the loaded map |
-| `src/world.ts`, `src/maps/` | Collision, spawns and arena drawing; one file per map, registered in `maps/index.ts` |
-| `src/scene.ts`, `src/view.ts`, `src/fx.ts` | Renderer and lights; camera and first-person gun; effects |
+| `src/world.ts`, `src/maps/` | Collision and spawns; one file per map, registered in `maps/index.ts` |
+| `src/arena.ts`, `src/bake.ts`, `src/sky.ts`, `src/textures.ts` | Draws any map from its data: surfaces and strips, baked light, sky and skyline, textures |
+| `src/scene.ts`, `src/post.ts` | Renderer, lights and quality; the comic-page look (ink, dots, outlines on fighters) |
+| `src/view.ts`, `src/gun.ts` | Camera feel and recoil; first-person gun model |
+| `src/fx.ts`, `src/particles.ts`, `src/words.ts` | Effects by moment; pooled particles and marks; pop-up sound words |
 | `src/sound.ts` | `play(name, { at, kind })` and `updateSound(dt)` |
 
 Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts` and `fx.ts` decide what those sound and look like.

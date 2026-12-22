@@ -22,13 +22,12 @@ try {
   }, spots);
   for (const v of views) {
     const data = await p.evaluate(async (v) => {
-      const { renderer, scene, camera, canvas } = await import('/src/scene.ts');
-      const cam = camera.clone(false);
+      const { render, camera: cam, canvas } = await import('/src/scene.ts');
       cam.position.set(...v.at);
       cam.rotation.set(v.pitch, v.yaw, 0, 'YXZ');
       cam.fov = v.fov;
       cam.updateProjectionMatrix();
-      renderer.render(scene, cam);
+      render();
       return canvas.toDataURL('image/png');
     }, v);
     const { writeFileSync } = await import('node:fs');

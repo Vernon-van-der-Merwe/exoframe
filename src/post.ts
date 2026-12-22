@@ -1,0 +1,274 @@
+/**
+ * Turns the rendered scene into a comic page: ink lines, flat bands of colour joined by printed dots,
+ * hatching in the dark, and colours that sit slightly off register.
+ */
+import * as THREE from 'three';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { noiseTexture } from './textures.ts';
+
+const vertexShader = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`;
+
+const pass = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>, more: THREE.ShaderMaterialParameters = {}) =>
+  new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms, depthTest: false, depthWrite: false, toneMapped: false, ...more });
+
+const LEVELS = 5;
+/** Fighters are also on this layer, so the page can outline them. */
+export const FIGHTERS = 1;
+
+const COMIC = `
+  varying vec2 vUv;
+  uniform sampler2D src, glow, depth, noise, fighters;
+  uniform vec2 px, turn;
+  uniform float bloom, scale, near, time, shake, rush;
+  #include <tonemapping_pars_fragment>
+
+  // Depth is straight along any flat surface, so only real edges bend it. That holds only on whole pixels
+  float d(vec2 o){ return 1. - texture2D(depth, (floor(gl_FragCoord.xy) + .5 + floor(o + .5)) * px).r; }
+
+  float inkAt(vec2 j, float mid, float wide){
+    float c = d(j) + near * .0014;
+    vec2 bend = vec2(d(j + vec2(wide, 0.)) + d(j - vec2(wide, 0.)), d(j + vec2(0., wide)) + d(j - vec2(0., wide))) + near * .0028 - 2. * c;
+    bend /= c;
+    float most = max(bend.x, bend.y), least = min(bend.x, bend.y);
+    // Outlines go on the far side only, so they never eat into the thing they surround
+    float outline = smoothstep(.05, .1, most);
+    float fold = smoothstep(.0022, .0042, max(most, least < -.08 ? 0. : -least) / wide) * smoothstep(75., 25., mid);
+    return max(outline, fold * .85);
+  }
+
+  vec3 scene(vec2 uv){ return texture2D(src, uv).rgb; }
+
+  float who(vec2 o){ return texture2D(fighters, vUv + o * px).r; }
+
+  void main(){
+    vec2 q = vUv - .5;
+    float away = near / (d(vec2(0.)) + near * .0014);
+    float edge = dot(q, q);
+
+    // Misprint: grows with distance, towards the edges, and when something hits
+    float slip = (.35 + 1.1 * smoothstep(18., 80., away) + 2.2 * smoothstep(.12, .45, edge) + shake * 7.) * scale;
+    vec2 off = vec2(slip, slip * .35) * px;
+    vec3 c = vec3(scene(vUv + off).r, scene(vUv).g, scene(vUv - off).b);
+    c += texture2D(glow, vUv).rgb * bloom;
+    c *= 1. - edge * .5;
+    c = ACESFilmicToneMapping(c);
+    c = pow(c, vec3(1. / 2.2));
+
+    // Flat bands of light. Between two bands the lighter one arrives as growing dots, or as strokes in the dark
+    float l = dot(c, vec3(.299, .587, .114));
+    vec2 at = gl_FragCoord.xy / scale + turn;
+    vec2 g = mat2(.707, .707, -.707, .707) * at * (6.2832 / 5.2);
+    float dots = .5 + .25 * (cos(g.x) + cos(g.y));
+    float strokes = .5 + .5 * cos(g.x * .85 + (texture2D(noise, at * .004).r - .5) * 5.);
+    float screen = mix(strokes, dots, smoothstep(.2, .3, l));
+    float bands = 6., x = l * bands, base = floor(x);
+    float next = smoothstep(.38, 1., x - base);
+    float level = base + smoothstep(screen - .16, screen + .16, next * 1.3 - .15);
+    float flatL = (level + .42) / bands;
+    c *= mix(1., flatL / max(l, .02), .8);
+    // Bold ink colours
+    float grey = dot(c, vec3(.299, .587, .114));
+    c = mix(vec3(grey), c, 1.38);
+    // Nothing prints pure black except the ink itself
+    c = max(c, vec3(.055, .05, .12));
+
+    // Hand-drawn outline: slightly wandering, thinner far away
+    vec2 wander = (texture2D(noise, vUv * vec2(5., 3.) + floor(time * 8.) * .137).rg - .5) * 1.8 * scale;
+    float ink = inkAt(wander, away, max(1., floor((away < 16. ? 1.5 : 1.) * scale + .5)));
+    ink *= 1. - .75 * smoothstep(.72, .95, l);
+    c = mix(c, vec3(.03, .02, .07), clamp(ink, 0., 1.) * mix(1., .55, smoothstep(60., 160., away)));
+
+    // Fighters stand out like stickers: cleaner colours inside, a pale rim, then ink around that
+    float self = who(vec2(0.));
+    float w = 1.9 * scale, v = w * .71, z = 3.4 * scale;
+    float rim = max(max(max(who(vec2(w, 0.)), who(vec2(-w, 0.))), max(who(vec2(0., w)), who(vec2(0., -w)))), max(max(who(vec2(v, v)), who(vec2(-v, v))), max(who(vec2(v, -v)), who(vec2(-v, -v)))));
+    float outer = max(max(who(vec2(z, 0.)), who(vec2(-z, 0.))), max(who(vec2(0., z)), who(vec2(0., -z))));
+    c = mix(c, vec3(.03, .02, .07), outer * (1. - self));
+    c = mix(c, vec3(1., .97, .86), smoothstep(.3, .7, rim) * (1. - self));
+    c = mix(c, min(c * 1.3 + .07, 1.), self);
+
+    // Speed lines round the edge of the page
+    float a = atan(q.y, q.x * 1.6);
+    float beat = floor(time * 14.);
+    float ray = texture2D(noise, vec2(a * .9 + beat * .37, beat * .21)).r;
+    float r = length(q * vec2(1.3, 1.));
+    float line = smoothstep(.66, .74, ray) * smoothstep(.42 + ray * .22, .78, r) * rush;
+    c = mix(c, vec3(1.), line * .75);
+
+    gl_FragColor = vec4(c, 1.);
+  }`;
+
+export class Post {
+  /** how fast the player is going, 0 to 1 */
+  rush = 0;
+  shake = 0;
+  /** which way the camera points, so the printed dots turn with the world instead of sliding over it */
+  yaw = 0;
+  pitch = 0;
+
+  private main: THREE.WebGLRenderTarget;
+  private fighters = new THREE.WebGLRenderTarget(4, 4, { format: THREE.RedFormat, depthBuffer: false });
+  private page = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false });
+  private levels = Array.from({ length: LEVELS }, () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }));
+  private quad = new FullScreenQuad();
+
+  /** Halves the image. The first step keeps only bright parts and tames single hot pixels. */
+  private down = (first: boolean) =>
+    pass(
+      `varying vec2 vUv; uniform sampler2D src; uniform vec2 px;
+      vec3 s(float x, float y){
+        vec3 c = min(texture2D(src, vUv + vec2(x, y) * px).rgb, vec3(24.));
+        ${first ? 'float l = max(c.r, max(c.g, c.b)); c *= smoothstep(1., 2.2, l); c /= 1. + max(c.r, max(c.g, c.b)) * .25;' : ''}
+        return c;
+      }
+      void main(){
+        vec3 c = s(0., 0.) * .125;
+        c += (s(-1., -1.) + s(1., -1.) + s(-1., 1.) + s(1., 1.)) * .125;
+        c += (s(-2., 0.) + s(2., 0.) + s(0., -2.) + s(0., 2.)) * .0625;
+        c += (s(-2., -2.) + s(2., -2.) + s(-2., 2.) + s(2., 2.)) * .03125;
+        gl_FragColor = vec4(c, 1.);
+      }`,
+      { src: { value: null }, px: { value: new THREE.Vector2() } },
+    );
+  private firstDown = this.down(true);
+  private nextDown = this.down(false);
+  /** Doubles the image and adds it to the sharper one. */
+  private up = pass(
+    `varying vec2 vUv; uniform sampler2D src; uniform vec2 px;
+    vec3 s(float x, float y){ return texture2D(src, vUv + vec2(x, y) * px).rgb; }
+    void main(){
+      vec3 c = s(0., 0.) * 4. + (s(-1., 0.) + s(1., 0.) + s(0., -1.) + s(0., 1.)) * 2. + s(-1., -1.) + s(1., -1.) + s(-1., 1.) + s(1., 1.);
+      gl_FragColor = vec4(c / 16., 1.);
+    }`,
+    { src: { value: null }, px: { value: new THREE.Vector2() } },
+    { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, transparent: true },
+  );
+  private comic = pass(COMIC, {
+    src: { value: null },
+    glow: { value: this.levels[0].texture },
+    depth: { value: null },
+    noise: { value: noiseTexture() },
+    fighters: { value: this.fighters.texture },
+    px: { value: new THREE.Vector2() },
+    turn: { value: new THREE.Vector2() },
+    bloom: { value: 0 },
+    scale: { value: 1 },
+    near: { value: 0.1 },
+    time: { value: 0 },
+    shake: { value: 0 },
+    rush: { value: 0 },
+    toneMappingExposure: { value: 1 },
+  });
+  /** Softens stair-steps along ink lines and dots. */
+  private smooth = pass(
+    `varying vec2 vUv; uniform sampler2D page; uniform vec2 px;
+    float l(vec3 c){ return dot(c, vec3(.299, .587, .114)); }
+    vec3 s(vec2 o){ return texture2D(page, vUv + o * px).rgb; }
+    void main(){
+      vec3 m = s(vec2(0.));
+      float nw = l(s(vec2(-1., 1.))), ne = l(s(vec2(1., 1.))), sw = l(s(vec2(-1., -1.))), se = l(s(vec2(1., -1.))), c = l(m);
+      float lo = min(c, min(min(nw, ne), min(sw, se))), hi = max(c, max(max(nw, ne), max(sw, se)));
+      vec2 dir = vec2((sw + se) - (nw + ne), (nw + sw) - (ne + se));
+      dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + max((nw + ne + sw + se) * .03, .008)), -8., 8.);
+      vec3 a = .5 * (s(dir * -.1667) + s(dir * .1667));
+      vec3 b = a * .5 + .25 * (s(dir * -.5) + s(dir * .5));
+      float lb = l(b);
+      gl_FragColor = vec4(lb < lo || lb > hi ? a : b, 1.);
+    }`,
+    { page: { value: this.page.texture }, px: { value: new THREE.Vector2() } },
+  );
+
+  /** Marks each pixel where a fighter is the nearest thing. */
+  private stencil = new THREE.ShaderMaterial({
+    uniforms: { depth: { value: null }, px: this.comic.uniforms.px },
+    vertexShader: `void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+    fragmentShader: `uniform sampler2D depth; uniform vec2 px;
+      void main(){
+        float here = 1. - gl_FragCoord.z, there = 1. - texture2D(depth, gl_FragCoord.xy * px).r;
+        if (here < there * .97) discard;
+        gl_FragColor = vec4(1.);
+      }`,
+    depthTest: false,
+    depthWrite: false,
+    toneMapped: false,
+  });
+
+  private renderer: THREE.WebGLRenderer;
+  /** `low` keeps the comic look but drops the extra smoothing. */
+  constructor(renderer: THREE.WebGLRenderer, low: boolean) {
+    this.renderer = renderer;
+    const depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
+    this.main = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: low ? 0 : 4, depthTexture });
+    const u = this.comic.uniforms;
+    u.src.value = this.main.texture;
+    u.depth.value = this.stencil.uniforms.depth.value = depthTexture;
+    u.bloom.value = 0.4;
+  }
+
+  /** Size in real pixels. */
+  resize(w: number, h: number) {
+    this.main.setSize(w, h);
+    this.page.setSize(w, h);
+    this.fighters.setSize(w, h);
+    this.comic.uniforms.px.value.set(1 / w, 1 / h);
+    this.comic.uniforms.scale.value = Math.max(0.8, h / 720);
+    this.smooth.uniforms.px.value.set(1 / w, 1 / h);
+    for (const l of this.levels) l.setSize((w = Math.max(2, w >> 1)), (h = Math.max(2, h >> 1)));
+  }
+
+  private draw(mat: THREE.ShaderMaterial, from: THREE.WebGLRenderTarget | null, to: THREE.WebGLRenderTarget | null) {
+    if (from) {
+      mat.uniforms.src.value = from.texture;
+      mat.uniforms.px.value.set(1 / from.width, 1 / from.height);
+    }
+    this.quad.material = mat;
+    this.renderer.setRenderTarget(to);
+    this.quad.render(this.renderer);
+  }
+
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, time: number) {
+    const r = this.renderer;
+    r.setRenderTarget(this.main);
+    r.render(scene, camera);
+    this.markFighters(scene, camera);
+    this.draw(this.firstDown, this.main, this.levels[0]);
+    for (let i = 1; i < LEVELS; i++) this.draw(this.nextDown, this.levels[i - 1], this.levels[i]);
+    const auto = r.autoClear;
+    r.autoClear = false;
+    for (let i = LEVELS - 1; i > 0; i--) this.draw(this.up, this.levels[i], this.levels[i - 1]);
+    r.autoClear = auto;
+    const u = this.comic.uniforms;
+    // Pixels per radian at the middle of the picture, in dot units
+    const reach = 360 / Math.tan((camera.fov * Math.PI) / 360);
+    u.turn.value.set(-this.yaw * reach, this.pitch * reach);
+    u.near.value = camera.near;
+    u.time.value = time;
+    u.shake.value = this.shake * this.shake;
+    u.rush.value = this.rush;
+    u.toneMappingExposure.value = r.toneMappingExposure;
+    this.draw(this.comic, null, this.page);
+    this.draw(this.smooth, null, null);
+  }
+
+  private markFighters(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+    const { background, overrideMaterial } = scene;
+    const mask = camera.layers.mask;
+    scene.background = null;
+    scene.overrideMaterial = this.stencil;
+    scene.matrixWorldAutoUpdate = false;
+    camera.layers.set(FIGHTERS);
+    this.renderer.setRenderTarget(this.fighters);
+    this.renderer.render(scene, camera);
+    camera.layers.mask = mask;
+    scene.matrixWorldAutoUpdate = true;
+    scene.overrideMaterial = overrideMaterial;
+    scene.background = background;
+  }
+
+  dispose() {
+    this.main.depthTexture?.dispose();
+    for (const t of [this.main, this.page, this.fighters, ...this.levels]) t.dispose();
+    for (const m of [this.firstDown, this.nextDown, this.up, this.comic, this.smooth, this.stencil]) m.dispose();
+    this.quad.dispose();
+  }
+}
