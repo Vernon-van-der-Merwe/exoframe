@@ -41,8 +41,10 @@ export function wearSuit(avatar: THREE.Object3D, r: Rig, who: Mover, now: number
       const i = r.skeleton.bones.indexOf(r.bones[name]) * 2;
       // The gun goes dark while it is empty and flares as it is ready again
       const lit = x.name === 'gun' ? 1 - load.busy * 0.9 + load.click * 1.5 : 1;
-      r.plates[i] = lit + x.flash * 4 + wave * 3;
-      r.plates[i + 1] = x.flash * x.flash * 0.75 + wave * 0.16 + (r.aux['hot' + x.name] ?? 0);
+      // Parts that move by themselves can also light up and run hot by themselves
+      const own = name === x.name ? undefined : name;
+      r.plates[i] = lit * (own ? (r.aux['lit' + own] ?? 1) : 1) + x.flash * 4 + wave * 3;
+      r.plates[i + 1] = x.flash * x.flash * 0.75 + wave * 0.16 + (r.aux['hot' + x.name] ?? 0) + (own ? (r.aux['hot' + own] ?? 0) : 0);
     }
   }
   r.aux.done = suiting ? 0 : (r.aux.done ?? 9) + dt;

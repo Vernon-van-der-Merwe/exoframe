@@ -1,5 +1,6 @@
 /** Loose armour: single plates that fly off, tumble, come to rest and fade away. */
 import * as THREE from 'three';
+import { armour } from './armour.ts';
 import { scrapOf, type Rig } from './rig.ts';
 import { rayWorld } from './world.ts';
 
@@ -18,7 +19,7 @@ interface Bit {
 const MOST = 64;
 /** Add this to the scene once. */
 export const scrap = new THREE.Group();
-const mat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.4, roughness: 0.55 });
+let mat: THREE.Material | undefined;
 const free: THREE.Mesh[] = [];
 const bits: Bit[] = [];
 const down = new THREE.Vector3(0, -1, 0);
@@ -30,7 +31,7 @@ export function shed(r: Rig, joint: string, at: THREE.Matrix4, v: THREE.Vector3)
   const geo = scrapOf(r.body, r.baked, joint);
   if (!geo.attributes.position.count) return;
   if (bits.length >= MOST) drop(0);
-  const mesh = free.pop() ?? new THREE.Mesh(geo, mat);
+  const mesh = free.pop() ?? new THREE.Mesh(geo, (mat ??= armour()));
   mesh.geometry = geo;
   at.decompose(mesh.position, mesh.quaternion, mesh.scale);
   mesh.scale.setScalar(1);

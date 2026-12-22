@@ -1,5 +1,6 @@
 /** Jointed bodies: armour shapes made in code, merged into one skinned mesh per character. */
 import * as THREE from 'three';
+import { lookOf, MARKS, SURFACE, surface, type Look, type Mark } from './armour.ts';
 import { MOVES } from './moves.ts';
 import type { Reloading } from './reloads.ts';
 
@@ -164,10 +165,14 @@ interface BlockOpts {
   /** how far the top is moved across and back */
   shift?: [number, number];
   bevel?: number;
+  /** stencils on its faces: which, how big in metres, and how far from the middle */
+  marks?: Partial<Record<'front' | 'back' | 'left' | 'right' | 'top', [mark: Mark, size: number, across?: number, up?: number]>>;
 }
 
+const SIDES = { 1: 'back', 3: 'left', 5: 'front', 7: 'right' } as const;
+
 /** A box with cut edges that can taper and slant: most armour is made of these. */
-export function block(w: number, h: number, d: number, { top = [1, 1], shift = [0, 0], bevel }: BlockOpts = {}) {
+export function block(w: number, h: number, d: number, { top = [1, 1], shift = [0, 0], bevel, marks = {} }: BlockOpts = {}) {
   const b = Math.min(bevel ?? 0.03, w * 0.45, h * 0.45, d * 0.45);
   const ring = (y: number, inset: number) => {
     const k = y / h + 0.5;
@@ -181,39 +186,105 @@ export function block(w: number, h: number, d: number, { top = [1, 1], shift = [
   };
   const rings = [ring(-h / 2, b), ring(-h / 2 + b, 0), ring(h / 2 - b, 0), ring(h / 2, b)];
   const out: number[] = [];
-  const tri = (...p: V3[]) => p.forEach((v) => out.push(...v));
+  const face: number[] = [];
+  const mark: number[] = [];
+  /** Corners, each with its place on the face and half the face's size there. */
+  const tri = (side: keyof typeof marks | '', ...p: [V3, number, number, number, number][]) => {
+    const m = side && marks[side];
+    for (const [v, x, y, hw, hh] of p) {
+      out.push(...v);
+      face.push(x, y, hw, hh);
+      if (m) mark.push((x - (m[2] ?? 0)) / m[1] + 0.5, (y - (m[3] ?? 0)) / m[1] + 0.5, MARKS.indexOf(m[0]) + 1);
+      else mark.push(0, 0, 0);
+    }
+  };
   for (let r = 0; r < 3; r++) {
     for (let i = 0; i < 8; i++) {
       const j = (i + 1) % 8;
-      tri(rings[r][i], rings[r + 1][j], rings[r][j]);
-      tri(rings[r][i], rings[r + 1][i], rings[r + 1][j]);
+      const side = r === 1 ? (SIDES as Record<number, keyof typeof marks | undefined>)[i] : undefined;
+      // Seen from outside, the first corner is on the right
+      const at = (k: number, other: number): [V3, number, number, number, number] => {
+        const v = rings[r + k][other ? j : i];
+        if (!side) return [v, 0, 0, 0, 0];
+        const [a, b2] = [rings[r + k][i], rings[r + k][j]];
+        const wide = Math.hypot(a[0] - b2[0], a[2] - b2[2]) / 2;
+        const tall = Math.hypot(h - b * 2, side === 'front' || side === 'back' ? Math.abs(rings[1][i][2] - rings[2][i][2]) : Math.abs(rings[1][i][0] - rings[2][i][0])) / 2;
+        return [v, other ? -wide : wide, k ? tall : -tall, wide, tall];
+      };
+      tri(side ?? '', at(0, 0), at(1, 1), at(0, 1));
+      tri(side ?? '', at(0, 0), at(1, 0), at(1, 1));
     }
   }
+  const lid = (r: 0 | 3, i: number): [V3, number, number, number, number] => {
+    const p = rings[r];
+    const [cx, cz] = [(p[0][0] + p[4][0]) / 2, (p[0][2] + p[4][2]) / 2];
+    return [p[i], p[i][0] - cx, cz - p[i][2], Math.abs(p[0][0] - cx), Math.abs(p[1][2] - cz)];
+  };
   for (let i = 1; i < 7; i++) {
-    tri(rings[0][0], rings[0][i], rings[0][i + 1]);
-    tri(rings[3][0], rings[3][i + 1], rings[3][i]);
+    tri('', lid(0, 0), lid(0, i), lid(0, i + 1));
+    tri('top', lid(3, 0), lid(3, i + 1), lid(3, i));
   }
-  return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+  return new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(out, 3))
+    .setAttribute('face', new THREE.Float32BufferAttribute(face, 4))
+    .setAttribute('mark', new THREE.Float32BufferAttribute(mark, 3));
 }
 
+/** A plain box for small details: cheaper than a block, and not part of the outline. */
+export function chip(w: number, h: number, d: number) {
+  const geo = new THREE.BoxGeometry(w, h, d).toNonIndexed();
+  for (const n of ['uv', 'normal']) geo.deleteAttribute(n);
+  geo.userData.fine = true;
+  return geo;
+}
+
+/** Lines round both ends of an upright round part, and on its lids. */
+function banded(geo: THREE.BufferGeometry, h: number, r: number) {
+  const { position: p, normal: n } = geo.attributes;
+  const face = new Float32Array(p.count * 4);
+  for (let i = 0; i < p.count; i++) {
+    const lid = Math.abs(n.getY(i)) > 0.98;
+    face.set(lid ? [0, Math.hypot(p.getX(i), p.getZ(i)), 9, r] : [0, p.getY(i), 9, h / 2], i * 4);
+  }
+  geo.deleteAttribute('uv');
+  return geo.setAttribute('face', new THREE.BufferAttribute(face, 4));
+}
+/** Enough sides to look round at its size. */
+const round = (r: number, sides: number) => Math.max(sides, r > 0.075 ? 18 : r > 0.035 ? 14 : r > 0.018 ? 9 : 6);
+
 /** Upright round part; `r2` is the top. */
-export const tube = (r1: number, r2: number, h: number, sides = 10) => new THREE.CylinderGeometry(r2, r1, h, sides);
+export const tube = (r1: number, r2: number, h: number, sides = 8) => banded(new THREE.CylinderGeometry(r2, r1, h, round(Math.max(r1, r2), sides)), h, Math.min(r1, r2));
 /** Round part pointing forwards; `front` and `back` are its radii. */
-export const barrel = (front: number, back: number, len: number, sides = 10) =>
-  new THREE.CylinderGeometry(front, back, len, sides).rotateX(-Math.PI / 2);
-export const ball = (r: number, detail = 1) => new THREE.IcosahedronGeometry(r, detail);
-export const hoop = (r: number, thick: number, sides = 32, arc = Math.PI * 2) => new THREE.TorusGeometry(r, thick, 6, sides, arc);
+export const barrel = (front: number, back: number, len: number, sides = 8) => tube(back, front, len, sides).rotateX(-Math.PI / 2);
+/** Smooth however few triangles it has. Large ones get a seam above and below the middle. */
+export function ball(r: number, detail = 1) {
+  const geo = new THREE.IcosahedronGeometry(r, Math.max(detail, r > 0.07 ? 3 : 2));
+  geo.deleteAttribute('uv');
+  if (r < 0.1) return geo;
+  const p = geo.attributes.position;
+  const face = new Float32Array(p.count * 4);
+  for (let i = 0; i < p.count; i++) face.set([0, p.getY(i), 9, r * 0.62], i * 4);
+  return geo.setAttribute('face', new THREE.BufferAttribute(face, 4));
+}
+export const hoop = (r: number, thick: number, sides = 32, arc = Math.PI * 2) => new THREE.TorusGeometry(r, thick, thick > 0.02 ? 9 : 6, sides, arc);
 
 /** A flat plate cut to an outline, for wings, fins and blades. Points are across and up; it is `thick` front to back. */
 export function plate(points: [number, number][], thick: number) {
   const shape = new THREE.Shape(points.map((p) => new THREE.Vector2(...p)));
   const bevel = thick * 0.35;
-  return new THREE.ExtrudeGeometry(shape, {
+  const geo = new THREE.ExtrudeGeometry(shape, {
     depth: thick - bevel * 2,
     bevelThickness: bevel,
     bevelSize: bevel,
     bevelSegments: 1,
+    curveSegments: 1,
   }).translate(0, 0, bevel - thick / 2);
+  // Its cut edges catch the light, like those of a block
+  const n = geo.attributes.normal;
+  const face = new Float32Array(n.count * 4).fill(9);
+  for (let i = 0; i < n.count; i++) face.set(Math.abs(n.getZ(i)) < 0.9 && Math.abs(n.getZ(i)) > 0.1 ? [0, 0, 0, 0] : [0, 0, 9, 9], i * 4);
+  geo.deleteAttribute('uv');
+  return geo.setAttribute('face', new THREE.BufferAttribute(face, 4));
 }
 
 // ---- building
@@ -228,7 +299,7 @@ interface Part {
 const sideName = (s: number) => (s > 0 ? 'R' : 'L');
 
 /** The most bones a character may have; the shaders below size their lists by it. */
-const BONES = 72;
+const BONES = 88;
 
 interface Joint {
   name: string;
@@ -306,6 +377,8 @@ export class Body {
   add(joint: string, geo: THREE.BufferGeometry, color: number, at: V3, rot: V3 = [0, 0, 0], glow = false) {
     if (rot.some(Boolean)) geo.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...rot)));
     geo.scale(this.size, this.size, this.size).translate(...this.put(at));
+    const { face } = geo.attributes;
+    if (face) for (let i = 0; i < face.array.length; i++) face.array[i] *= this.size;
     this.parts.push({ joint, geo, color, glow });
   }
 
@@ -334,12 +407,13 @@ export class Body {
   }
 
   /** Merges some of the parts into one skinned geometry. `grow` pushes the surface out, for outlines. */
-  private merge(pick: (p: Part) => boolean, grow = 0) {
+  private merge(pick: (p: Part) => boolean, grow = 0, surfaced = false) {
     const parts = this.parts.filter(pick).map((p) => {
       const geo = p.geo.index ? p.geo.toNonIndexed() : p.geo;
-      geo.computeVertexNormals();
+      // Round parts come with their own, which are smooth
+      if (!geo.attributes.normal) geo.computeVertexNormals();
       const bone = this.joints.findIndex((j) => j.name === p.joint);
-      return { bone, pos: geo.attributes.position.array, nor: geo.attributes.normal.array };
+      return { bone, geo, look: (p.geo.userData.look as Look | undefined) ?? lookOf(p.color), pos: geo.attributes.position.array, nor: geo.attributes.normal.array };
     });
     const total = parts.reduce((n, p) => n + p.pos.length, 0);
     const pos = new Float32Array(total);
@@ -374,6 +448,23 @@ export class Body {
       at += p.pos.length;
     }
     const out = new THREE.BufferGeometry();
+    if (surfaced) {
+      const face = new Float32Array((total / 3) * 4).fill(9);
+      const looks = new Float32Array(total);
+      const mark = new Float32Array(total);
+      let i = 0;
+      for (const p of parts) {
+        const { face: f, mark: m } = p.geo.attributes;
+        if (f) face.set(f.array, i * 4);
+        else for (let k = 0; k < p.pos.length / 3; k++) face[(i + k) * 4] = face[(i + k) * 4 + 1] = 0;
+        if (m) mark.set(m.array, i * 3);
+        for (let k = 0; k < p.pos.length; k += 3) looks.set(p.look, i * 3 + k);
+        i += p.pos.length / 3;
+      }
+      out.setAttribute('face', new THREE.BufferAttribute(face, SURFACE.face));
+      out.setAttribute('look', new THREE.BufferAttribute(looks, SURFACE.look));
+      out.setAttribute('mark', new THREE.BufferAttribute(mark, SURFACE.mark));
+    }
     out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     out.setAttribute('skinIndex', new THREE.BufferAttribute(bones, 4));
@@ -385,7 +476,7 @@ export class Body {
 
   /** The merged shapes, the same whoever is inside. */
   bake(): Baked {
-    return { solid: this.merge((p) => !p.glow), glow: this.merge((p) => p.glow), hull: this.merge(() => true, 0.045), flames: this.flames(), scrap: new Map() };
+    return { solid: this.merge((p) => !p.glow, 0, true), glow: this.merge((p) => p.glow), hull: this.merge((p) => !p.geo.userData.fine, 0.045), flames: this.flames(), scrap: new Map() };
   }
 
   /** Every flame in one shape: a coloured cone around a white-hot one, each on its thruster's joint. */
@@ -420,7 +511,7 @@ export class Body {
         for (const end = at + (p.geo.index ?? p.geo.attributes.position).count * 3; at < end; at += 3) c.toArray(col, at);
       }
       const out = new THREE.BufferGeometry();
-      for (const n of ['position', 'normal', 'skinIndex', 'skinWeight']) out.setAttribute(n, geo.attributes[n]);
+      for (const n in geo.attributes) out.setAttribute(n, geo.attributes[n]);
       out.setAttribute('color', new THREE.BufferAttribute(col, 3));
       out.userData.shared = true;
       return out;
@@ -451,7 +542,10 @@ export function scrapOf(body: Body, baked: Baked, joint: string) {
     let to = from;
     while (to < index.count && index.getX(to) === bone) to++;
     geo = new THREE.BufferGeometry();
-    for (const n of ['position', 'normal', 'color']) geo.setAttribute(n, new THREE.Float32BufferAttribute((solid.attributes[n].array as Float32Array).slice(from * 3, to * 3), 3));
+    for (const n of ['position', 'normal', 'color', ...Object.keys(SURFACE)]) {
+      const { array, itemSize: k } = solid.attributes[n];
+      geo.setAttribute(n, new THREE.BufferAttribute((array as Float32Array).slice(from * k, to * k), k));
+    }
     geo.translate(-at[0], -at[1], -at[2]);
     geo.computeBoundingSphere();
     geo.userData.shared = true;
@@ -466,11 +560,12 @@ const CRUMBLE = '\n vec3 c3 = floor(vRest * 22.); float cell = fract(sin(dot(c3,
 /** Lets every bone light its seams (x) and heat its plates (y) without a material of its own. */
 function plated<T extends THREE.Material>(mat: T, plates: { value: Float32Array }, gone: { value: number }, glow: boolean) {
   mat.onBeforeCompile = (s) => {
+    if (!glow) surface(s);
     s.uniforms.plates = plates;
     s.uniforms.gone = gone;
-    s.vertexShader = `uniform vec2 plates[${BONES}]; varying vec2 vPlate; varying vec3 vRest;\n` + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vPlate = plates[int(skinIndex.x)]; vRest = position;');
+    s.vertexShader = `uniform vec2 plates[${BONES}]; varying vec2 vPlate;${glow ? ' varying vec3 vRest;' : ''}\n` + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vPlate = plates[int(skinIndex.x)]; vRest = position;');
     s.fragmentShader =
-      'varying vec2 vPlate; varying vec3 vRest; uniform float gone;\n' +
+      `varying vec2 vPlate; uniform float gone;${glow ? ' varying vec3 vRest;' : ''}\n` +
       // Breaks up in small cells, brightest just before each one goes
       (glow
         ? s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vPlate.x;' + CRUMBLE)
@@ -492,7 +587,7 @@ export function skin(geo: THREE.BufferGeometry, mat: THREE.Material, skeleton: T
 const newFoot = (): Foot => ({ p: new THREE.Vector3(), yaw: 0, down: false, from: new THREE.Vector3(), fromYaw: 0, k: 1, k0: 0, floor: 0, tip: 0 });
 
 /** Puts a body together: bones, meshes and flames. The rig is left in `userData.rig` for animate.ts. */
-export function assemble(body: Body, baked: Baked, metal: number): THREE.Group {
+export function assemble(body: Body, baked: Baked): THREE.Group {
   const avatar = new THREE.Group();
   const bones: Rig['bones'] = {};
   const rest: Rig['rest'] = {};
@@ -511,7 +606,7 @@ export function assemble(body: Body, baked: Baked, metal: number): THREE.Group {
   const skeleton = new THREE.Skeleton(Object.values(bones));
   const plates = { value: new Float32Array(BONES * 2).map((_, i) => (i % 2 ? 0 : 1)) };
   const gone = { value: 0 };
-  const solid = skin(baked.solid, plated(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: metal, roughness: 0.5 }), plates, gone, false), skeleton);
+  const solid = skin(baked.solid, plated(new THREE.MeshStandardMaterial({ vertexColors: true }), plates, gone, false), skeleton);
   solid.castShadow = true;
   const glow = skin(baked.glow, plated(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), plates, gone, true), skeleton);
   avatar.add(solid, glow);
