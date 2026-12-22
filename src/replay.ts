@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { act, animateAvatar, flinch, moments, recoil } from './animate.ts';
 import { beats, gunOf } from './ammo.ts';
-import { shade } from './bodies.ts';
+import { barrelOf, launcherFires, shade } from './bodies.ts';
 import { rocketGeo, UPV } from './combat.ts';
 import { el } from './dom.ts';
 import { startFall, stepFall, type Fall } from './falls.ts';
@@ -190,6 +190,7 @@ function build(): Kit {
     const p = spot(() => muzzleOf(gun).getWorldPosition(at));
     return p && { p, scale: NEAR * 0.75 };
   };
+  fx.gun = (from, single) => barrelOf([...show!.actors.values()].filter((a) => !a.look.dead).map((a) => ({ avatar: a.avatar, pos: a.look.pos, suit: a.look.suit })), from, single);
   fx.well = () => spot(() => spentOf(gun).localToWorld(at.set(0, -0.15, 0)));
   return { root, camera: cam, fx, gun, holder, visor, hands, pile };
 }
@@ -660,6 +661,7 @@ function fly(s: Show, from: number, first: boolean) {
         if (by) {
           if (f.kind !== 2) recoil(by.avatar, f.kind === 1 ? 0.7 : 1.6);
           act(by.avatar, (['siege', 'salvo', 'throw', 'lob'] as Pose[])[f.kind] ?? 'throw');
+          launcherFires(by, f.kind, set!.fx);
         }
         if (own && first && f.kind === 2) set!.hands(owner(s), s.at, throwHand);
       }
