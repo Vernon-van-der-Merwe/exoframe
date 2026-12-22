@@ -15,7 +15,7 @@ import { makeGun, type Gun } from './gun.ts';
 import { makeVisor, muzzleOf, otherHands, plateOf, poseHands, seamOf, spentOf, throwHand, type Visor } from './hands.ts';
 import { span } from './hud.ts';
 import { keyFor, keyName } from './input.ts';
-import { addOutline, buildAvatar, disposeAvatar, fitShield, makeField, makeShield, setGhost } from './models.ts';
+import { buildAvatar, disposeAvatar, fitShield, makeField, makeShield, setGhost } from './models.ts';
 import { packet } from './net.ts';
 import { burst } from './plates.ts';
 import { FIGHTERS } from './post.ts';
@@ -351,7 +351,6 @@ document.addEventListener('visibilitychange', () => {
 
 function dress(a: Actor) {
   a.avatar = buildAvatar(a.look.suit, a.color);
-  addOutline(a.avatar, a.id === me.id ? YOU : a.color);
   a.avatar.traverse((o) => {
     const m = o as THREE.Mesh;
     if (m.isMesh && !(m.material as THREE.Material).transparent) m.layers.enable(FIGHTERS);

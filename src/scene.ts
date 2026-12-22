@@ -102,7 +102,7 @@ function resize() {
 
 /** Call after changing settings.graphics. */
 export function applyQuality() {
-  if (settings.graphics !== 'auto') tier = settings.graphics === 'low' ? LOW : HIGH;
+  tier = settings.graphics === 'auto' ? Math.min(Math.max(0, settings.tier), TIERS.length - 1) : settings.graphics === 'low' ? LOW : HIGH;
   const t = TIERS[tier];
   post?.dispose();
   post = new Post(renderer, t.samples);
@@ -162,6 +162,11 @@ export function render() {
   arena?.update(S.now);
   const other = stage.on;
   const view = other?.camera ?? camera;
+  // The window can change shape while a paused replay stands still
+  if (view.aspect !== camera.aspect) {
+    view.aspect = camera.aspect;
+    view.updateProjectionMatrix();
+  }
   const hidden = other ? scene.children.filter((o) => o !== other.root && o.visible && !scenery(o)) : [];
   for (const o of hidden) o.visible = false;
   post.rush = other ? 0 : mood.rush;
