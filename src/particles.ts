@@ -79,8 +79,8 @@ const SOLID = `
       c = r < reach * .55 ? white * 1.5 : r < reach * .8 ? mix(white * vec3(1.2, 1.1, .8), tint, .55) : tint;
     } else if (shape == ${HALO} || shape == ${RING}) {
       // A shock wave: brush strokes that taper off. Its outer edge is exactly as far as it reaches
-      float n = texture2D(noise, vec2(atan(q.y, q.x) * .31831, seed)).r;
-      float w = mix(.15, .05, k) * smoothstep(k * .8, k * .8 + .3, n + .18), d = 1. - r;
+      float t = atan(q.y, q.x) + seed * 6.3, n = .5 + .3 * sin(t * 3. + seed * 9.) + .2 * sin(t * 7. - seed * 5.) + (texture2D(noise, vec2(t * .31831, seed)).r - .5) * .18;
+      float w = mix(.13, .035, k) * smoothstep(k * .8 - .1, k * .8 + .3, n), d = 1. - r;
       if (d < 0. || d > w || w < .008) discard;
       float rim = min(d, w - d);
       c = rim < .008 ? INK : d < w * .3 ? mix(tint, white, .3) : tint;
@@ -93,7 +93,7 @@ const SOLID = `
       float y = q.y * .5 + .5, w = y < .72 ? y / .72 : (1. - y) / .28;
       float d = w * (1. - k * k) - abs(q.x);
       if (d < 0.) discard;
-      c = d < .2 ? INK : abs(q.x) < w * .28 ? mix(tint, white, .6) : tint;
+      c = d < .2 * (1. - k * k) ? INK : abs(q.x) < w * .28 ? mix(tint, white, .6) : tint;
     } else {
       // A cloud: lumps painted over each other, lit from the upper left, with an ink line where one lies on the next
       float edge = -1., lit = 0., over = 1.;
@@ -102,20 +102,20 @@ const SOLID = `
         vec2 d = q - (i == 0 ? vec2(0.) : vec2(cos(a), sin(a)) * (.38 + .2 * h));
         float fat = (i == 0 ? .58 : .24 + .17 * hash(float(i) + 20.)) * (1. - k * k * (.3 + h * .5));
         float into = fat - length(d);
-        if (into > 0.) { lit = dot(d, vec2(-.5, .86)) / fat; over = i == 0 ? 1. : into; }
+        if (into > 0.) { d /= fat; lit = dot(d, vec2(-.5, .75)) * .8 + sqrt(1. - dot(d, d)) * .6; over = i == 0 ? 1. : into; }
         edge = max(edge, into);
       }
       // It comes apart as a hole eats into it from one side
       float s = seed * 6.3, bite = length(q - vec2(cos(s), sin(s) * .6 + .25) * .75) - smoothstep(.4, 1., k) * 1.35;
       if (edge < 0. || bite < 0.) discard;
-      float line = step(over, .035) * step(.1, lit);
+      float line = step(over, .035) * step(.3, lit);
       if (shape == ${FIRE}) {
-        float heat = edge * 1.5 + lit * .16 + .42 - k * 1.55;
-        c = heat > .8 ? white * vec3(1.35, 1.15, .55) : heat > .45 ? mix(tint, white * vec3(1.1, .72, .06), .7) : heat > .08 ? tint : heat > -.18 ? tint * vec3(.62, .22, .3) : lit > -.12 ? vec3(.42, .34, .56) : vec3(.2, .15, .33);
+        float heat = 1.12 - r * .75 + (texture2D(noise, q * .16 + seed).r - .5) * .9 + lit * .12 - k * 1.6;
+        c = heat > .8 ? white * vec3(1.35, 1.15, .55) : heat > .45 ? mix(tint, white * vec3(1.1, .72, .06), .7) : heat > .08 ? tint : heat > -.18 ? tint * vec3(.62, .22, .3) : lit > .12 ? vec3(.42, .34, .56) : vec3(.2, .15, .33);
         c = mix(c, c * .35, line * step(heat, .5));
       } else {
-        c = lit > -.12 ? tint : tint * vec3(.52, .47, .66);
-        float glow = warm * (1. - k * 1.6) - lit * .7 - .55;
+        c = lit > .12 ? tint : tint * vec3(.52, .47, .66);
+        float glow = warm * (1. - k * 1.6) - lit * .9 - .25;
         if (glow > 0.) c = glow > .3 ? vec3(1.9, .95, .2) : vec3(1.35, .4, .2);
         c = mix(c, INK, line * .75);
       }

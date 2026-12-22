@@ -246,9 +246,9 @@ async function moments(sheetName, list, columns) {
     }, [code, view, SPOT]);
     let was = 0;
     for (const t of times) {
-      const data = png(await p.evaluate(([cam, gap]) => (G.step(gap), G.snap(cam)), [cam, t - was]));
+      const [data, small] = (await p.evaluate(async ([cam, gap]) => (G.step(gap), [await G.snap(cam), G.thumb()]), [cam, t - was])).map(png);
       save(`${sheetName}/${name.replaceAll(' ', '-')}-${t}`, data);
-      shots.push([`${name} ${t}`, data]);
+      shots.push([`${name} ${t}`, small]);
       was = t;
     }
   }

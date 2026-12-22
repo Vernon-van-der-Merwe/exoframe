@@ -131,7 +131,21 @@ function stepOne(f, dt) {
   animateAvatar(f.avatar, f.who, f.t, f.state);
 }
 
+let view;
+/** Puts the camera where a picture is taken from. The game's own loop keeps moving it back to the player. */
+function look({ at, look, yaw = 0, pitch = 0, fov = 50 }) {
+  camera.position.set(...at);
+  camera.rotation.set(pitch, yaw, 0, 'YXZ');
+  if (look) {
+    const d = v(...look).sub(camera.position);
+    camera.rotation.set(Math.atan2(d.y, Math.hypot(d.x, d.z)), Math.atan2(-d.x, -d.z), 0, 'YXZ');
+  }
+  camera.fov = fov;
+  camera.updateProjectionMatrix();
+}
+
 export const step = (secs) => {
+  if (view) look(view);
   for (let left = secs; left > 1e-6; left -= 1 / 60) {
     const dt = Math.min(left, 1 / 60);
     S.now += dt;
@@ -161,26 +175,31 @@ export function clear() {
   seed = 5;
 }
 
+let last;
+/** The picture just taken, smaller, for a sheet of many. */
+export function thumb(w = 640) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = (last.height * w) / last.width;
+  c.getContext('2d').drawImage(last, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.9);
+}
+
 /** Draws once through the game's own renderer and returns part of the picture. */
-export async function snap({ at, look, yaw = 0, pitch = 0, fov = 50, clip }) {
+export async function snap(from) {
+  view = from;
   for (let i = 0; i < 400; i++) {
-    camera.position.set(...at);
-    camera.rotation.set(pitch, yaw, 0, 'YXZ');
-    if (look) {
-      const d = v(...look).sub(camera.position);
-      camera.rotation.set(Math.atan2(d.y, Math.hypot(d.x, d.z)), Math.atan2(-d.x, -d.z), 0, 'YXZ');
-    }
-    camera.fov = fov;
-    camera.updateProjectionMatrix();
+    look(view);
     fx.shake = 0;
     const was = renderer.info.render.frame;
     render();
     if (renderer.info.render.frame !== was) {
-      const [x, y, w, h] = clip ?? [0, 0, canvas.width, canvas.height];
+      const [x, y, w, h] = view.clip ?? [0, 0, canvas.width, canvas.height];
       const c = document.createElement('canvas');
       c.width = w;
       c.height = h;
       c.getContext('2d').drawImage(canvas, x, y, w, h, 0, 0, w, h);
+      last = c;
       return c.toDataURL('image/png');
     }
     await new Promise((r) => setTimeout(r, 4));

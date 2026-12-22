@@ -317,7 +317,7 @@ export class Fx {
     const few = this.low ? 0.5 : 1;
     this.jolt(p, 26, 0.5);
     this.flash(p.clone().setY(p.y + 1.6), new THREE.Color(orange), 70, 0.25);
-    this.add({ shape: RING, p: g, color: hot(orange, 1.5), life: 0.36, size: [radius * 0.3, radius] });
+    this.add({ shape: RING, p: g, color: hot(orange, 1), life: 0.36, size: [radius * 0.3, radius] });
     this.add({ shape: RING, p: g, color: hot(DUST, 1.3), life: 0.3, size: [radius * 0.15, radius * 0.7], wait: 0.07 });
     for (let i = 0; i < 16 * few; i++) {
       const a = (i / (16 * few)) * Math.PI * 2 + rand(-0.12, 0.12);
@@ -368,7 +368,7 @@ export class Fx {
     this.jolt(mid, 14, 0.25);
     this.flash(mid, red, 26, 0.3);
     this.add({ shape: FLASH, p: mid, color: hot(red, 1.6), life: 0.16, size: [0.8, 1.3] });
-    this.add({ shape: HALO, p: mid, color: hot(red, 1.1), life: 0.32, size: [0.8, 2.1] });
+    this.add({ shape: HALO, p: mid, color: hot(red, 1), life: 0.32, size: [0.8, 2.1] });
     this.add({ shape: RING, p: feet.clone().setY(feet.y + 0.06), color: hot(red, 1), life: 0.42, size: [0.5, 2] });
     for (let i = 0; i < 9; i++) this.add({ shape: SPIKE, p: mid, v: sphere().multiplyScalar(rand(8, 13)), color: hot(i % 3 ? red : 0xffd0a0, 1.4), life: rand(0.2, 0.32), size: [0.09, 0.03], length: rand(0.6, 1.1), drag: 6 });
     this.sparks(mid, UP, hot(0xff7a50, 5), 22, 0.45, 8);
@@ -392,8 +392,8 @@ export class Fx {
     // The pod streaks in, then the ground answers
     this.add({ shape: STREAK, p: feet.clone().setY(feet.y + 60), v: new THREE.Vector3(0, -600, 0), color: hot(tint, 9), life: 0.1, size: [0.5, 0.5], length: 30 });
     const g = feet.clone().setY(feet.y + 0.07);
-    this.add({ shape: RING, p: g, color: hot(tint, 1.6), life: 0.42, size: [0.4, 4.6] });
-    this.add({ shape: RING, p: g, color: hot(tint, 1.4), life: 0.6, size: [0.3, 2.8], wait: 0.08 });
+    this.add({ shape: RING, p: g, color: hot(tint, 1), life: 0.42, size: [0.4, 4.6] });
+    this.add({ shape: RING, p: g, color: hot(tint, 1), life: 0.6, size: [0.3, 2.8], wait: 0.08 });
     for (let i = 0; i < 18; i++) {
       const a = (i / 18) * Math.PI * 2 + rand(-0.1, 0.1);
       const d = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
@@ -556,7 +556,7 @@ export class Fx {
     const p = end.clone().addScaledVector(back, 0.7);
     const orange = SUITS.bastion.color;
     this.domes.strike(who, from.distanceToSquared(end) > 9 ? p.clone().addScaledVector(back, 3) : p);
-    this.add({ shape: HALO, p, color: hot(orange, 1.5), life: 0.18, size: [0.12, 0.5 * size] });
+    this.add({ shape: HALO, p, color: hot(orange, 1), life: 0.18, size: [0.12, 0.5 * size] });
     for (let i = 0; i < 4; i++) this.add({ shape: SPIKE, p, v: sphere().addScaledVector(back, 0.4).multiplyScalar(rand(8, 13)), color: hot(i % 2 ? orange : 0xffe08a, 1.4), life: 0.18, size: [0.05, 0.02], length: 0.7, drag: 4 });
   }
 
@@ -649,7 +649,7 @@ export class Fx {
   /** Fortify: a ring slams onto the floor and the shell builds up out of it. */
   private fortify(feet: THREE.Vector3, tint: number) {
     const g = feet.clone().setY(feet.y + 0.08);
-    this.add({ shape: RING, p: g, color: hot(tint, 1.5), life: 0.34, size: [3.4, 1.9] });
+    this.add({ shape: RING, p: g, color: hot(tint, 1), life: 0.34, size: [3.4, 1.9] });
     for (let i = 0; i < 10; i++) {
       const a = (i / 10) * Math.PI * 2;
       this.add({ shape: SPIKE, p: new THREE.Vector3(feet.x + Math.cos(a) * 1.9, feet.y + 0.1, feet.z + Math.sin(a) * 1.9), v: new THREE.Vector3(0, rand(7, 11), 0), color: hot(i % 2 ? tint : 0xffe08a, 1.4), life: rand(0.24, 0.36), size: [0.09, 0.03], length: 0.9, drag: 4, wait: i * 0.008 });
@@ -659,8 +659,8 @@ export class Fx {
   /** Overdrive: lightning breaks out of the wings. */
   private overdrive(feet: THREE.Vector3, mid: THREE.Vector3, tint: number) {
     this.flash(mid, new THREE.Color(tint), 30, 0.25);
-    this.add({ shape: HALO, p: mid, color: hot(tint, 1.5), life: 0.28, size: [0.5, 2.7] });
-    this.add({ shape: RING, p: feet.clone().setY(feet.y + 0.08), color: hot(tint, 1.4), life: 0.34, size: [0.4, 2.4] });
+    this.add({ shape: HALO, p: mid, color: hot(tint, 1), life: 0.28, size: [0.5, 2.7] });
+    this.add({ shape: RING, p: feet.clone().setY(feet.y + 0.08), color: hot(tint, 1), life: 0.34, size: [0.4, 2.4] });
     for (let i = 0; i < 9; i++) {
       const d = sphere();
       this.add({ shape: BOLT, p: mid.clone().addScaledVector(d, 0.7), v: d, color: hot(tint, 4), life: rand(0.18, 0.34), size: [0.26, 0.2], length: rand(1.2, 2.2), wait: rand(0, 0.08) });
@@ -712,14 +712,14 @@ export class Fx {
       for (let i = 0; i < 5; i++) this.add({ shape: ARROW, p: at(rand(-1.1, 1.1), rand(-1.1, 1.1), 0.8), v: way.clone().multiplyScalar(rand(10, 15)), color: hot(tint, 1.2), life: rand(0.3, 0.42), size: [0.16, 0.26], drag: 3, wait: i * 0.02 });
     } else {
       // One clean crack through the air
-      this.add({ shape: HALO, p: at(0, 0, 0.6), color: hot(tint, 1.5), life: 0.26, size: [0.4, 1.7] });
+      this.add({ shape: HALO, p: at(0, 0, 0.6), color: hot(tint, 1), life: 0.26, size: [0.4, 1.7] });
       for (let i = 0; i < 8; i++) this.add({ shape: STREAK, p: at(rand(-1.2, 1.2), rand(-1.3, 1.3), 1), v: way.clone().multiplyScalar(rand(26, 38)), color: hot(tint, 4), life: rand(0.2, 0.32), size: [0.045, 0.01], length: rand(2.4, 4.5), drag: 4 });
     }
   }
 
   /** Thrusters light: a ring under the feet, and dust if the floor is close. */
   private takeoff(feet: THREE.Vector3, tint: number) {
-    this.add({ shape: RING, p: feet.clone().setY(feet.y + 0.1), color: hot(tint, 1.4), life: 0.3, size: [0.4, 1.6] });
+    this.add({ shape: RING, p: feet.clone().setY(feet.y + 0.1), color: hot(tint, 1), life: 0.3, size: [0.4, 1.6] });
     const o = feet.clone().setY(feet.y + 0.1);
     const floor = this.drop(o);
     if (floor > 3) return;
