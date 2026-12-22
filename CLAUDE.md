@@ -9,6 +9,7 @@ Browser arena shooter: fight on foot, earn a mech suit, lose it, keep fighting. 
 | `src/state.ts` | Local player `me`, shared values `S`, `remotes`, `settings` |
 | `src/dom.ts` | Page elements. Imports nothing |
 | `src/hud.ts`, `src/input.ts` | HTML overlay; keyboard, mouse and key bindings |
+| `src/icons.ts` | Icons for suits, weapons and abilities, as shapes in code. Imports nothing |
 | `src/touch.ts` | Stick, looking and buttons for fingers. Also which was used last, mouse, touch or controller, and playing without the mouse captured |
 | `src/gamepad.ts`, `src/gamepad-map.ts` | Controllers in play, in the menus and in their settings page; what any controller sends, put into one order by where the buttons sit, pure |
 | `src/aim.ts` | Slower turning near an enemy, by touch and with a controller only |
@@ -21,6 +22,7 @@ Browser arena shooter: fight on foot, earn a mech suit, lose it, keep fighting. 
 | `src/suits.ts`, `src/rules.ts` | Suit numbers, text and the one table of sizes; pellet spread, damage to people and to armour, the weak spot, earning suits, blasts and heavy ground, shared with bots and tests |
 | `src/ammo.ts` | Magazines, reloading and swapping guns, for people and bots. Pure |
 | `src/models.ts`, `src/rig.ts`, `src/animate.ts`, `src/legs.ts` | Character models; armour shapes and skeletons; posing them each frame from how a fighter moves; feet that stay where they were put |
+| `src/armour.ts`, `src/arms.ts` | What armour is made of: paint, metal, wear and marks; the guns suits carry |
 | `src/plates.ts`, `src/scrap.ts`, `src/falls.ts`, `src/bodies.ts` | A suit going on and coming off piece by piece; loose plates; deaths; ties all of that to the fight |
 | `src/fighters.ts` | Other players, bots and drones as drawn here |
 | `src/tape.ts`, `src/replay.ts` | The last 8 seconds of the fight on record, and finding a kill in them, pure; kill cams drawn from that with stand-ins |
@@ -28,6 +30,7 @@ Browser arena shooter: fight on foot, earn a mech suit, lose it, keep fighting. 
 | `src/world.ts`, `src/maps/` | Collision, spawns and launch pad flights; one file per map, registered in `maps/index.ts` |
 | `src/pads.ts` | Launch pads as seen and heard |
 | `src/arena.ts`, `src/bake.ts`, `src/sky.ts`, `src/textures.ts` | Draws any map from its data: surfaces and strips, baked light, sky and skyline, textures |
+| `src/signs.ts` | Lanes and letters painted on the ground, billboards and neon. All names made up |
 | `src/scene.ts`, `src/post.ts` | Renderer, lights and quality; the comic-page look (ink, dots, outlines on fighters) |
 | `src/halo.ts` | The mask of where fighters are and the line round them: ink up close, a pale edge far away |
 | `src/pace.ts` | How much is drawn on slower graphics cards, and waiting for the card so the view never trails the mouse |
@@ -66,6 +69,7 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `?dev` opens the main menu, `?dev&offline` the solo setup. Leaving a game reloads the page
 - `node playtest/maps.mjs [solo|room]` switches arenas before and during a round, with a guest and a late joiner
 - `node playtest/look.mjs map folder [x,y,z,yaw,pitch ...]` takes pictures of an empty arena from above and at eye height
+- `node playtest/gallery.mjs folder [group,group ...]` takes the same pictures of everything every time, for comparing the look before and after; `node playtest/spot.mjs folder [tower|kiln]` shows how well every fighter stands out at 5, 30 and 70 m; `node playtest/steps.mjs folder [tower|kiln]` one scene on several graphics steps and on a phone
 - `node playtest/soundfight.mjs` measures a real fight, `sound.mjs [folder]` and `soundpage.mjs` every sound. Listen with `npx vite --open /playtest/sounds.html`
 - `node playtest/pads.mjs [map] [folder]` rides every launch pad of an arena and flies the Kestrel over it
 - `node playtest/moves.mjs [folder]` does every move with real keys and measures it; `node playtest/seen.mjs` checks how a fast mover looks to someone else, and that shots at it count
