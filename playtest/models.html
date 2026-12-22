@@ -1,0 +1,99 @@
+<!doctype html>
+<style>body { margin: 0; background: #0a0d14; overflow: hidden }</style>
+<script type="module">
+  // Every character side by side. models.mjs drives it; `boxes` draws the hitboxes, `only` shows one suit
+  import * as THREE from 'three';
+  import { addOutline, buildAvatar, setFlames } from '/src/models.ts';
+  import { animateAvatar, recoil } from '/src/animate.ts';
+  import { HITBOX, SUIT_ORDER } from '/src/suits.ts';
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.35;
+  document.body.append(renderer.domElement);
+  const TINTS = [0x4cc9f0, 0xffd166, 0x3ddc84, 0xff5d73, 0xff8fd8];
+
+  /** pose: how it moves in m/s (right, up, forwards), where it looks, and what it is doing. */
+  const POSES = {
+    stand: {},
+    walk: { v: [0, 0, 3] },
+    run: { v: [0, 0, 9] },
+    sprint: { v: [0, 0, 12.5] },
+    strafe: { v: [7, 0, 0] },
+    back: { v: [0, 0, -6] },
+    up: { pitch: 0.9 },
+    down: { pitch: -0.8 },
+    jump: { v: [0, 6, 6], air: true },
+    fall: { v: [0, -7, 3], air: true },
+    land: { v: [0, -7, 0], air: true, then: 0.07 },
+    fly: { v: [0, 3, 14], air: true, thrust: true },
+    climb: { v: [0, 9, 0], air: true, thrust: true },
+    slide: { v: [0, 0, 12], slide: true },
+    shoot: { recoil: true },
+  };
+
+  window.show = (pose, { angle = 0.6, pitch = 0.12, distance = 9, only, outline = true, phase = 0.55, boxes = false, fov = 38 } = {}) => {
+    const P = POSES[pose];
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x141a26);
+    scene.add(new THREE.HemisphereLight(0xa9c6ff, 0x2a2436, 2.4));
+    const sun = new THREE.DirectionalLight(0xfff0dd, 2.8);
+    sun.position.set(-6, 12, -8);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9 });
+    const fill = new THREE.DirectionalLight(0x8fb0ff, 1.1);
+    fill.position.set(5, 6, 7);
+    scene.add(sun, fill);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: 0x2a3346, roughness: 0.9 }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor, new THREE.GridHelper(40, 40, 0x3a4a66, 0x26304a));
+    const list = only ? [only] : SUIT_ORDER;
+    list.forEach((suit, i) => {
+      const a = buildAvatar(suit, TINTS[SUIT_ORDER.indexOf(suit)]);
+      if (outline) addOutline(a, TINTS[SUIT_ORDER.indexOf(suit)]);
+      const [r, u, f] = P.v ?? [0, 0, 0];
+      const who = { pos: new THREE.Vector3(), yaw: 0, pitch: P.pitch ?? 0, thrusting: !!P.thrust, grounded: !P.air, slideT: P.slide ? 1 : 0 };
+      const dt = 1 / 60;
+      let t = 0;
+      const step = () => {
+        t += dt;
+        who.pos.add(new THREE.Vector3(r, u, -f).multiplyScalar(dt));
+        animateAvatar(a, who, t);
+        setFlames(a, who.thrusting, t);
+      };
+      for (let k = 0; k < 90; k++) step();
+      // Everyone at the same point of their stride
+      for (let k = 0; k < 200 && f + r && Math.abs(a.userData.rig.phase - phase) > 0.03; k++) step();
+      if (P.then) {
+        who.grounded = true;
+        for (let k = 0; k < P.then * 60; k++) animateAvatar(a, who, (t += dt));
+      }
+      if (P.recoil) {
+        recoil(a, 1.6);
+        animateAvatar(a, who, (t += dt / 2));
+      }
+      const holder = new THREE.Group();
+      const x = (i - (list.length - 1) / 2) * 2.3;
+      holder.position.set(x * Math.cos(angle), P.air && !P.then ? 0.7 : 0, -x * Math.sin(angle));
+      holder.add(a);
+      if (boxes) {
+        const [w, h] = HITBOX[suit];
+        const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w * 2, h, w * 2)), new THREE.LineBasicMaterial({ color: 0xffffff }));
+        box.position.y = h / 2;
+        holder.add(box);
+      }
+      scene.add(holder);
+    });
+    const camera = new THREE.PerspectiveCamera(fov, innerWidth / innerHeight, 0.1, 300);
+    // angle 0 looks at their faces, and turns towards their right-hand side
+    camera.position.set(Math.sin(-angle) * -distance * Math.cos(pitch) * -1, 1.1 + Math.sin(pitch) * distance, -Math.cos(angle) * distance * Math.cos(pitch));
+    camera.lookAt(0, 1.05, 0);
+    renderer.render(scene, camera);
+    return { pose, draws: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+  };
+  window.POSES = Object.keys(POSES);
+</script>

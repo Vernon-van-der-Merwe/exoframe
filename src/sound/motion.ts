@@ -86,7 +86,8 @@ export function updateOthers(mix: Mixer, dt: number, cue: Cue) {
     t.shielded = shielded;
   }
   for (const r of rockets) {
-    if (r.kind === 2 || r.life > 3.95) continue;
+    // Lobbed ones have no engine
+    if (r.kind >= 2 || r.life > 3.95) continue;
     mix.loop(r, 'loop:jet', r.kind === 1 ? 0.35 : 0.8, { at: r.pos, rate: r.kind === 1 ? 1.9 : 1.25 });
   }
 }
