@@ -169,7 +169,7 @@ function surfaces(look: Look, half: number) {
   const size = half * 2 + 4;
   out.push({
     o: new THREE.Vector3(-size / 2, 0, size / 2), u: X, v: neg(Z), n: Y, w: size, h: size,
-    light: [0, 0, 1, 1], kind: 'deck', color: lift(look.floor, 0.09, 0.8), whole: false, scale: 1,
+    light: [0, 0, 1, 1], kind: look.clad ? 'paving' : 'deck', color: lift(look.floor, 0.09, 0.8), whole: false, scale: 1,
   });
   for (const b of boxes) {
     const size = new THREE.Vector3().subVectors(b.max, b.min);
