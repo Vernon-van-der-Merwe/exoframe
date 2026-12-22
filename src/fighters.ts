@@ -15,7 +15,10 @@ import { play } from './sound.ts';
 export const drones: Drone[] = [];
 /** Puts the practice drones where the current map wants them. */
 export function placeDrones() {
-  for (const d of drones.splice(0)) scene.remove(d.mesh);
+  for (const d of drones.splice(0)) {
+    scene.remove(d.mesh);
+    disposeAvatar(d.mesh);
+  }
   current.drones.forEach(([x, y, z], i) => {
     const mesh = new THREE.Mesh(
       new THREE.IcosahedronGeometry(0.7, 0),
@@ -34,6 +37,7 @@ export function removeFighter(id: string) {
   if (!r) return;
   scene.remove(r.holder);
   disposeAvatar(r.avatar);
+  disposeAvatar(r.shield);
   remotes.delete(id);
   feed(`${r.name} left`);
 }
@@ -69,6 +73,8 @@ export function addFighter(id: string, name: string, color: number, bot: boolean
     seen: false,
     protected: false,
     cloaked: false,
+    beat: -1,
+    heardAt: S.now,
   });
   feed(`${name} joined`);
 }
@@ -81,8 +87,14 @@ export function updateRemotes(dt: number) {
   const k = 1 - Math.exp(-16 * dt);
   for (const r of remotes.values()) {
     const s = r.packet();
-    if (!s) {
+    if (s && s[7] !== r.beat) {
+      r.beat = s[7];
+      r.heardAt = S.now;
+    }
+    // Someone whose connection died is taken out of the arena, not left standing there soaking up shots
+    if (!s || (!r.bot && S.now - r.heardAt > 10)) {
       r.holder.visible = false;
+      r.seen = false;
       continue;
     }
     r.target.set(s[0], s[1], s[2]);

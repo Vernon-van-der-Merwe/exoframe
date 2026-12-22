@@ -42,6 +42,8 @@ export function updateMe(dt: number) {
 
   if (me.dead) {
     ride = 0;
+    // Keys pressed now are not saved up for the respawn
+    input.jumpPressed = input.dashPressed = input.slidePressed = false;
     if (S.now >= me.respawnAt) respawn();
     return;
   }

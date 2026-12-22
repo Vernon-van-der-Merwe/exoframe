@@ -16,9 +16,12 @@ export function send(name: string, data: unknown) {
   if (S.online) RPC.call(name, data, RPC.Mode.OTHERS).catch(() => {});
 }
 
-/** Shares this player's round numbers with the room. */
+/**
+ * Shares this player's round numbers with the room. Playroom only sends a value that differs from the last one, so
+ * anything meant to be repeated carries the time.
+ */
 export function share() {
-  if (S.online) myPlayer().setState('p', myShared(), true);
+  if (S.online) myPlayer().setState('p', { ...myShared(), t: Date.now() }, true);
 }
 
 /** Name and colour, picked on the room screen. */
@@ -64,15 +67,17 @@ export function setWho(name: string, color: number) {
 }
 
 function tellWho() {
-  if (S.online) myPlayer().setState('who', { name: me.name, color: me.color, at: joinedAt } satisfies Who, true);
+  if (S.online) myPlayer().setState('who', { name: me.name, color: me.color, at: joinedAt, t: Date.now() } satisfies Who & { t: number }, true);
 }
 
 /** Puts people into the game once they enter the arena, when their name and colour are settled. */
 function admitPeople() {
   for (const [id, p] of people) {
     if (id === me.id || remotes.has(id) || !sharedBy(p)?.deployed) continue;
+    // Name and colour come separately and can be late. They are repeated, so wait: a fighter keeps the ones it starts with
     const who = whoOf(p);
-    addFighter(id, who?.name || 'Pilot', who?.color ?? 0xff6b6b, false, () => p.getState('s') as number[] | undefined, () => sharedBy(p));
+    if (!who) continue;
+    addFighter(id, who.name || 'Pilot', who.color, false, () => p.getState('s') as number[] | undefined, () => sharedBy(p));
   }
 }
 
@@ -134,7 +139,9 @@ export async function connect(roomCode?: string) {
     tellWho();
     share();
     const setup = getState('setup');
-    if (hosting() && setup) setState('setup', setup, true);
+    if (!hosting() || !setup) return;
+    setState('setup', { ...setup, t: Date.now() }, true);
+    setState('match', { ...S.match, t: Date.now() }, true);
   }, 2000);
   return code;
 }
@@ -152,6 +159,8 @@ export function sync() {
       +me.pitch.toFixed(2),
       SUIT_ORDER.indexOf(me.suit),
       (me.dead ? 1 : 0) | (me.thrusting ? 2 : 0) | (me.fortT > 0 || me.protT > 0 ? 4 : 0) | (me.cloakT > 0 ? 8 : 0) | (me.protT > 0 ? 16 : 0) | (me.grounded ? 32 : 0) | (me.slideT > 0 ? 64 : 0),
+      // Changes every second, so someone standing still is sent again too
+      Math.floor(S.now),
     ],
     false,
   );

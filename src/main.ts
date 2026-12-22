@@ -41,9 +41,11 @@ function step(dt: number) {
 }
 
 function frame(t: number) {
-  const dt = Math.min((t - last) / 1000, 1 / 30);
+  // Below zero for one frame after the page was hidden, see unseen()
+  const gone = Math.max(0, t - last) / 1000;
+  const dt = Math.min(gone, 1 / 30);
   if (!S.paused) {
-    S.now += (t - last) / 1000;
+    S.now += gone;
     step(dt);
   }
   last = t;
@@ -59,6 +61,30 @@ function frame(t: number) {
   render();
   requestAnimationFrame(frame);
 }
+
+/** Carries the game on while the page is hidden, in steps no longer than a slow frame's. */
+function unseen() {
+  if (!document.hidden || !S.online) return;
+  const t = performance.now();
+  for (let left = Math.min((t - last) / 1000, 0.25); left > 0; left -= 1 / 30) {
+    const dt = Math.min(left, 1 / 30);
+    S.now += dt;
+    step(dt);
+  }
+  last = t;
+  sync();
+}
+
+// A hidden page draws no frames, but the others in the room still see and shoot this player, and may rely on this page
+// for the bots. A worker's timer keeps its pace where the page's own timers are slowed down.
+let ticker: Worker | undefined;
+document.addEventListener('visibilitychange', () => {
+  ticker?.terminate();
+  ticker = undefined;
+  if (!document.hidden) return;
+  ticker = new Worker('data:text/javascript,setInterval(() => postMessage(0), 50)');
+  ticker.onmessage = unseen;
+});
 
 // Testing shortcut: add ?dev to the address to start with a full suit charge
 if (dev) {
