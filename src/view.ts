@@ -9,6 +9,7 @@ import { scene, camera, fx, mood } from './scene.ts';
 import { makeGun, SIGHT } from './gun.ts';
 import { makeVisor, plateOf, poseHands, seamOf } from './hands.ts';
 import { burst } from './plates.ts';
+import { pulledOut } from './tape.ts';
 
 export const myHolder = new THREE.Group();
 
@@ -129,16 +130,13 @@ export let ghost = false;
 
 /** How far out the camera is: 0 in first person, 1 behind the suit. It pulls back once a suit's helmet has closed. */
 export let camOut = 0;
-/** The part of a suit going on at which the view starts to pull back. */
-const PULL_BACK = 0.72;
 export const firstPerson = () => camOut < 0.5;
 
 /** How far the camera trails behind after walking up a step, so stairs feel like a slope. */
 let trail = 0;
 
 export function updateCamera() {
-  const out = me.suit === 'marine' ? 0 : THREE.MathUtils.clamp((me.suitT - PULL_BACK) / (1 - PULL_BACK), 0, 1);
-  camOut = out * out * (3 - 2 * out);
+  camOut = pulledOut(me.suit, me.suitT);
   const fp = firstPerson();
   const dt = Math.min(1 / 30, Math.max(0, S.now - last.now));
   const ease = (rate: number) => 1 - Math.exp(-rate * dt);
