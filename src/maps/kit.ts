@@ -38,6 +38,8 @@ export interface MapDef {
   pads: Pad[];
   /** where bots wander, as standable spots */
   places: Spot[];
+  /** high spots only a flyer gets to, for bots that can fly */
+  perches: Spot[];
   /** power core: a square zone charging the suit of whoever holds it alone on foot */
   core: { x: number; z: number; half: number; floor: number; top: number; spots: Spot[] };
   /** practice drones shown in warm-up */

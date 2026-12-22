@@ -10,6 +10,7 @@ import { bots, updateBots, tickMatch } from './session.ts';
 import { updateRemotes, updateDrones } from './fighters.ts';
 import { weaponsLocked, fire, updateRockets, applyDamage, respawn } from './combat.ts';
 import { updateSkills } from './skills.ts';
+import { updatePads } from './pads.ts';
 import { updateMe } from './movement.ts';
 import { updateCamera } from './view.ts';
 import { updateSound } from './sound.ts';
@@ -34,6 +35,7 @@ function step(dt: number) {
   updateBots(dt);
   updateRemotes(dt);
   updateDrones();
+  updatePads(dt);
   updateRockets(dt);
   fx.update(dt);
 }

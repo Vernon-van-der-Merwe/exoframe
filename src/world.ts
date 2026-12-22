@@ -65,7 +65,7 @@ export function inCore(p: THREE.Vector3) {
 }
 
 /** How far from the nearest enemy people like to start: close enough to be back in a fight soon, too far to be shot at. */
-const FRESH = [32, 60];
+const FRESH = [30, 46];
 
 /**
  * A random pick among the three best spawn points: out of every enemy's sight and a short run from the nearest one.
@@ -101,12 +101,15 @@ export const PAD = 1.3;
 export const padAt = (p: THREE.Vector3) =>
   current.pads.find(({ at }) => Math.abs(p.x - at[0]) < PAD && Math.abs(p.z - at[2]) < PAD && Math.abs(p.y - at[1]) < 0.1);
 
-/** Sets the speed that carries someone from here along the pad's arc, and says how many seconds the flight takes. */
-export function launch(pad: Pad, p: THREE.Vector3, v: THREE.Vector3): number {
+/**
+ * Sets the speed that carries someone from here along the pad's arc, and says how many seconds the flight takes. Only
+ * gravity may act on them until then. "dt" is the frame time, so that slow computers land in the same place.
+ */
+export function launch(pad: Pad, p: THREE.Vector3, v: THREE.Vector3, dt = 0): number {
   const [x, y, z] = pad.to;
   const up = Math.sqrt(2 * GRAVITY * (pad.apex - p.y));
   const seconds = up / GRAVITY + Math.sqrt((2 * (pad.apex - y)) / GRAVITY);
-  v.set((x - p.x) / seconds, up, (z - p.z) / seconds);
+  v.set((x - p.x) / seconds, up + (GRAVITY * dt) / 2, (z - p.z) / seconds);
   return seconds;
 }
 
@@ -212,7 +215,7 @@ export function moveAndCollide(p: THREE.Vector3, v: THREE.Vector3, dt: number): 
   // Fast movers go in several short steps, so nobody passes through a wall or a floor
   const parts = Math.ceil((Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) * dt) / 0.7) || 1;
   let grounded = false;
-  for (let i = 0; i < parts; i++) grounded = move(p, v, dt / parts);
+  for (let i = 0; i < parts; i++) grounded = move(p, v, dt / parts) || (grounded && v.y <= 0);
   return grounded;
 }
 

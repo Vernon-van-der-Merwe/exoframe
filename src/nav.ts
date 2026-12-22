@@ -157,7 +157,7 @@ function build() {
 
 /** The spot in this cell at this height, or -1. */
 function at(x: number, y: number, z: number) {
-  const c = cellOf(x, z);
+  const c = cellOf(Math.round(x), Math.round(z));
   for (let i = first[c]; i < first[c + 1]; i++) if (Math.abs(ny[i] - y) < 0.3) return i;
   return -1;
 }

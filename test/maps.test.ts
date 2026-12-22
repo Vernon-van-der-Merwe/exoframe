@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { MAPS } from '../src/maps/index.ts';
-import { boxes, current, loadMap, moveAndCollide, pickSpawn, rayBox, rayWorld, PH, PR, STEP_UP } from '../src/world.ts';
+import { Bots } from '../src/bots.ts';
+import { boxes, current, GRAVITY, launch, loadMap, moveAndCollide, pickSpawn, rayBox, rayWorld, PAD, padAt, PH, PR, STEP_UP } from '../src/world.ts';
 
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
@@ -74,8 +75,8 @@ for (const map of MAPS) test(`${map.name}: solid all the way round, and nothing 
   }
 });
 
-test('Kiln: nobody spawns in view of the core or of another spawn', () => {
-  loadMap('kiln');
+for (const map of MAPS) test(`${map.name}: nobody spawns in view of the core or of another spawn`, () => {
+  loadMap(map.id);
   const { half, floor } = current.core;
   const sees = (a: THREE.Vector3, b: THREE.Vector3) => {
     const d = b.clone().sub(a);
@@ -136,5 +137,61 @@ test('people arriving together get different spawns', () => {
     const enemies = [v(map.spawns[0][0], 0, map.spawns[0][1])];
     for (let i = 0; i < 20; i++) assert.equal(new Set([1, 2, 3].map(() => pickSpawn(enemies).join())).size, 3);
     for (let i = 0; i < 20; i++) assert.equal(new Set([1, 2, 3].map(() => pickSpawn([]).join())).size, 3);
+  }
+});
+
+for (const map of MAPS) test(`${map.name}: launch pads carry you to where they say, from any corner and at any frame rate`, () => {
+  loadMap(map.id);
+  for (const pad of map.pads) {
+    for (const dt of [1 / 30, 1 / 144]) {
+      for (const [dx, dz] of [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const p = v(pad.at[0] + dx * (PAD - 0.05), pad.at[1], pad.at[2] + dz * (PAD - 0.05));
+        const from = p.clone();
+        assert.equal(padAt(p), pad);
+        const vel = v(0, 0, 0);
+        const seconds = launch(pad, p, vel, dt);
+        let t = 0;
+        let down = false;
+        while (!down && t < seconds + 1) {
+          vel.y -= GRAVITY * dt;
+          down = moveAndCollide(p, vel, dt);
+          t += dt;
+        }
+        assert.ok(down && p.distanceTo(v(...pad.to)) < 2, `pad ${pad.at}: from ${from.toArray()} to ${p.toArray()}`);
+        assert.ok(!padAt(p), `pad ${pad.at} lands on another pad`);
+      }
+    }
+  }
+});
+
+for (const map of MAPS) test(`${map.name}: flying bots reach every perch`, () => {
+  loadMap(map.id);
+  for (const perch of map.perches) {
+    const goal = v(...perch);
+    assert.ok(boxes.some((b) => Math.abs(b.max.y - goal.y) < 0.01 && goal.x > b.min.x && goal.x < b.max.x && goal.z > b.min.z && goal.z < b.max.z), `${perch} is not on anything`);
+    const bots = new Bots({
+      actors: () => [],
+      ray: () => ({ t: 1 }),
+      hurt: () => {}, shot: () => {}, launch: () => {}, field: () => {}, suitFx: () => {}, killed: () => {},
+    });
+    bots.setCount(1);
+    const [b] = bots.list;
+    const starts = map.spawns.filter((s) => Math.hypot(s[0] - goal.x, s[1] - goal.z) < 60).slice(0, 5);
+    let made = 0;
+    for (const [x, z] of starts) {
+      Object.assign(b, { suit: 'kestrel', armor: 120, energy: 100, flight: 'down', flyAt: 0, path: [], repathAt: 0, goalUntil: Infinity });
+      b.pos.set(x, 0, z);
+      b.vel.set(0, 0, 0);
+      b.goal.copy(goal);
+      for (let i = 0; i < 60 * 16; i++) {
+        bots.update(1 / 60);
+        b.goal.copy(goal);
+        b.goalUntil = Infinity;
+        if (!b.grounded || b.pos.distanceTo(goal) > 4) continue;
+        made++;
+        break;
+      }
+    }
+    assert.ok(made > starts.length / 2, `${perch}: ${made} of ${starts.length}`);
   }
 });

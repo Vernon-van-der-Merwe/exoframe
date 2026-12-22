@@ -1,7 +1,7 @@
 /** How the local player moves, on foot and in suits. */
 import * as THREE from 'three';
 import { SUITS } from './suits.ts';
-import { moveAndCollide, contact, inCore, GRAVITY } from './world.ts';
+import { moveAndCollide, contact, inCore, launch, padAt, GRAVITY } from './world.ts';
 import { me, moveToward, S } from './state.ts';
 import { fx } from './scene.ts';
 import { input, keys } from './input.ts';
@@ -15,11 +15,14 @@ export const wish = new THREE.Vector3();
 /** Seconds left of being thrown, during which you can barely steer. */
 let thrown = 0;
 
+/** Seconds left of flying off a launch pad. Nothing steers you until you land, or jump or dash out of it. */
+let ride = 0;
+
 /** Throws the local player, for blasts that push. */
 export function pushMe(v: THREE.Vector3, mul: number) {
   me.vel.set(me.vel.x + v.x * mul, Math.max(0, me.vel.y) + v.y * mul, me.vel.z + v.z * mul);
   me.grounded = false;
-  me.slideT = me.dashT = 0;
+  me.slideT = me.dashT = ride = 0;
   thrown = 0.45;
 }
 
@@ -38,12 +41,15 @@ export function updateMe(dt: number) {
   let floating = false;
 
   if (me.dead) {
+    ride = 0;
     if (S.now >= me.respawnAt) respawn();
     return;
   }
 
   me.protT -= dt;
   thrown -= dt;
+  ride -= dt;
+  if (input.jumpPressed || input.dashPressed) ride = 0;
   if (S.now - me.hurtAt > 5) me.hp = Math.min(100, me.hp + 15 * dt);
 
   const f = S.locked ? (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0) : 0;
@@ -53,7 +59,9 @@ export function updateMe(dt: number) {
   const shift = keys.has('ShiftLeft') || keys.has('ShiftRight');
   const space = keys.has('Space');
 
-  if (me.dashT > 0) {
+  if (ride > 0) {
+    me.vel.y -= GRAVITY * dt;
+  } else if (me.dashT > 0) {
     me.dashT -= dt;
     me.vel.y = 0;
     me.thrusting = true;
@@ -147,6 +155,14 @@ export function updateMe(dt: number) {
   const wasGrounded = me.grounded;
   const fall = me.vel.y;
   me.grounded = moveAndCollide(me.pos, me.vel, dt);
+  if (me.grounded) ride = 0;
+  const pad = me.grounded && padAt(me.pos);
+  if (pad) {
+    ride = launch(pad, me.pos, me.vel, dt);
+    me.grounded = false;
+    me.jumps = 1;
+    me.slideT = me.dashT = 0;
+  }
   if (me.grounded && !wasGrounded && fall < -4) play('land');
   me.wallGrace -= dt;
   if (me.grounded) {

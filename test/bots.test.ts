@@ -15,15 +15,16 @@ for (const map of MAPS) test(`${map.name}: spawns are clear, and bots can walk f
   loadMap(map.id);
   assert.ok(map.spawns.length >= 8);
   assert.ok(map.core.spots.every((s) => inCore(v(...s))), 'core spots are in the core');
-  const goals = [...map.core.spots, ...map.places].map((s) => v(...s));
+  const reach = (from: THREE.Vector3, goal: THREE.Vector3) => {
+    const end = findPath(from, goal).at(-1)!;
+    assert.ok(end.distanceTo(goal) < 1.5, `${from.toArray()} -> ${goal.toArray()} ended at ${end?.toArray()}`);
+  };
+  const [middle, ...spots] = map.core.spots.map((s) => v(...s));
+  for (const goal of [...spots, ...map.places.map((s) => v(...s))]) reach(middle, goal);
   for (const [x, z] of map.spawns) {
     const blocked = boxes.some((b) => x + PR > b.min.x && x - PR < b.max.x && z + PR > b.min.z && z - PR < b.max.z && b.min.y < PH);
     assert.ok(!blocked, `spawn ${x},${z} is inside something`);
-    for (const goal of goals) {
-      const path = findPath(v(x, 0, z), goal);
-      const end = path.at(-1)!;
-      assert.ok(end.distanceTo(goal) < 1.5, `${x},${z} -> ${goal.toArray()} ended at ${end?.toArray()}`);
-    }
+    reach(v(x, 0, z), middle);
   }
 });
 

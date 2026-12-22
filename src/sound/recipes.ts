@@ -390,6 +390,15 @@ export const RECIPES: Record<string, Recipe> = {
       k.crackle(0.08, 0.5, 9, 0.14, 1700);
     },
   },
+  pad: {
+    group: 'boom', length: 0.8, loud: -19, takes: 2, drive: 1.5,
+    make(k) {
+      k.tone({ d: 0.16, g: 1.1, f: 90, f2: 210, slide: 0.12 });
+      k.tone({ a: 0.02, d: 0.5, g: 0.4, wave: 'sawtooth', f: 190, f2: 940, slide: 0.35, lp: 900, lp2: 3400 });
+      k.noise({ a: 0.02, d: 0.6, g: 0.7, type: 'bandpass', f: 500, f2: 2600, q: 0.8 });
+      k.clank(0.0, k.near(320), 0.12, 0.16);
+    },
+  },
   'jump:0': {
     group: 'body', length: 0.2, loud: -27, takes: 3,
     make(k) {
