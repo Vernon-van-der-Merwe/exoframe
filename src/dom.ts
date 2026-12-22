@@ -91,6 +91,7 @@ export const el = {
   // settings
   sens: input('sens'),
   touchSens: input('touchSens'),
+  touchSize: input('touchSize'),
   aimHelp: input('aimHelp'),
   aimSens: input('aimSens'),
   invertY: input('invertY'),

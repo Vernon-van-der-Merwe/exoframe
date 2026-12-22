@@ -109,6 +109,8 @@ interface Button {
   /** seconds until it works again */
   wait?: () => number;
   on?: () => boolean;
+  /** a number under the label */
+  count?: () => number;
   color?: number;
 }
 
@@ -123,7 +125,7 @@ const onFoot = () => me.suit === 'marine';
 const inAir = () => !!SUITS[me.suit].fly && !me.grounded;
 
 const BUTTONS: Button[] = [
-  { id: 'fire', label: () => 'Fire', show: alive, down: () => ((input.firePressed = true), (fireUntil = S.now + 0.06)) },
+  { id: 'fire', label: () => 'Fire', count: () => roundsIn(me), show: alive, down: () => ((input.firePressed = true), (fireUntil = S.now + 0.06)) },
   {
     id: 'alt',
     label: () => SUITS[me.suit].secondary.name,
@@ -149,8 +151,9 @@ const BUTTONS: Button[] = [
     },
   },
   { id: 'skip', label: () => 'Skip', show: () => !!stage.on, down: skip },
-  { id: 'about', label: () => '?', show: alive, down: () => showInfo(!document.getElementById('info')!.classList.contains('on')) },
-  { id: 'pause', label: () => 'Menu', show: () => true, down: stopTouch },
+  // Lies over the name in the corner
+  { id: 'about', label: () => '', show: alive, down: () => showInfo(!document.getElementById('info')!.classList.contains('on')) },
+  { id: 'pause', label: () => '', show: () => true, down: stopTouch },
 ];
 
 const nodes = new Map<Button, HTMLElement>();
@@ -321,6 +324,7 @@ export function updateTouch() {
   if (!S.touch || !S.locked) return;
   if (!onFoot() || me.dead) aiming = false;
   slow = drag();
+  layer.style.setProperty('--size', String(settings.touchSize));
   for (const [b, node] of nodes) {
     const show = b.show();
     if (node.hidden === show) node.hidden = !show;
@@ -332,6 +336,11 @@ export function updateTouch() {
     const text = wait > 0 ? `${b.label()} ${Math.ceil(wait)}` : b.label();
     if (node.textContent !== text) node.textContent = text;
     node.classList.toggle('cool', wait > 0);
+    if (b.count) {
+      const n = String(b.count());
+      if (node.dataset.n !== n) node.dataset.n = n;
+      node.classList.toggle('few', b.count() <= gunOf(me).mag * 0.25 && gunOf(me).mag > 1);
+    }
     node.classList.toggle('on', !!b.on?.() || [...fingers.values()].some((f) => f.button === b));
   }
   hold();

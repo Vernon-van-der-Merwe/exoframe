@@ -477,10 +477,10 @@ function showTab(name: string) {
 
 for (const t of el.menu.querySelectorAll<HTMLElement>('[data-tab]')) t.addEventListener('click', () => showTab(t.dataset.tab!));
 
-const SLIDERS = ['sens', 'touchSens', 'aimSens', 'vol', 'music', 'fov', 'motion'] as const;
+const SLIDERS = ['sens', 'touchSens', 'touchSize', 'aimSens', 'vol', 'music', 'fov', 'motion'] as const;
 
 const TABS: Record<string, (keyof typeof DEFAULTS)[]> = {
-  controls: ['sens', 'touchSens', 'aimSens', 'invertY', 'aimHelp', 'keys'],
+  controls: ['sens', 'touchSens', 'touchSize', 'aimSens', 'invertY', 'aimHelp', 'keys'],
   sound: ['vol', 'music'],
   video: ['fov', 'motion', 'graphics', 'replays'],
 };
@@ -489,7 +489,7 @@ function drawSettings() {
   for (const key of SLIDERS) {
     el[key].value = String(settings[key]);
     const out = el[key].nextElementSibling as HTMLOutputElement;
-    out.textContent = key === 'fov' ? `${settings.fov}°` : key === 'vol' || key === 'music' || key === 'motion' ? `${Math.round(settings[key] * 100)}%` : settings[key].toFixed(2);
+    out.textContent = key === 'fov' ? `${settings.fov}°` : key === 'vol' || key === 'music' || key === 'motion' || key === 'touchSize' ? `${Math.round(settings[key] * 100)}%` : settings[key].toFixed(2);
   }
   el.invertY.checked = settings.invertY;
   el.aimHelp.checked = settings.aimHelp;
@@ -578,7 +578,8 @@ function drawHelp() {
     ['Flying', 'Stick forward all the way: fly fast where you look. Fire slows you down to shoot'],
     ['Suits', 'The buttons show up at full charge'],
     ['Scrap', 'Hold it to leave your suit for some charge'],
-    ['?', 'What your weapons do'],
+    ['Your name', 'Tap it, top left, for what your weapons do'],
+    ['II', 'Menu, with everyone\'s score'],
   ];
   const list: [string, string][] = S.touch ? fingers : [
     [['KeyW', 'KeyA', 'KeyS', 'KeyD'].map(k).join(' '), 'Move'],

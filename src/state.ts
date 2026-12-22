@@ -13,6 +13,8 @@ export const DEFAULTS = {
   invertY: false,
   /** the same for turning by touch, and slower turning near an enemy, also only by touch */
   touchSens: 1,
+  /** size of the touch buttons */
+  touchSize: 1,
   aimHelp: true,
   /** rebound keys: the action's usual key code, and the one the player chose */
   keys: {} as Record<string, string>,

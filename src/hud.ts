@@ -100,11 +100,19 @@ export function feed(text: string) {
   while (el.feed.children.length > 5) el.feed.lastChild!.remove();
 }
 
+/** A phone has no room for the whole table, which is behind the menu there: the player and their closest rival. */
+function shortScore() {
+  const rows = standings();
+  const mine = rows.find((r) => r.mine)!;
+  const rival = rows.find((r) => !r.mine);
+  return `You ${mine.k}${rival ? ` · ${rival.name} ${rival.k}` : ''} · first to ${rules.kills}`;
+}
+
 export function drawMatch() {
   const small = (big: string, text: string) => el.match.replaceChildren(document.createTextNode(big), span(text));
   if (S.match.phase === 'play') {
     const s = Math.ceil(S.match.left);
-    if (s > 0) small(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, `First to ${rules.kills}`);
+    if (s > 0) small(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, S.touch ? shortScore() : `First to ${rules.kills}`);
     else small('NEXT KILL WINS', 'Tied at time up');
   } else if (S.match.phase === 'warmup') {
     small('WARM-UP', (S.online ? 'Wait for a second player, or ' : '') + (S.touch ? 'add bots from the menu' : S.online ? 'press Esc to add bots' : 'Press Esc to add bots'));
@@ -209,6 +217,12 @@ export function drawHud() {
         : enemySuits()[0]
           ? `Enemy suit out. Charging faster: ${Math.floor(me.charge)}%`
           : `Suit charge ${Math.floor(me.charge)}%. Get kills or hold the core`;
+  if (S.touch) {
+    const share = Math.floor(me.charge);
+    el.chargeLabel.textContent = suited
+      ? me.ejectT > 0 ? 'Ejecting…' : me.charge ? `Next suit ${share}%` : ''
+      : !inCore(me.pos) || me.dead ? `Suit ${share}%` : coreContested() ? 'Core contested' : `Core charging ${share}%`;
+  }
   el.suits.classList.toggle('ready', !suited && me.charge >= 100);
   el.suits.classList.toggle('suited', suited);
   el.dead.classList.toggle('on', me.dead && me.deployed && S.match.phase !== 'end');
