@@ -1,7 +1,7 @@
 /** Camera, first-person gun and the local player model. */
 import * as THREE from 'three';
-import { SUITS, type SuitId } from './suits.ts';
-import { contact, rayWorld } from './world.ts';
+import { SIZES, SUITS, type SuitId } from './suits.ts';
+import { rayWorld } from './world.ts';
 import { buildAvatar, disposeAvatar, fitShield, setGhost, makeShield } from './models.ts';
 import { animateAvatar } from './animate.ts';
 import { me, S, settings } from './state.ts';
@@ -78,7 +78,7 @@ const lean = new Spring(120, 18);
 /** How far into each pose the gun is, 0 to 1. */
 const pose = { aim: 0, run: 0, slide: 0, heat: 0 };
 let stride = 0;
-let last = { now: 0, yaw: 0, pitch: 0, fall: 0, grounded: true, hurt: 0 };
+let last = { now: 0, yaw: 0, pitch: 0, hurt: 0 };
 
 /** Rebuilds the local player's model after a suit change. A suit that `burst` leaves its plates flying. */
 export function showMySuit(broken = false) {
@@ -145,23 +145,23 @@ export function updateCamera() {
   move(dt, ease);
   const fov = me.ads ? 46 : settings.fov - 10 * camOut;
   baseFov += (fov - baseFov) * ease(17);
-  const wide = baseFov + pose.run * 5 - zoom.step(dt);
+  const wide = baseFov + pose.run * 5 + widen * settings.motion - zoom.step(dt);
   if (Math.abs(camera.fov - wide) > 0.01) {
     camera.fov = wide;
     camera.updateProjectionMatrix();
   }
 
-  trail = (trail + (me.dead ? 0 : contact.step)) * 0.78;
+  trail = (trail + (me.dead ? 0 : me.rose)) * Math.exp(-15 * dt);
   let dist = 0;
   // On foot: first person, eye drops while sliding
   eye += ((me.slideT > 0 ? 0.95 : 1.62) - eye) * ease(21);
   pivot.copy(me.pos);
-  pivot.y += THREE.MathUtils.lerp(eye, 1.55, camOut) - trail;
+  pivot.y += THREE.MathUtils.lerp(eye, SIZES[me.suit].height * 0.86, camOut) - trail;
   camPos.copy(pivot);
   if (camOut > 0) {
     // In a suit: over the right shoulder, further out for the bulky suit, so it never covers the crosshair
     const [side, back, up] = SUITS[me.suit].camera;
-    tmp.copy(right).multiplyScalar(side).addScaledVector(fwd, -back);
+    tmp.copy(right).multiplyScalar(side).addScaledVector(fwd, -back - stretch * settings.motion);
     tmp.y += up;
     const len = tmp.length() * camOut;
     tmp.normalize();
@@ -169,14 +169,14 @@ export function updateCamera() {
     dist = Math.max(Math.min(0.4, len), Math.min(len, blocked - 0.25));
     camPos.addScaledVector(tmp, dist);
   }
-  camPos.y += dip.x * (1 - 0.2 * camOut) + Math.abs(Math.sin(stride)) * 0.035 * walking * (1 - pose.aim * 0.8);
+  camPos.y += dip.x * settings.motion + Math.abs(Math.sin(stride)) * 0.035 * walking * (1 - pose.aim * 0.8);
   // Shaking rolls and nudges the camera but never turns it, so the crosshair stays true
   const s = fx.shake * fx.shake;
   const t = S.now;
   camPos.addScaledVector(right, wobble(t, 1) * s * 0.12);
   camPos.y += wobble(t, 2) * s * 0.12;
   camera.position.copy(camPos);
-  camera.rotation.set(me.pitch, me.yaw, wobble(t, 3) * s * 0.075 + lean.x);
+  camera.rotation.set(me.pitch, me.yaw, wobble(t, 3) * s * 0.075 + lean.x * settings.motion);
 
   myHolder.position.copy(me.pos);
   myHolder.rotation.y = me.yaw;
@@ -199,6 +199,12 @@ export function updateCamera() {
 }
 
 let baseFov = 82;
+/** Degrees the view widens with speed, metres the camera falls behind, and how fast the player turns, all smoothed. */
+let widen = 0;
+let stretch = 0;
+let turning = 0;
+/** How hard each character's landings push the view down. */
+const LANDING: Record<SuitId, number> = { marine: 1, kestrel: 1.1, bastion: 2.4, wraith: 0.8, gyre: 0.5 };
 let walking = 0;
 
 /** Smooth random movement between -1 and 1. */
@@ -209,7 +215,7 @@ function move(dt: number, ease: (rate: number) => number) {
   const speed = Math.hypot(me.vel.x, me.vel.z);
   const running = me.grounded && speed > 9.5 && me.slideT <= 0;
   const on = firstPerson() && !me.dead;
-  if (me.grounded && !last.grounded && last.fall < -4) dip.v += Math.max(-1.9, last.fall * 0.13);
+  if (me.moments.includes('land')) dip.v -= Math.min(2, me.fell * 0.13) * LANDING[me.suit];
   if (me.hurtAt !== last.hurt) {
     fx.shake = Math.min(1, fx.shake + 0.22);
     twist.v += Math.random() > 0.5 ? 1.2 : -1.2;
@@ -220,7 +226,16 @@ function move(dt: number, ease: (rate: number) => number) {
   swayX.v += THREE.MathUtils.clamp(turn, -0.15, 0.15) * 7 * calm;
   swayY.v += THREE.MathUtils.clamp(me.pitch - last.pitch, -0.15, 0.15) * 7 * calm;
   const side = me.vel.x * right.x + me.vel.z * right.z;
-  const tilt = on ? -side * 0.0016 + (me.slideT > 0 ? 0.045 : 0) : 0;
+  // Tilts away from a wall it runs along, leans into turns when flying, and only ever rolls, so the aim stays put
+  const flying = me.flying && !me.dead;
+  turning += ((dt > 0 ? turn / dt : 0) - turning) * ease(9);
+  const bank = THREE.MathUtils.clamp(turning * speed * 0.009, -0.3, 0.3);
+  const wall = me.move === 'wallLeft' ? -0.2 : me.move === 'wallRight' ? 0.2 : 0;
+  const tilt = me.dead ? 0 : wall + (flying ? bank - side * 0.004 : on ? -side * 0.0016 : 0) + (me.slideT > 0 ? 0.045 : 0);
+  const all = me.dead ? 0 : me.vel.length();
+  const fast = firstPerson() ? THREE.MathUtils.clamp((all - 11) / 10, 0, 1) * 9 : THREE.MathUtils.clamp((all - 12) / 24, 0, 1) * 15;
+  widen += (fast * (me.ads ? 0.2 : 1) + (me.dashT > 0 ? 6 : 0) - widen) * ease(me.dashT > 0 ? 20 : 6);
+  stretch += (THREE.MathUtils.clamp((all - 10) / 25, 0, 1) * 1.4 - stretch) * ease(4);
   lean.v += tilt * 120 * dt;
 
   pose.aim += ((on && me.ads ? 1 : 0) - pose.aim) * ease(16);
@@ -235,7 +250,7 @@ function move(dt: number, ease: (rate: number) => number) {
   mood.rush += (rush - mood.rush) * ease(rush > mood.rush ? 14 : 5);
 
   for (const spring of [back, climb, twist, dip, swayX, swayY, lean]) spring.step(dt);
-  last = { now: S.now, yaw: me.yaw, pitch: me.pitch, fall: me.vel.y, grounded: me.grounded, hurt: me.hurtAt };
+  last = { now: S.now, yaw: me.yaw, pitch: me.pitch, hurt: me.hurtAt };
 }
 
 const HIP = new THREE.Vector3(0.2, -0.2, -0.5);

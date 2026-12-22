@@ -74,6 +74,7 @@ export const el = {
   vol: input('vol'),
   music: input('music'),
   fov: input('fov'),
+  motion: input('motion'),
   quality: select('quality'),
   keys: $('keys'),
 };

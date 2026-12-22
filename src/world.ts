@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MAPS } from './maps/index.ts';
 import type { MapDef, Pad } from './maps/kit.ts';
+import { SIZES, type Size } from './suits.ts';
 
 /** The loaded arena: its collision boxes, spawns and core. */
 
@@ -12,11 +13,8 @@ export interface Box {
 }
 
 export const GRAVITY = 24;
-/** Player collision half-width and height. */
-export const PR = 0.4;
-export const PH = 1.8;
-/** Steps up to this high are walked up and down without jumping. */
-export const STEP_UP = 0.55;
+/** Someone on foot: collision half-width and height, and the highest step they walk up. */
+export const { half: PR, height: PH, step: STEP_UP } = SIZES.marine;
 
 /** The loaded map. Changes when the host picks another. */
 export let current: MapDef;
@@ -38,8 +36,8 @@ export function loadMap(id: string) {
 
 // Boxes by square of floor, so that moving and shooting only look at what is close by
 const CELL = 6;
-/** The furthest someone moves in one step, plus their own size. */
-const REACH = 1.5;
+/** The furthest anyone moves in one step or looks for a wall, plus half the widest body. */
+const REACH = 2;
 let cells = 0;
 /** boxes within reach of anyone standing in each square */
 let around: Box[][] = [];
@@ -113,14 +111,14 @@ export function launch(pad: Pad, p: THREE.Vector3, v: THREE.Vector3, dt = 0): nu
   return seconds;
 }
 
-function overlaps(p: THREE.Vector3, b: Box) {
+function overlaps(p: THREE.Vector3, b: Box, { half, height }: Size) {
   return (
-    p.x + PR > b.min.x &&
-    p.x - PR < b.max.x &&
-    p.y + PH > b.min.y &&
+    p.x + half > b.min.x &&
+    p.x - half < b.max.x &&
+    p.y + height > b.min.y &&
     p.y < b.max.y &&
-    p.z + PR > b.min.z &&
-    p.z - PR < b.max.z
+    p.z + half > b.min.z &&
+    p.z - half < b.max.z
   );
 }
 
@@ -133,70 +131,130 @@ const EPS = 0.001;
 export const contact = { wall: false, nx: 0, nz: 0, top: 0, step: 0 };
 
 /** Lifts someone on the ground onto whatever low steps they just walked into. */
-function stepUp(p: THREE.Vector3, boxes: Box[]) {
+function stepUp(p: THREE.Vector3, boxes: Box[], size: Size) {
   const from = p.y;
   let top = from;
-  for (const b of boxes) if (overlaps(p, b)) top = Math.max(top, b.max.y);
-  if (top === from || top - from > STEP_UP) return;
+  for (const b of boxes) if (overlaps(p, b, size)) top = Math.max(top, b.max.y);
+  if (top === from || top - from > size.step) return;
   p.y = top;
-  if (boxes.some((b) => overlaps(p, b))) p.y = from;
+  if (boxes.some((b) => overlaps(p, b, size))) p.y = from;
   else contact.step += top - from;
 }
 
 /** How high the ground right under someone is, if it is within a step of their feet. */
-function footing(p: THREE.Vector3, boxes: Box[]) {
-  let top = p.y <= STEP_UP ? 0 : -Infinity;
+function footing(p: THREE.Vector3, boxes: Box[], { half, step }: Size) {
+  let top = p.y <= step ? 0 : -Infinity;
   for (const b of boxes) {
-    if (b.max.y > p.y + EPS || b.max.y < p.y - STEP_UP || b.max.y <= top) continue;
-    if (p.x + PR > b.min.x && p.x - PR < b.max.x && p.z + PR > b.min.z && p.z - PR < b.max.z) top = b.max.y;
+    if (b.max.y > p.y + EPS || b.max.y < p.y - step || b.max.y <= top) continue;
+    if (p.x + half > b.min.x && p.x - half < b.max.x && p.z + half > b.min.z && p.z - half < b.max.z) top = b.max.y;
   }
   return top;
 }
 
+/** Whether someone fits here, with their feet at `p`. */
+export const roomAt = (p: THREE.Vector3, size = SIZES.marine) => !boxesNear(p).some((b) => overlaps(p, b, size));
+
+const spot = new THREE.Vector3();
+const way = new THREE.Vector3();
+/**
+ * The nearest place around `p` where a body this size fits, at most a step to the side and with nothing solid in between.
+ * Undefined when there is none.
+ */
+export function fitNear(p: THREE.Vector3, size: Size): THREE.Vector3 | undefined {
+  for (let r = 0; r < 1.5; r += 0.15)
+    for (let i = 0; i < (r ? 16 : 1); i++) {
+      const a = (i * Math.PI) / 8;
+      spot.set(p.x + Math.cos(a) * r, p.y, p.z + Math.sin(a) * r);
+      const edge = current.half - size.half;
+      if (Math.abs(spot.x) > edge || Math.abs(spot.z) > edge || !roomAt(spot, size)) continue;
+      const clear = [0.3, 1, 1.7].every((h) => !r || rayWorld(way.copy(p).setY(p.y + h), new THREE.Vector3(Math.cos(a), 0, Math.sin(a))) > r);
+      if (clear) return spot.clone();
+    }
+}
+
+/** Whether there is ground to land on at most this far below someone's feet. */
+export function groundWithin(p: THREE.Vector3, depth: number, { half } = SIZES.marine) {
+  if (p.y <= depth) return true;
+  return boxesNear(p).some(
+    (b) => b.max.y <= p.y + EPS && b.max.y >= p.y - depth && p.x + half > b.min.x && p.x - half < b.max.x && p.z + half > b.min.z && p.z - half < b.max.z,
+  );
+}
+
+export interface Wall {
+  nx: number;
+  nz: number;
+  /** distance from someone's side to it, and the height of its top */
+  gap: number;
+  top: number;
+}
+
+/** The nearest wall at hip height within this distance of someone, and which way it faces. */
+export function wallBeside(p: THREE.Vector3, within: number, { half, height } = SIZES.marine): Wall | undefined {
+  let best: Wall | undefined;
+  let gap = within;
+  const hip = p.y + height * 0.55;
+  for (const b of boxesNear(p)) {
+    if (hip < b.min.y || hip > b.max.y) continue;
+    if (p.z > b.min.z && p.z < b.max.z) {
+      const west = b.min.x - p.x - half;
+      const east = p.x - half - b.max.x;
+      if (west > -EPS && west < gap) best = { nx: -1, nz: 0, gap: (gap = west), top: b.max.y };
+      if (east > -EPS && east < gap) best = { nx: 1, nz: 0, gap: (gap = east), top: b.max.y };
+    }
+    if (p.x > b.min.x && p.x < b.max.x) {
+      const north = b.min.z - p.z - half;
+      const south = p.z - half - b.max.z;
+      if (north > -EPS && north < gap) best = { nx: 0, nz: -1, gap: (gap = north), top: b.max.y };
+      if (south > -EPS && south < gap) best = { nx: 0, nz: 1, gap: (gap = south), top: b.max.y };
+    }
+  }
+  return best;
+}
+
 /** Moves `p` (feet position) by `v * dt`, resolving against the arena. Returns true when standing on something. */
-export function moveAndCollide(p: THREE.Vector3, v: THREE.Vector3, dt: number): boolean {
+export function moveAndCollide(p: THREE.Vector3, v: THREE.Vector3, dt: number, size = SIZES.marine): boolean {
   contact.wall = false;
   contact.step = 0;
   // Fast movers go in several short steps, so nobody passes through a wall or a floor
   const parts = Math.ceil((Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) * dt) / 0.7) || 1;
   let grounded = false;
-  for (let i = 0; i < parts; i++) grounded = move(p, v, dt / parts) || (grounded && v.y <= 0);
+  for (let i = 0; i < parts; i++) grounded = move(p, v, dt / parts, size) || (grounded && v.y <= 0);
   return grounded;
 }
 
-function move(p: THREE.Vector3, v: THREE.Vector3, dt: number): boolean {
+function move(p: THREE.Vector3, v: THREE.Vector3, dt: number, size: Size): boolean {
   const boxes = boxesNear(p);
   // Which way each push goes is settled before the first box stops the movement, or a second box would push back through
   const east = v.x > 0;
   const south = v.z > 0;
   const falling = v.y <= 0;
-  const walking = falling && p.y - footing(p, boxes) <= EPS;
+  const walking = falling && p.y - footing(p, boxes, size) <= EPS;
   p.x += v.x * dt;
-  if (walking) stepUp(p, boxes);
+  if (walking) stepUp(p, boxes, size);
   for (const b of boxes) {
-    if (overlaps(p, b)) {
+    if (overlaps(p, b, size)) {
       contact.wall = true;
       contact.nx = east ? -1 : 1;
       contact.nz = 0;
       contact.top = b.max.y;
-      p.x = east ? b.min.x - PR - EPS : b.max.x + PR + EPS;
+      p.x = east ? b.min.x - size.half - EPS : b.max.x + size.half + EPS;
       v.x = 0;
     }
   }
   p.z += v.z * dt;
-  if (walking) stepUp(p, boxes);
+  if (walking) stepUp(p, boxes, size);
   for (const b of boxes) {
-    if (overlaps(p, b)) {
+    if (overlaps(p, b, size)) {
       contact.wall = true;
       contact.nx = 0;
       contact.nz = south ? -1 : 1;
       contact.top = b.max.y;
-      p.z = south ? b.min.z - PR - EPS : b.max.z + PR + EPS;
+      p.z = south ? b.min.z - size.half - EPS : b.max.z + size.half + EPS;
       v.z = 0;
     }
   }
   // The arena edge carries on above the walls, so flying suits cannot leave
-  const edge = current.half - PR;
+  const edge = current.half - size.half;
   if (Math.abs(p.x) > edge) {
     p.x = Math.sign(p.x) * edge;
     v.x = 0;
@@ -208,7 +266,7 @@ function move(p: THREE.Vector3, v: THREE.Vector3, dt: number): boolean {
   let grounded = false;
   if (walking) {
     // Follow stairs down instead of flying off each one
-    const ground = footing(p, boxes);
+    const ground = footing(p, boxes, size);
     if (ground < p.y - EPS && ground > -Infinity) {
       contact.step += ground - p.y;
       p.y = ground;
@@ -216,12 +274,12 @@ function move(p: THREE.Vector3, v: THREE.Vector3, dt: number): boolean {
   }
   p.y += v.y * dt;
   for (const b of boxes) {
-    if (overlaps(p, b)) {
+    if (overlaps(p, b, size)) {
       if (falling) {
         p.y = b.max.y;
         grounded = true;
       } else {
-        p.y = b.min.y - PH - EPS;
+        p.y = b.min.y - size.height - EPS;
       }
       v.y = 0;
     }

@@ -19,6 +19,52 @@ export interface Skill {
   cd: number;
 }
 
+/** How a character gathers and loses speed over the ground and while falling, in m/s². */
+export interface Grip {
+  /** when a direction is held, and when none is */
+  accel: number;
+  brake: number;
+  /** speed lost while going faster than it can run */
+  bleed: number;
+  /** the same three in the air */
+  air: number;
+  airBrake: number;
+  airBleed: number;
+}
+
+/** How a suit flies. Speeds in m/s, the rest in m/s² unless it says otherwise. */
+export interface Flight {
+  /** level speed flat out, and the most a dive can reach */
+  cruise: number;
+  dive: number;
+  /** how hard it pulls away, and how hard it can turn */
+  thrust: number;
+  turn: number;
+  /** what diving gives and climbing costs */
+  pull: number;
+  /** speed lost per radian turned flat out */
+  scrub: number;
+  /** speed when hovering about, and when rising */
+  hover: number;
+  rise: number;
+  /** stopping into a hover: along the ground, and up or down */
+  brake: number;
+  steady: number;
+  /** speed lost while gliding on after easing off */
+  glide: number;
+  /** how much of a fall lighting the thrusters stops at once, in m/s */
+  catch: number;
+  /** energy per second flying flat out on the level, and hovering */
+  burn: number;
+  idle: number;
+  dash: { speed: number; seconds: number; cost: number; rest: number };
+  /** share of a dash's cost paid next to a wall, for suits that work off walls */
+  wallDash?: number;
+  /** out of flight: how heavy it is, as a share of normal, and its fastest fall */
+  weight: number;
+  fall: number;
+}
+
 export interface SuitDef {
   id: SuitId;
   name: string;
@@ -27,18 +73,14 @@ export interface SuitDef {
   /** suit armor; 0 means no suit (the marine fights on raw health) */
   armor: number;
   speed: number;
-  /** speed multiplier while holding Shift (0 = no sprint) */
+  /** speed multiplier while holding Shift on the ground */
   sprint: number;
   jump: number;
-  airAccel: number;
-  /** upward acceleration while holding Space in the air (0 = cannot fly) */
-  lift: number;
-  /** max climb speed while lifting */
-  liftMax: number;
-  /** energy per second spent while lifting */
-  liftCost: number;
+  grip: Grip;
   /** energy per second regained on the ground */
   regen: number;
+  /** how it flies; the marine cannot */
+  fly?: Flight;
   weapon: Weapon;
   /** right mouse button; cd 0 means it is a hold action with no cooldown */
   secondary: Skill;
@@ -47,6 +89,28 @@ export interface SuitDef {
   /** third-person camera offset: right, back, up */
   camera: [number, number, number];
 }
+
+/** How much room someone takes up: half-width, height, and the highest step walked up without jumping, in metres. */
+export interface Size {
+  half: number;
+  height: number;
+  step: number;
+}
+
+const PERSON: Size = { half: 0.4, height: 1.8, step: 0.55 };
+const MECH: Size = { half: 0.75, height: 3, step: 1.25 };
+
+/**
+ * The one table of sizes: collision, hitboxes, path finding, camera and models all read it. Mechs are too tall for doors
+ * made for people, which are at most 3 m wide and 2.8 m high, so indoors is safe from them.
+ */
+export const SIZES: Record<SuitId, Size> = {
+  marine: PERSON,
+  kestrel: MECH,
+  bastion: { half: 0.95, height: 3.4, step: 1.25 },
+  wraith: MECH,
+  gyre: MECH,
+};
 
 /** A suit's place here is what goes over the network: only ever add to the end. */
 export const SUIT_ORDER: SuitId[] = ['marine', 'kestrel', 'bastion', 'wraith', 'gyre'];
@@ -62,10 +126,7 @@ export const SUITS: Record<SuitId, SuitDef> = {
     speed: 8.5,
     sprint: 1.5,
     jump: 9,
-    airAccel: 34,
-    lift: 0,
-    liftMax: 0,
-    liftCost: 0,
+    grip: { accel: 62, brake: 48, bleed: 9, air: 34, airBrake: 5, airBleed: 0.8 },
     regen: 0,
     weapon: { name: 'Carbine', damage: 6, rate: 8, spread: 0.014, pellets: 1, range: 160, color: 0xffe08a },
     secondary: { name: 'Aim', cd: 0 },
@@ -79,17 +140,18 @@ export const SUITS: Record<SuitId, SuitDef> = {
     color: 0x35b8ff,
     armor: 120,
     speed: 9,
-    sprint: 1.8,
+    sprint: 1.35,
     jump: 9,
-    airAccel: 45,
-    lift: 46,
-    liftMax: 10,
-    liftCost: 13,
-    regen: 40,
+    grip: { accel: 48, brake: 36, bleed: 12, air: 26, airBrake: 6, airBleed: 2 },
+    regen: 36,
+    fly: {
+      cruise: 27, dive: 40, thrust: 26, turn: 46, pull: 17, scrub: 2, hover: 11, rise: 10, brake: 30, steady: 42, glide: 3.5, catch: 14,
+      burn: 10, idle: 9, dash: { speed: 28, seconds: 0.2, cost: 22, rest: 0.8 }, weight: 0.8, fall: 14,
+    },
     weapon: { name: 'Pulse repeater', damage: 7, rate: 11, spread: 0.016, pellets: 1, range: 180, color: 0x7fe3ff },
     secondary: { name: 'Missile salvo', cd: 7 },
     ability: { name: 'Overdrive', cd: 14 },
-    camera: [1.15, 4.2, 0.6],
+    camera: [1.9, 6.6, 0.9],
   },
   bastion: {
     id: 'bastion',
@@ -97,18 +159,19 @@ export const SUITS: Record<SuitId, SuitDef> = {
     role: 'Heavy armor',
     color: 0xff8a3d,
     armor: 260,
-    speed: 5.6,
-    sprint: 1.25,
-    jump: 6.5,
-    airAccel: 14,
-    lift: 34,
-    liftMax: 4,
-    liftCost: 38,
+    speed: 5.8,
+    sprint: 1.6,
+    jump: 7,
+    grip: { accel: 13, brake: 13, bleed: 5, air: 7, airBrake: 2, airBleed: 1 },
     regen: 30,
+    fly: {
+      cruise: 20, dive: 38, thrust: 17, turn: 17, pull: 20, scrub: 3, hover: 6.5, rise: 8, brake: 13, steady: 24, glide: 3, catch: 9,
+      burn: 19, idle: 17, dash: { speed: 19, seconds: 0.24, cost: 30, rest: 1.3 }, weight: 1.15, fall: 26,
+    },
     weapon: { name: 'Autocannon', damage: 13, rate: 5.5, spread: 0.02, pellets: 1, range: 150, color: 0xffa040 },
     secondary: { name: 'Siege rocket', cd: 5 },
     ability: { name: 'Fortify', cd: 12 },
-    camera: [1.6, 5, 0.9],
+    camera: [2.4, 7.6, 1.2],
   },
   wraith: {
     id: 'wraith',
@@ -116,18 +179,19 @@ export const SUITS: Record<SuitId, SuitDef> = {
     role: 'Dash striker',
     color: 0xb06bff,
     armor: 110,
-    speed: 11,
-    sprint: 0,
+    speed: 10.5,
+    sprint: 1.25,
     jump: 9.5,
-    airAccel: 40,
-    lift: 0,
-    liftMax: 0,
-    liftCost: 0,
-    regen: 28,
+    grip: { accel: 70, brake: 60, bleed: 14, air: 38, airBrake: 8, airBleed: 2 },
+    regen: 30,
+    fly: {
+      cruise: 21, dive: 29, thrust: 42, turn: 60, pull: 12, scrub: 1, hover: 10, rise: 9, brake: 46, steady: 55, glide: 9, catch: 18,
+      burn: 20, idle: 15, dash: { speed: 34, seconds: 0.16, cost: 20, rest: 0.18 }, wallDash: 0.35, weight: 0.9, fall: 16,
+    },
     weapon: { name: 'Scattergun', damage: 7, rate: 1.4, spread: 0.055, pellets: 9, range: 45, color: 0xd9a8ff },
     secondary: { name: 'Slug shot', cd: 3.5 },
     ability: { name: 'Cloak', cd: 14 },
-    camera: [1.15, 4.2, 0.6],
+    camera: [1.9, 6.6, 0.9],
   },
   gyre: {
     id: 'gyre',
@@ -136,19 +200,37 @@ export const SUITS: Record<SuitId, SuitDef> = {
     color: 0xa8e03a,
     armor: 170,
     speed: 7.5,
-    sprint: 1.4,
-    jump: 8,
-    airAccel: 26,
-    lift: 0,
-    liftMax: 0,
-    liftCost: 0,
+    sprint: 1.55,
+    jump: 8.5,
+    grip: { accel: 24, brake: 11, bleed: 3.5, air: 15, airBrake: 2, airBleed: 0.8 },
     regen: 30,
+    fly: {
+      cruise: 18, dive: 27, thrust: 12, turn: 19, pull: 9, scrub: 0.5, hover: 9, rise: 7, brake: 8, steady: 18, glide: 1.2, catch: 10,
+      burn: 10, idle: 4.5, dash: { speed: 22, seconds: 0.24, cost: 22, rest: 0.9 }, weight: 0.38, fall: 4.5,
+    },
     weapon: { name: 'Shear cutter', damage: 8, rate: 2.4, spread: 0.006, pellets: 5, range: 70, color: 0xd4ff6a, fan: 0.07 },
     secondary: { name: 'Lift charge', cd: 6 },
     ability: { name: 'Dead weight', cd: 16 },
-    camera: [1.45, 4.7, 0.8],
+    camera: [2, 6.9, 1],
   },
 };
+
+/** On foot. Speeds in m/s, the rest in seconds or m/s² unless it says otherwise. */
+export const FOOT = {
+  /** a jump this long after leaving an edge still counts, and so does a key pressed this long before landing */
+  late: 0.12,
+  early: 0.15,
+  /** the most speed chaining moves can build */
+  top: 21,
+  slide: { push: 4.5, top: 19, seconds: 1.3, rest: 1.3, drag: 6, turn: 16, end: 6.5 },
+  /** `min` starts a run, `speed` is what it builds to; `out`, `kick` and `gain` are the push off: away, up and along */
+  wall: { min: 5, speed: 14.5, accel: 16, bleed: 0.4, seconds: 2, rise: 3, gravity: 3.6, gap: 0.22, out: 7, kick: 8.4, gain: 1.6 },
+  /** the highest edge that can be reached, in metres above the feet, and the speed up to it */
+  climb: { reach: 2.4, speed: 9 },
+};
+
+/** The Bastion's landing: how fast a fall has to be, and what it does at that speed and at twice it. */
+export const SLAM = { from: 13, damage: [12, 34], radius: [4, 6.5], push: [6, 11] } as const;
 
 /** Seconds a called suit takes to fly in and lock on. Its wearer moves as on foot until then, and armour arrives with the pieces. */
 export const SUIT_UP = 1.2;
@@ -180,14 +262,8 @@ export const PROJ: Projectile[] = [
 /** How much of its height a sliding marine keeps. */
 export const SLIDE_HEIGHT = 0.7;
 
-/** What shots can hit: half-width and height, matched to each model's bulk. */
-export const HITBOX: Record<SuitId, [number, number]> = {
-  marine: [0.45, 1.85],
-  kestrel: [0.55, 2],
-  bastion: [0.85, 2.2],
-  wraith: [0.5, 1.95],
-  gyre: [0.65, 2.15],
-};
+/** What shots can hit: half-width and height, a little more than the body itself. */
+export const HITBOX = Object.fromEntries(Object.entries(SIZES).map(([id, { half, height }]) => [id, [half + 0.05, height + 0.05]])) as Record<SuitId, [number, number]>;
 
 export interface KitEntry {
   key: string;
@@ -196,45 +272,60 @@ export interface KitEntry {
 }
 
 /** What the info panel (hold F1) shows for each character. */
+/** Every suit flies with the same keys. */
+const FLIGHT: KitEntry[] = [
+  { key: 'Space', name: 'Take off', desc: 'Jump, then press it again, or keep it held. Hold to rise, let go to hover. Flying uses energy, which comes back on the ground.' },
+  { key: 'Shift', name: 'Fly fast', desc: 'Hold in the air to fly where you look. Diving adds speed, climbing costs it. Weapons work again when you let go.' },
+];
+const SCRAP: KitEntry = { key: 'Hold X', name: 'Scrap suit', desc: 'Eject on foot and get back up to half the charge, based on armor left.' };
+const dash = (text: string): KitEntry => ({ key: 'C', name: 'Dash', desc: `${text} With no direction held, it cuts the thrusters and you drop.` });
+
+/** What the info panel (hold F1) shows for each character. */
 export const KIT_INFO: Record<SuitId, KitEntry[]> = {
   marine: [
-    { key: 'Left click', name: 'Carbine', desc: 'Light automatic rifle. Weak against suits, so pick your fights.' },
+    { key: 'Left click', name: 'Carbine', desc: 'Light automatic rifle. Works while you run on walls, slide and climb.' },
     { key: 'Right click', name: 'Aim', desc: 'Hold to zoom in and tighten your spread.' },
     { key: 'E', name: 'Frag grenade', desc: 'Lobbed explosive that goes off on impact. 8s cooldown.' },
-    { key: 'Space', name: 'Parkour', desc: 'Double jump, kick off walls, and climb any ledge you run at.' },
-    { key: 'Shift / C', name: 'Sprint and slide', desc: 'Sprint, then slide for a burst of speed. Jump out of a slide to keep it.' },
-    { key: 'Passive', name: 'Recover', desc: 'Health comes back after 5 seconds without being hit, in or out of a suit.' },
-    { key: '1 to 4', name: 'Call a suit', desc: 'Available when the charge bar is full. Kills fill it, and so does holding the power core.' },
+    { key: 'Space', name: 'Wall run', desc: 'Jump along a wall and hold forward to run on it. Jump again to kick off, faster than before. You also jump twice in the air.' },
+    { key: 'Shift / C', name: 'Sprint and slide', desc: 'Slide for a push, then jump out of it to keep the speed. Stairs and drops make slides faster.' },
+    { key: 'Forward', name: 'Climb', desc: 'Jump at a ledge and hold forward to pull yourself over.' },
+    { key: 'Indoors', name: 'Shelter', desc: 'Suits are too big for doors. Health comes back after 5 seconds without being hit.' },
+    { key: '1 to 4', name: 'Call a suit', desc: 'When the charge bar is full, and there is room for it. Kills fill the bar, and so does holding the power core.' },
   ],
   kestrel: [
-    { key: 'Left click', name: 'Pulse repeater', desc: 'Fast, accurate energy rifle. Cannot fire while flying; shooting in the air makes you hover, which burns energy.' },
-    { key: 'Right click', name: 'Missile salvo', desc: 'Four unguided missiles with splash damage. Cannot fire while flying. 7s cooldown.' },
-    { key: 'E', name: 'Overdrive', desc: 'Unlimited flight energy and extra speed for 4s. 14s cooldown.' },
-    { key: 'Space', name: 'Flight', desc: 'Hold in the air to climb. Drains energy, which refills on the ground. Weapons are locked while you fly.' },
-    { key: 'Shift', name: 'Afterburner', desc: 'Hold while airborne for a big speed boost at an energy cost.' },
-    { key: 'Hold X', name: 'Scrap suit', desc: 'Eject on foot and get back up to half the charge, based on armor left.' },
+    { key: 'Left click', name: 'Pulse repeater', desc: 'Fast, accurate energy rifle.' },
+    { key: 'Right click', name: 'Missile salvo', desc: 'Four unguided missiles with splash damage. 7s cooldown.' },
+    { key: 'E', name: 'Overdrive', desc: 'Unlimited energy and extra speed for 4s. 14s cooldown.' },
+    ...FLIGHT,
+    dash('A quick burst any way.'),
+    { key: 'Passive', name: 'Long wings', desc: 'The fastest and longest flyer, best in dives and turns.' },
+    SCRAP,
   ],
   bastion: [
     { key: 'Left click', name: 'Autocannon', desc: 'Heavy automatic cannon. Hits hard, slightly inaccurate.' },
     { key: 'Right click', name: 'Siege rocket', desc: 'Big rocket with a wide blast. Hurts you too if you are close. 5s cooldown.' },
     { key: 'E', name: 'Fortify', desc: 'Energy bubble that cuts all damage you take by 60% for 4s. 12s cooldown.' },
-    { key: 'Space', name: 'Hover', desc: 'Hold in the air for a slow, short climb. Burns energy quickly. Weapons are locked while you hold it.' },
-    { key: 'Hold X', name: 'Scrap suit', desc: 'Eject on foot and get back up to half the charge, based on armor left.' },
+    ...FLIGHT,
+    dash('A heavy shove any way.'),
+    { key: 'Passive', name: 'Ground slam', desc: 'Dive or drop from high up to hurt and throw everyone near your landing. Short flights, slow turns.' },
+    SCRAP,
   ],
   wraith: [
     { key: 'Left click', name: 'Scattergun', desc: 'Nine-pellet shotgun. Deadly up close, useless at range.' },
     { key: 'Right click', name: 'Slug shot', desc: 'One precise long-range round. Breaks your cloak. 3.5s cooldown.' },
     { key: 'E', name: 'Cloak', desc: 'Invisible to other players for 5s or until you fire. 14s cooldown.' },
-    { key: 'Shift', name: 'Dash', desc: 'Instant burst in the direction you are moving. Costs a third of your energy.' },
-    { key: 'Space', name: 'Double jump', desc: 'Jump again in mid-air.' },
-    { key: 'Hold X', name: 'Scrap suit', desc: 'Eject on foot and get back up to half the charge, based on armor left.' },
+    ...FLIGHT,
+    dash('Sharp, and ready again almost at once. Next to a wall it costs a third.'),
+    { key: 'Passive', name: 'Wall kick', desc: 'Out of flight, jump at a wall to kick off it. Quiet in the air.' },
+    SCRAP,
   ],
   gyre: [
     { key: 'Left click', name: 'Shear cutter', desc: 'Fires a wide, flat line of five bolts. One shot can hit several people standing side by side.' },
     { key: 'Right click', name: 'Lift charge', desc: 'Throws everyone near the blast up and away, you included. Good for clearing the core. 6s cooldown.' },
     { key: 'E', name: 'Dead weight', desc: 'Heavy ground around you for 6s. Everyone else in it is slowed and cannot fly, dash or double jump, and rockets drop. 16s cooldown.' },
-    { key: 'Space', name: 'Float', desc: 'Hold in the air to come down slowly. Uses energy. You can still shoot.' },
-    { key: 'Shift', name: 'Sprint', desc: 'Hold to run.' },
-    { key: 'Hold X', name: 'Scrap suit', desc: 'Eject on foot and get back up to half the charge, based on armor left.' },
+    ...FLIGHT,
+    dash('A smooth push any way.'),
+    { key: 'Passive', name: 'Own gravity', desc: 'Hangs in the air longest, sinks slowly without energy, and skates over the ground when you sprint.' },
+    SCRAP,
   ],
 };

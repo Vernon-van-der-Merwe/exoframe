@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { type SuitId } from './suits.ts';
 import { type Move } from './moves.ts';
+import { newBody } from './body.ts';
 import { DEFAULT_RULES, newMatch, type Rules } from './match.ts';
 
 export const DEFAULTS = {
@@ -22,6 +23,8 @@ export const DEFAULTS = {
   /** name and colour shown to others online */
   name: '',
   color: 0,
+  /** how much the camera leans, dips and widens with movement, 0 to 1 */
+  motion: 1,
   /** what Continue goes back to: '' before the first game, 'solo', or a room code */
   last: '',
 };
@@ -41,41 +44,24 @@ restore('exoframe', settings);
 for (const [action, code] of Object.entries(settings.keys)) if (typeof code !== 'string') delete settings.keys[action];
 
 export const me = {
+  ...newBody(),
   id: 'solo',
   name: 'You',
   color: 0x4cc9f0,
-  pos: new THREE.Vector3(),
-  vel: new THREE.Vector3(),
   yaw: 0,
   pitch: 0,
-  suit: 'marine' as SuitId,
-  /** how much of the suit is on, from 0 when called to 1, where it stays */
-  suitT: 1,
   hp: 100,
-  armor: 0,
-  energy: 100,
   charge: 0,
-  grounded: false,
-  jumps: 0,
-  dashT: 0,
-  slideT: 0,
-  slideDir: new THREE.Vector3(),
-  wallT: 0,
-  wallGrace: 0,
-  wallN: new THREE.Vector3(),
   /** cooldowns for the secondary (right mouse) and the ability (E) */
   cd2: 0,
   cdE: 0,
   fortT: 0,
   cloakT: 0,
-  overT: 0,
   salvo: 0,
   salvoNext: 0,
   ads: false,
   /** how long X has been held to eject from the suit */
   ejectT: 0,
-  thrusting: false,
-  move: 'none' as Move,
   nextShot: 0,
   dead: false,
   respawnAt: 0,

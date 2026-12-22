@@ -10,8 +10,8 @@ import { enterArena, openPause } from './menu.ts';
 /** What the player is pressing. The `Pressed` flags are consumed by whoever acts on them. */
 export const input = {
   jumpPressed: false,
-  dashPressed: false,
-  slidePressed: false,
+  /** the slide and dash key */
+  burstPressed: false,
   altHeld: false,
   altPressed: false,
   abilityPressed: false,
@@ -27,9 +27,9 @@ export const ACTIONS: [code: string, label: string][] = [
   ['KeyS', 'Back'],
   ['KeyA', 'Left'],
   ['KeyD', 'Right'],
-  ['Space', 'Jump, fly'],
-  ['ShiftLeft', 'Sprint, dash'],
-  ['KeyC', 'Slide'],
+  ['Space', 'Jump, take off, rise'],
+  ['ShiftLeft', 'Sprint, fly fast'],
+  ['KeyC', 'Slide, dash'],
   ['KeyE', 'Ability'],
   ['KeyX', 'Scrap suit (hold)'],
   ['F1', 'Suit info (hold)'],
@@ -71,8 +71,7 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   keys.add(code);
   if (code === 'Space') input.jumpPressed = true;
-  if (code === 'ShiftLeft') input.dashPressed = true;
-  if (code === 'KeyC') input.slidePressed = true;
+  if (code === 'KeyC') input.burstPressed = true;
   if (code === 'KeyE') input.abilityPressed = true;
   if (code === 'KeyR' && S.match.phase === 'end') {
     me.ready = S.match.n;

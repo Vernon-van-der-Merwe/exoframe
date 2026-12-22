@@ -1,5 +1,5 @@
 // Plays alone against bots, offline:  node playtest/solo.mjs [map] [folder for screenshots]
-import { autoaim, fps, open, ready, serve, state, wait } from './lib.mjs';
+import { autoaim, fps, open, outside, ready, serve, state, wait } from './lib.mjs';
 
 const [map = 'tower', shots] = process.argv.slice(2);
 const site = await serve();
@@ -24,8 +24,11 @@ try {
   for (let i = 1; i <= suits; i++) {
     await p.evaluate(() => Object.assign(exo.me, { charge: 100, hp: 100, protT: 0 }));
     for (let t = 0; t < 20 && (await state(p)).dead; t++) await wait(200);
+    await outside(p);
     await p.evaluate(() => (exo.me.charge = 100));
     await p.keyboard.press(`Digit${i}`);
+    await wait(600);
+    await shot(`calling-${i}`);
     await wait(900);
     const { suit } = await state(p);
     await shot(`suit-${suit}`);
