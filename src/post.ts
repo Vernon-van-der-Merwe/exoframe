@@ -46,7 +46,7 @@ const COMIC = `
     float edge = dot(q, q);
 
     // Misprint: grows with distance, towards the edges, and when something hits
-    float slip = (.35 + 1.1 * smoothstep(18., 80., away) + 2.2 * smoothstep(.12, .45, edge) + shake * 7.) * scale;
+    float slip = (.35 + .35 * smoothstep(18., 60., away) + 1.1 * smoothstep(.2, .5, edge) + shake * 7.) * scale;
     vec2 off = vec2(slip, slip * .35) * px;
     vec3 c = vec3(scene(vUv + off).r, scene(vUv).g, scene(vUv - off).b);
     c += texture2D(glow, vUv).rgb * bloom;

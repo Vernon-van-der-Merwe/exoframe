@@ -318,7 +318,7 @@ function deck(paint: Pen, height: Pen, rough: Pen, size: number) {
       height.fillRect(x + gap, y + gap, w - gap * 2, w - gap * 2);
       rough.fillStyle = grey(95 + rnd() * 20);
       rough.fillRect(x, y, w, w);
-      if ((i + j) % 2 === 0) {
+      if (!i && !j) {
         const m = u * 0.2;
         paint.fillStyle = grey(tone * 0.95);
         paint.fillRect(x + m, y + m, w - m * 2, w - m * 2);
@@ -392,13 +392,51 @@ function crate(paint: Pen, height: Pen, rough: Pen, size: number) {
   streaks(paint, s, 24, 0.12);
 }
 
-export type Kind = 'wall' | 'deck' | 'crate' | 'brick' | 'ribs' | 'facade';
+export type Kind = 'wall' | 'deck' | 'paving' | 'crate' | 'brick' | 'ribs' | 'facade';
+/** Stone slabs in rows that do not line up, with a gutter now and then. */
+function paving(paint: Pen, height: Pen, rough: Pen, size: number) {
+  const u = size / 4;
+  const rnd = seeded(47);
+  for (const [p, tone] of [[paint, 120], [height, 70], [rough, 190]] as const) {
+    p.fillStyle = grey(tone);
+    p.fillRect(0, 0, size, size);
+  }
+  const slab = (x: number, y: number, w: number, h: number) => {
+    const m = 0.014;
+    const tone = 194 + rnd() * 9;
+    for (const at of x + w > 4 ? [x, x - 4] : [x]) {
+      height.fillStyle = grey(150);
+      height.fillRect((at + m) * u, (y + m) * u, (w - m * 2) * u, (h - m * 2) * u);
+      paint.fillStyle = grey(tone);
+      paint.fillRect((at + m) * u, (y + m) * u, (w - m * 2) * u, (h - m * 2) * u);
+    }
+  };
+  [[0, 0, [1.4, 1.2, 1.4]], [1, 0.6, [1, 1.6, 1.4]], [2, 0.2, [1.2, 1.4, 1.4]], [3, 0.9, [1.6, 1.2, 1.2]]].forEach(([y, from, widths]) => {
+    let x = from as number;
+    for (const w of widths as number[]) {
+      slab(x % 4, y as number, w, 1);
+      x += w;
+    }
+  });
+  // Hairline cracks
+  height.strokeStyle = grey(110);
+  height.lineWidth = u * 0.008;
+  for (let i = 0; i < 5; i++) {
+    let [x, y] = [0.5 + rnd() * 3, 0.5 + rnd() * 3];
+    height.beginPath();
+    height.moveTo(x * u, y * u);
+    for (let k = 0; k < 4; k++) height.lineTo((x += (rnd() - 0.4) * 0.22) * u, (y += (rnd() - 0.4) * 0.22) * u);
+    height.stroke();
+  }
+}
+
 const made: Partial<Record<Kind, Sheet>> = {};
 /** Every map shares these, so each is made once, when a map first needs it, and kept. */
 export function sheetOf(kind: Kind) {
   return (made[kind] ??= {
     wall: () => sheet(1024, 0.32, 0.035, walls),
     deck: () => sheet(1024, 0.4, 0.03, deck),
+    paving: () => sheet(1024, 0.03, 0.03, paving),
     crate: () => sheet(512, 0.3, 0.03, crate),
     brick: () => sheet(1024, 0.02, 0.035, bricks),
     ribs: () => sheet(512, 0.45, 0.03, ribs),

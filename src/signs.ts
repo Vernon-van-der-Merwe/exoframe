@@ -59,14 +59,14 @@ export function floorPaint(half: number) {
     // A letter in each quarter, readable from the middle
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.font = `700 9px ${FONT}`;
+    g.font = `700 6px ${FONT}`;
     g.fillStyle = white;
     ['A', 'B', 'C', 'D'].forEach((letter, i) => {
       g.save();
       g.rotate((i * Math.PI) / 2 + Math.PI / 4);
       g.translate(0, half * 0.53);
       g.fillText(letter, 0, 0);
-      g.fillRect(-4, 5, 8, 0.5);
+      g.fillRect(-2.6, 3.3, 5.2, 0.4);
       g.restore();
     });
     // The edge of the core, and a frame to keep clear round every launch pad on the ground
@@ -234,8 +234,8 @@ export function signs(half: number, inside: (p: THREE.Vector3) => boolean) {
       if (board) {
         const w = Math.min(wide - 2.4, (sy - 2.4) * 2);
         mid.y = b.min.y + sy / 2 - 0.1;
-        const i = ads % 4;
-        if (hang(w, w / 2, [(i % 2) / 2, 0.75 - (i >> 1) * 0.25, (i % 2) / 2 + 0.5, 1 - (i >> 1) * 0.25], 0.8)) ads++;
+        const i = (ads + (ads >> 2)) % 4;
+        if (hang(w, w / 2, [(i % 2) / 2, 0.75 - (i >> 1) * 0.25, (i % 2) / 2 + 0.5, 1 - (i >> 1) * 0.25], 0.7)) ads++;
       } else if (rnd() > 0.45) {
         const h = Math.min(8, sy * 0.6);
         mid.y = b.max.y - 1.4 - h / 2;

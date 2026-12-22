@@ -54,6 +54,25 @@ const FRAME = `
     diffuseColor.rgb *= 1. - .7 * line * seen;
   }`;
 
+/** Paint on the ground, and a kerb round everything higher. */
+const GROUND = `
+  {
+    // Roofs and floors end in a pale kerb; the ground carries painted lanes
+    if (vSpot.y < .02) {
+      vec3 p = texture2D(paint, vSpot.xz / (HALF * 2.) + .5).rgb;
+      float w = max(fwidth(p.r) * .7, .06), v = max(fwidth(p.g) * .7, .06);
+      float worn = .55 + .45 * smoothstep(.3, .5, blotch.b);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55, .62, .76), smoothstep(.5 - w, .5 + w, p.r) * worn * .5);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .56, .12), smoothstep(.5 - v, .5 + v, p.g) * worn * .7);
+    } else {
+      vec2 e = min(vFace.xy, vFace.zw - vFace.xy);
+      float d = min(e.x, e.y), px = max(fwidth(vSpot.x) + fwidth(vSpot.z), 1e-4) * .6, w = max(.014, px * .7);
+      float seen = smoothstep(.12, .04, px);
+      diffuseColor.rgb *= 1. + .22 * step(d, .22) * seen;
+      diffuseColor.rgb *= 1. - .65 * smoothstep(w, w * .4, abs(d - .22)) * seen;
+    }
+  }`;
+
 const FINISH: Partial<Record<Kind, string>> = {
   wall: FRAME,
   ribs: FRAME,
@@ -68,23 +87,8 @@ const FINISH: Partial<Record<Kind, string>> = {
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.45))) * vec3(1.15, 1.02, .92) + .02, step(top, .25) * seen * .75);
     diffuseColor.rgb *= 1. - .7 * line * seen;
   }`,
-  deck: `
-  {
-    // Roofs and floors end in a pale kerb; the ground carries painted lanes
-    if (vSpot.y < .02) {
-      vec3 p = texture2D(paint, vSpot.xz / (HALF * 2.) + .5).rgb;
-      float w = max(fwidth(p.r) * .7, .06), v = max(fwidth(p.g) * .7, .06);
-      float worn = .55 + .45 * smoothstep(.3, .5, blotch.b);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .68, .8), smoothstep(.5 - w, .5 + w, p.r) * worn * .62);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .56, .12), smoothstep(.5 - v, .5 + v, p.g) * worn * .7);
-    } else {
-      vec2 e = min(vFace.xy, vFace.zw - vFace.xy);
-      float d = min(e.x, e.y), px = max(fwidth(vSpot.x) + fwidth(vSpot.z), 1e-4) * .6, w = max(.014, px * .7);
-      float seen = smoothstep(.12, .04, px);
-      diffuseColor.rgb *= 1. + .22 * step(d, .22) * seen;
-      diffuseColor.rgb *= 1. - .65 * smoothstep(w, w * .4, abs(d - .22)) * seen;
-    }
-  }`,
+  deck: GROUND,
+  paving: GROUND,
 };
 
 /** Some windows are lit, each in its own way; the glass of the rest stays dark. */
@@ -153,7 +157,7 @@ function clad(kind: Kind, light: { lightMap: THREE.Texture; aoMap: THREE.Texture
         normal = normalize(tbn * mapN);`,
       )
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${kind === 'facade' ? WINDOWS : ''}`);
-    if (kind === 'deck') s.fragmentShader = s.fragmentShader.replace('HALF', half.toFixed(1));
+    if (kind === 'deck' || kind === 'paving') s.fragmentShader = s.fragmentShader.replace('HALF', half.toFixed(1));
   };
   mat.customProgramCacheKey = () => `clad ${kind} ${half}`;
   return mat;
@@ -174,12 +178,13 @@ function surfaces(look: Look, half: number) {
     const color = lift(b.color, crate ? 0.17 : 0.13, 0.9).lerp(lift(b.glow, 0.1, 0.25), 0.22);
     const edge = b.max.x > half + 0.5 || b.min.x < -half - 0.5 || b.max.z > half + 0.5 || b.min.z < -half - 0.5;
     const passage = b.glow === 0x3ddc84;
+    const ground: Kind = look.clad ? 'paving' : 'deck';
     const kind: Kind = look.clad?.[b.color] ?? (passage ? 'ribs' : !edge && size.y >= 9 && Math.min(size.x, size.z) >= 4.5 ? 'facade' : 'wall');
     for (let i = 0; i < 6; i++) {
       const f = side(b, i);
       const mid = f.o.clone().addScaledVector(f.u, f.w / 2).addScaledVector(f.v, f.h / 2).addScaledVector(f.n, 0.05);
       if (mid.y < 0 || Math.abs(mid.x) > half + 0.5 && f.n.x || Math.abs(mid.z) > half + 0.5 && f.n.z) continue;
-      out.push({ ...f, light: [0, 0, 1, 1], kind: crate ? 'crate' : i === 4 && Math.min(f.w, f.h) > 1.5 ? 'deck' : i > 3 ? (kind === 'brick' ? 'brick' : 'wall') : kind, color, whole: crate, scale: edge ? 2 : 1 });
+      out.push({ ...f, light: [0, 0, 1, 1], kind: crate ? 'crate' : i === 4 && Math.min(f.w, f.h) > 1.5 ? ground : i > 3 ? (kind === 'brick' ? 'brick' : 'wall') : kind, color, whole: crate, scale: edge ? 2 : 1 });
     }
   }
   return out;
