@@ -126,9 +126,9 @@ const EPS = 0.001;
 
 /**
  * Wall touched during the last moveAndCollide call: its outward normal and the height of its top. "step" is how far
- * that call moved the character up, or down when negative, to follow stairs.
+ * that call moved the character up, or down when negative, to follow stairs. "roof" is whether a head hit something.
  */
-export const contact = { wall: false, nx: 0, nz: 0, top: 0, step: 0 };
+export const contact = { wall: false, nx: 0, nz: 0, top: 0, step: 0, roof: false };
 
 /** Lifts someone on the ground onto whatever low steps they just walked into. */
 function stepUp(p: THREE.Vector3, boxes: Box[], size: Size) {
@@ -223,8 +223,8 @@ export function wallBeside(p: THREE.Vector3, within: number, { half, height } = 
 
 /** Moves `p` (feet position) by `v * dt`, resolving against the arena. Returns true when standing on something. */
 export function moveAndCollide(p: THREE.Vector3, v: THREE.Vector3, dt: number, size = SIZES.marine): boolean {
-  contact.wall = false;
-  contact.step = 0;
+  contact.wall = contact.roof = false;
+  contact.nx = contact.nz = contact.step = 0;
   // Fast movers go in several short steps, so nobody passes through a wall or a floor
   const parts = Math.ceil((Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) * dt) / 0.7) || 1;
   let grounded = false;
@@ -309,7 +309,6 @@ function move(p: THREE.Vector3, v: THREE.Vector3, dt: number, size: Size): boole
     if (overlaps(p, b, size)) {
       contact.wall = true;
       contact.nx = east ? -1 : 1;
-      contact.nz = 0;
       contact.top = b.max.y;
       p.x = east ? b.min.x - size.half - EPS : b.max.x + size.half + EPS;
       v.x = 0;
@@ -321,7 +320,6 @@ function move(p: THREE.Vector3, v: THREE.Vector3, dt: number, size: Size): boole
   if (boxes.some(hit) && !slip(p, v, 'z', wasZ, dt, boxes, size, walking)) for (const b of boxes) {
     if (overlaps(p, b, size)) {
       contact.wall = true;
-      contact.nx = 0;
       contact.nz = south ? -1 : 1;
       contact.top = b.max.y;
       p.z = south ? b.min.z - size.half - EPS : b.max.z + size.half + EPS;
@@ -332,10 +330,12 @@ function move(p: THREE.Vector3, v: THREE.Vector3, dt: number, size: Size): boole
   const edge = current.half - size.half;
   if (Math.abs(p.x) > edge) {
     p.x = Math.sign(p.x) * edge;
+    contact.nx = -Math.sign(p.x);
     v.x = 0;
   }
   if (Math.abs(p.z) > edge) {
     p.z = Math.sign(p.z) * edge;
+    contact.nz = -Math.sign(p.z);
     v.z = 0;
   }
   let grounded = false;
@@ -357,6 +357,7 @@ function move(p: THREE.Vector3, v: THREE.Vector3, dt: number, size: Size): boole
       } else {
         // Never lower than it was, or a head already at the ceiling would push the feet into the floor
         p.y = Math.max(from, b.min.y - size.height - EPS);
+        contact.roof = true;
       }
       v.y = 0;
     }
@@ -368,6 +369,7 @@ function move(p: THREE.Vector3, v: THREE.Vector3, dt: number, size: Size): boole
   }
   if (p.y > current.ceiling) {
     p.y = current.ceiling;
+    contact.roof = true;
     if (v.y > 0) v.y = 0;
   }
   return grounded;

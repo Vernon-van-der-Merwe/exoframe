@@ -93,6 +93,8 @@ export function newBody() {
     dashT: 0,
     dashRest: 0,
     dashKeep: 0,
+    /** what it is up against: -1 or 1 away from a wall, -1 down from a roof, going back to 0 in a tenth of a second */
+    blocked: { x: 0, y: 0, z: 0 },
   };
 }
 export type Body = ReturnType<typeof newBody>;
@@ -207,6 +209,9 @@ function tick(b: Body, c: Controls, h: number) {
   b.came = Math.max(Math.hypot(v.x, v.z), b.came - 30 * h);
   b.grounded = moveAndCollide(b.pos, v, h, SIZES[b.suit]);
   b.rose += contact.step;
+  b.blocked.x = contact.nx || toward(b.blocked.x, 0, h * 10);
+  b.blocked.y = contact.roof ? -1 : toward(b.blocked.y, 0, h * 10);
+  b.blocked.z = contact.nz || toward(b.blocked.z, 0, h * 10);
   // Onto an edge it was stopped by a moment ago: gets back what the edge took
   const pace = Math.hypot(v.x, v.z);
   const want = Math.hypot(c.wish.x, c.wish.z);
@@ -586,7 +591,8 @@ function fly(b: Body, c: Controls, def: SuitDef, f: Flight, over: number, loose:
     return;
   }
   if (c.fast) {
-    cruise(v, aimed(c), f, over, loose, h);
+    const to = aimed(c);
+    cruise(v, to, f, over * along(to, b.blocked), loose, h);
     const climb = v.y / (v.length() || 1);
     b.energy -= f.burn * Math.max(0.25, 1 + 0.7 * climb) * h;
     b.thrusting = true;
@@ -613,6 +619,19 @@ function aimed(c: Controls) {
   dir.z += (c.look.x / len) * side * 0.6;
   if (c.up) dir.y += 0.8;
   return dir.normalize();
+}
+
+/**
+ * Pushing at a wall or a roof goes along it instead, or the push would be spent on the wall. Turns `to` that way and
+ * says what share of its speed it can still reach.
+ */
+function along(to: THREE.Vector3, blocked: Body['blocked']) {
+  const free = (k: 'x' | 'y' | 'z') => (to[k] * blocked[k] < 0 ? 0 : to[k]);
+  const left = Math.hypot(free('x'), free('y'), free('z'));
+  // Head on there is nowhere to go
+  if (left < 0.05) return 1;
+  to.set(free('x'), free('y'), free('z')).divideScalar(left);
+  return Math.min(1, Math.sqrt(left));
 }
 
 /**
