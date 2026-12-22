@@ -11,7 +11,8 @@ import { el } from './dom.ts';
 import { send, share } from './net.ts';
 import { placeDrones, removeFighter, addFighter } from './fighters.ts';
 import { castRay, hurt, spawnRocket, onKill, respawn } from './combat.ts';
-import { suitFx, loseSuit } from './skills.ts';
+import { suitFx, loseSuit, dropField } from './skills.ts';
+import { recoil } from './animate.ts';
 import { play } from './sound.ts';
 
 /** One client runs the match and the bots: the room's host, or this one when offline. */
@@ -38,10 +39,16 @@ export const bots = new Bots({
     return { t: hit.t, id: hit.kind === 'me' ? me.id : hit.id };
   },
   hurt: (id, dmg, from) => hurt(id, dmg, from),
-  shot: (o, ends, w) => {
+  shot: (o, ends, w, by) => {
     fx.shot(o, ends, w.color);
     play('shot', { kind: w.name, at: o });
-    send('shot', { o: arr(o), e: ends.map(arr), c: w.color, w: w.name });
+    send('shot', { o: arr(o), e: ends.map(arr), c: w.color, w: w.name, by });
+    const shooter = remotes.get(by);
+    if (shooter) recoil(shooter.avatar);
+  },
+  field: (p, owner) => {
+    dropField(p, owner, p);
+    send('field', { p: arr(p), by: owner });
   },
   launch: (o, d, kind, owner) => {
     spawnRocket(o.clone(), d, true, owner, kind);

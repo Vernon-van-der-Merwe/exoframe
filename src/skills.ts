@@ -9,6 +9,15 @@ import { send } from './net.ts';
 import { weaponsLocked, fire, launch } from './combat.ts';
 import { showMySuit } from './view.ts';
 import { play } from './sound.ts';
+import { addField, groundBelow, heavyAt, tickFields } from './rules.ts';
+
+/** Sets off heavy ground. `at` is only given for someone else's, so it is heard from there. */
+export function dropField(p: THREE.Vector3, owner: string, at?: THREE.Vector3) {
+  addField(p, owner);
+  if (at) play('ability', { kind: 'gyre', at });
+}
+
+let wasHeavy = false;
 
 /** Secondary fire (right mouse) and ability (E), per suit. */
 export function updateSkills(dt: number) {
@@ -17,6 +26,10 @@ export function updateSkills(dt: number) {
   me.fortT -= dt;
   me.cloakT -= dt;
   me.overT -= dt;
+  tickFields(dt);
+  const heavy = !me.dead && !!heavyAt(me.pos, me.id);
+  if (heavy && !wasHeavy) toast('HEAVY GROUND · GET OUT');
+  wasHeavy = heavy;
   const def = SUITS[me.suit];
   const active = S.locked && !me.dead;
   me.ads = active && me.suit === 'marine' && input.altHeld;
@@ -31,6 +44,8 @@ export function updateSkills(dt: number) {
     } else if (me.suit === 'wraith') {
       me.cloakT = 0;
       fire(SLUG);
+    } else {
+      launch(3);
     }
   }
   if (active && input.abilityPressed && me.cdE <= 0) {
@@ -43,8 +58,12 @@ export function updateSkills(dt: number) {
       me.energy = 100;
     } else if (me.suit === 'bastion') {
       me.fortT = 4;
-    } else {
+    } else if (me.suit === 'wraith') {
       me.cloakT = 5;
+    } else {
+      const p = groundBelow(me.pos);
+      dropField(p, me.id);
+      send('field', { p: arr(p), by: me.id });
     }
   }
   if (me.salvo > 0 && S.now >= me.salvoNext) {

@@ -1,13 +1,14 @@
 /** Playroom connection and messages between players. */
 import { SUIT_ORDER } from './suits.ts';
 import { insertCoin, onPlayerJoin, myPlayer, RPC, getRoomCode, type PlayerState } from 'playroomkit';
-import { me, type Shared, myShared, arr, vec, S, dev, query } from './state.ts';
+import { me, type Shared, myShared, remotes, arr, vec, S, dev, query } from './state.ts';
 import { fx } from './scene.ts';
 import { el } from './dom.ts';
 import { hosting, bots } from './session.ts';
 import { removeFighter, addFighter } from './fighters.ts';
 import { spawnRocket, applyDamage, onKill } from './combat.ts';
-import { suitFx } from './skills.ts';
+import { suitFx, dropField } from './skills.ts';
+import { recoil } from './animate.ts';
 import { showMySuit } from './view.ts';
 import { play } from './sound.ts';
 
@@ -52,21 +53,25 @@ export async function connect() {
       if (p.id !== me.id) addRemote(p);
     });
 
-    RPC.register('shot', async (d: { o: number[]; e: number[][]; c: number; w?: string }) => {
+    RPC.register('shot', async (d: { o: number[]; e: number[][]; c: number; w?: string; by?: string }, sender) => {
       const o = vec(d.o);
       fx.shot(o, d.e.map(vec), d.c);
       play('shot', { kind: d.w, at: o });
+      const by = remotes.get(d.by ?? sender.id);
+      if (by) recoil(by.avatar);
     });
     RPC.register('rocket', async (d: { o: number[]; d: number[]; k?: number; by?: string }, sender) => {
       const o = vec(d.o);
       spawnRocket(o, vec(d.d), false, d.by ?? sender.id, d.k ?? 0);
       play('launch', { kind: d.k ?? 0, at: o.clone() });
     });
-    RPC.register('hit', async (d: { t: string; d: number; by?: string }, sender) => {
+    RPC.register('hit', async (d: { t: string; d: number; by?: string; v?: number[] }, sender) => {
       const from = d.by ?? sender.id;
-      if (d.t === me.id) applyDamage(d.d, from);
-      else if (hosting()) bots.damage(d.t, d.d, from);
+      const push = d.v && vec(d.v);
+      if (d.t === me.id) applyDamage(d.d, from, push);
+      else if (hosting()) bots.damage(d.t, d.d, from, push);
     });
+    RPC.register('field', async (d: { p: number[]; by: string }) => dropField(vec(d.p), d.by, vec(d.p)));
     RPC.register('kill', async (d: { k: string; v: string }) => onKill(d.k, d.v));
     RPC.register('suitfx', async (d: { p: number[]; k: string; c: number }) => suitFx(vec(d.p), d.k, d.c));
 
@@ -94,7 +99,7 @@ export function sync() {
       +me.yaw.toFixed(2),
       +me.pitch.toFixed(2),
       SUIT_ORDER.indexOf(me.suit),
-      (me.dead ? 1 : 0) | (me.thrusting ? 2 : 0) | (me.fortT > 0 || me.protT > 0 ? 4 : 0) | (me.cloakT > 0 ? 8 : 0) | (me.protT > 0 ? 16 : 0),
+      (me.dead ? 1 : 0) | (me.thrusting ? 2 : 0) | (me.fortT > 0 || me.protT > 0 ? 4 : 0) | (me.cloakT > 0 ? 8 : 0) | (me.protT > 0 ? 16 : 0) | (me.grounded ? 32 : 0) | (me.slideT > 0 ? 64 : 0),
     ],
     false,
   );

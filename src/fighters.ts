@@ -1,8 +1,10 @@
 /** Other players, bots and practice drones as seen on this screen. */
 import * as THREE from 'three';
-import { SUIT_ORDER } from './suits.ts';
+import { SUITS, SUIT_ORDER } from './suits.ts';
 import { current } from './world.ts';
-import { buildAvatar, disposeAvatar, setFlames, makeShield, addOutline } from './models.ts';
+import { buildAvatar, disposeAvatar, setFlames, makeShield, makeField, addOutline } from './models.ts';
+import { animateAvatar } from './animate.ts';
+import { FIELD, fields, type Field } from './rules.ts';
 import { type Remote, type Drone, remotes, S } from './state.ts';
 import { scene, fx } from './scene.ts';
 import { feed } from './hud.ts';
@@ -59,6 +61,10 @@ export function addFighter(id: string, name: string, color: number, bot: boolean
     target: new THREE.Vector3(),
     yaw: 0,
     targetYaw: 0,
+    pitch: 0,
+    thrusting: false,
+    grounded: true,
+    slideT: 0,
     dead: true,
     seen: false,
     protected: false,
@@ -98,6 +104,10 @@ export function updateRemotes(dt: number) {
       const dy = Math.atan2(Math.sin(r.targetYaw - r.yaw), Math.cos(r.targetYaw - r.yaw));
       r.yaw += dy * k;
     }
+    r.pitch += (s[4] - r.pitch) * k;
+    r.thrusting = (s[6] & 2) === 2;
+    r.grounded = (s[6] & 32) === 32;
+    r.slideT = s[6] & 64 ? 1 : 0;
     if (!wasDead && r.dead) {
       fx.death(r.pos);
       play('death', { at: r.pos });
@@ -109,7 +119,38 @@ export function updateRemotes(dt: number) {
     r.cloaked = (s[6] & 8) === 8;
     r.holder.position.copy(r.pos);
     r.avatar.rotation.y = r.yaw;
-    setFlames(r.avatar, (s[6] & 2) === 2, S.now);
+    if (r.holder.visible) animateAvatar(r.avatar, r, S.now);
+    setFlames(r.avatar, r.thrusting, S.now);
+  }
+  drawFields();
+}
+
+const shownFields = new Map<Field, THREE.Group>();
+
+/** Shows heavy ground for as long as it lasts: rings sink down the column to say what it does. */
+function drawFields() {
+  for (const [f, g] of shownFields) {
+    if (fields.includes(f)) continue;
+    scene.remove(g);
+    disposeAvatar(g);
+    shownFields.delete(f);
+  }
+  for (const f of fields) {
+    let g = shownFields.get(f);
+    if (!g) {
+      g = makeField(FIELD.radius, FIELD.height, SUITS.gyre.color);
+      g.position.copy(f.p);
+      shownFields.set(f, g);
+      scene.add(g);
+    }
+    // Opens fast and closes in the last moments
+    const size = Math.min(1, (FIELD.seconds - f.left) * 5 + 0.1, f.left * 4 + 0.05);
+    g.scale.set(size, 1, size);
+    (g.userData.rings as THREE.Mesh[]).forEach((ring, i, all) => {
+      const k = (S.now * 0.7 + i / all.length) % 1;
+      ring.position.y = FIELD.height * (1 - k) ** 2;
+      (ring.material as THREE.MeshBasicMaterial).opacity = 0.65 * Math.min(1, k * 4);
+    });
   }
 }
 
