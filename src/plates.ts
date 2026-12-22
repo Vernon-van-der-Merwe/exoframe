@@ -4,7 +4,7 @@ import type { Mover } from './animate.ts';
 import { animateAvatar, moments } from './animate.ts';
 import { clamp, mix, ramp } from './legs.ts';
 import { addOutline, buildAvatar } from './models.ts';
-import type { Piece, Rig } from './rig.ts';
+import type { Rig } from './rig.ts';
 import { shed } from './scrap.ts';
 
 /** The part of suiting up each piece spends flying in. */
@@ -190,4 +190,3 @@ export function burst(avatar: THREE.Object3D, speed: THREE.Vector3) {
     }
   }
 }
-export type { Piece };

@@ -8,12 +8,14 @@ import { input, keys } from './input.ts';
 import { send } from './net.ts';
 import { weaponsLocked, fire, launch } from './combat.ts';
 import { showMySuit } from './view.ts';
+import { weighed } from './bodies.ts';
 import { play } from './sound.ts';
 import { addField, groundBelow, heavyAt, tickFields } from './rules.ts';
 
 /** Sets off heavy ground. `at` is only given for someone else's, so it is heard from there. */
 export function dropField(p: THREE.Vector3, owner: string, at?: THREE.Vector3) {
   addField(p, owner);
+  weighed(owner);
   if (at) play('ability', { kind: 'gyre', at });
 }
 
@@ -133,7 +135,7 @@ export function loseSuit(announce: boolean) {
   me.fortT = me.cloakT = me.overT = me.salvo = 0;
   me.cd2 = 0;
   me.cdE = 0;
-  showMySuit();
+  showMySuit(announce || me.dead);
   if (announce) {
     suitFx(me.pos, 'break', color);
     send('suitfx', { p: arr(me.pos), k: 'break', c: color });

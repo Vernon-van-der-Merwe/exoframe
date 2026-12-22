@@ -7,6 +7,7 @@ import { sync } from './net.ts';
 import { startMenu, updateMenu } from './menu.ts';
 import { bots, updateBots, tickMatch } from './session.ts';
 import { updateRemotes, updateDrones } from './fighters.ts';
+import { updateBodies } from './bodies.ts';
 import { gun, weaponsLocked, fire, updateRockets, applyDamage, respawn } from './combat.ts';
 import { updateSkills } from './skills.ts';
 import { updatePads } from './pads.ts';
@@ -33,6 +34,7 @@ function step(dt: number) {
   updateSkills(dt);
   updateBots(dt);
   updateRemotes(dt);
+  updateBodies(dt, S.now);
   updateDrones();
   updatePads(dt);
   updateRockets(dt);

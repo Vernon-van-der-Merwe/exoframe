@@ -110,7 +110,8 @@ export function recoil(avatar: THREE.Object3D, amount = 1) {
 export function act(avatar: THREE.Object3D, what: Pose) {
   const r = avatar.userData.rig as Rig | undefined;
   if (r) {
-    r.acts[what] = 0;
+    // One after another, as in a salvo, holds the pose
+    r.acts[what] = (r.acts[what] ?? 9) < ACTS[what]![0] ? 0.06 : 0;
     r.calm = 0;
   }
 }
@@ -270,7 +271,9 @@ export function animateAvatar(avatar: THREE.Object3D, who: Mover, now: number, s
   const low = (1 - rise) * Math.max(0, rest.hips.y - 0.98);
   hips.position.copy(rest.hips);
   hips.position.x += rock * style.rock;
-  hips.position.y += -squat * mix(1, 0.25, air) + bounce + breath * 0.004 * scale + float + r.step * ground - low * (1 - w.suitUp * 0) ;
+  // Thrown clear of a suit: starts where its chest was
+  r.aux.eject = (r.aux.eject ?? 0) * Math.exp(-7 * dt);
+  hips.position.y += r.aux.eject - squat * mix(1, 0.25, air) + bounce + breath * 0.004 * scale + float + r.step * ground - low;
 
   // Lying into flight: aimed along the way it goes, so looking up while cruising stands it up
   const prone = clamp(style.prone - who.pitch * 0.9, 0, 1.9);
@@ -328,7 +331,7 @@ export function animateAvatar(avatar: THREE.Object3D, who: Mover, now: number, s
   bones.aim.position.y += (Math.abs(swing) * 0.012 + breath * 0.005) * scale;
   bones.aim.position.z += r.recoil * 0.06 * scale;
   aimP.copy(bones.aim.position).applyQuaternion(chestQ).add(chestP);
-  arms(r, armLen, scale, first);
+  arms(r, armLen, first);
 
   // ---- legs
   Object.assign(walk, { yaw: who.yaw, side, ahead, speed, moving, run, scale, turn });
@@ -353,7 +356,7 @@ export function animateAvatar(avatar: THREE.Object3D, who: Mover, now: number, s
 }
 
 /** Puts the right hand on the weapon, and the left there too unless a pose has other plans for it. */
-function arms(r: Rig, armLen: number, scale: number, first: boolean) {
+function arms(r: Rig, armLen: number, first: boolean) {
   const { bones, rest, dims, w } = r;
   // Everything here is measured from the arm's own joint, in the turned space of the weapon
   let share = 0;
@@ -403,7 +406,6 @@ function arms(r: Rig, armLen: number, scale: number, first: boolean) {
     }
     reach(bones['arm' + n], bones['fore' + n], dims.arm[0], dims.arm[1], v, pole, -1);
   }
-  void scale;
 }
 
 /** Legs: on the ground they reach for the planted feet, in the air and on walls they follow the pose. */

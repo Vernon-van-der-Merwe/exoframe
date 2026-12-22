@@ -12,6 +12,7 @@ import { RECIPES } from './sound/recipes.ts';
 export type SoundName =
   | 'shot' | 'launch' | 'explode' | 'hit' | 'hurt' | 'kill' | 'death' | 'droneDown'
   | 'suitDrop' | 'suitBreak' | 'ability' | 'jump' | 'airJump' | 'wallKick' | 'land' | 'slide' | 'dash' | 'pad'
+  | 'lock' | 'shed'
   | 'round' | 'win' | 'lose' | 'click' | 'hover';
 
 export interface SoundOptions {
@@ -72,7 +73,7 @@ const awake = () => mixer && (!(mixer.ctx instanceof AudioContext) || mixer.ctx.
 const slider = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(2, v)) : 1);
 
 /** The same moment again within this many seconds is one sound: a shotgun hitting with nine pellets is one hit. */
-const GAP: Partial<Record<SoundName, number>> = { hit: 0.04, hurt: 0.06, hover: 0.04, ability: 0.3, dash: 0.15, suitDrop: 0.1, suitBreak: 0.1 };
+const GAP: Partial<Record<SoundName, number>> = { hit: 0.04, hurt: 0.06, hover: 0.04, ability: 0.3, dash: 0.15, suitDrop: 0.1, suitBreak: 0.1, lock: 0.02 };
 const recent: { key: string; at?: THREE.Vector3; t: number }[] = [];
 
 function repeated(name: SoundName, kind: SoundOptions['kind'], at?: THREE.Vector3) {

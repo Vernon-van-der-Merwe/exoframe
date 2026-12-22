@@ -9,6 +9,7 @@
   import * as THREE from 'three';
   import { addOutline, buildAvatar, disposeAvatar } from '/src/models.ts';
   import * as A from '/src/animate.ts';
+  import { startFall, stepFall } from '/src/falls.ts';
   import { burst } from '/src/plates.ts';
   import { scrap, updateScrap, clearScrap } from '/src/scrap.ts';
   import { HITBOX, SUITS, SUIT_ORDER } from '/src/suits.ts';
@@ -27,6 +28,7 @@
    * A motion moves one fighter: `run(t, f)` is called every frame and sets its speed `f.v` (right, up, forwards), and
    * what it is doing. `at` are the moments worth seeing, in seconds. f.top is how fast this character usually runs.
    */
+  const DYING = [0.5, 0.56, 0.65, 0.75, 0.88, 1, 1.15, 1.4, 1.9, 2.2, 2.35];
   const M = {
     stand: { at: [1], run: () => {} },
     walk: { at: [1], run: (t, f) => (f.v[2] = 3) },
@@ -80,6 +82,12 @@
     deadweight: { for: ['gyre'], at: [0.5, 0.58, 0.68, 0.76, 0.9, 1.2], run: (t, f) => f.once(0.5, () => A.act(f.avatar, 'field')) },
     throw: { for: ON_FOOT, at: [0.5, 0.53, 0.57, 0.62, 0.7, 0.85, 1.05], run: (t, f) => f.once(0.5, () => A.act(f.avatar, 'throw')) },
     hitfront: { at: [0.5, 0.53, 0.58, 0.66, 0.8], run: (t, f) => f.once(0.5, () => A.flinch(f.avatar, f.yaw, 0, 1, 0.9)) },
+    diefront: { for: ON_FOOT, at: DYING, run: (t, f) => f.once(0.5, () => f.die([0, 1])) },
+    dieback: { for: ON_FOOT, at: DYING, run: (t, f) => f.once(0.5, () => f.die([0.2, -0.8])) },
+    dieside: { for: ON_FOOT, at: DYING, run: (t, f) => f.once(0.5, () => f.die([1, 0.1])) },
+    dierun: { for: ON_FOOT, at: DYING, run: (t, f) => ((f.v[2] = t < 0.5 ? 11 : 0), f.once(0.5, () => f.die([0.1, 0.4], false, [0, 0, -11]))) },
+    diejump: { for: ON_FOOT, at: DYING, run: (t, f) => ((f.v[2] = t < 0.5 ? 9 : 0), t < 0.5 && hop(t, f, 0.25, 9), f.once(0.5, () => ((f.v[1] = 0), f.die([0, 0.6], false, [0, 3, -9])))) },
+    dieblast: { for: ON_FOOT, at: DYING, run: (t, f) => f.once(0.5, () => f.die([-0.5, 0.8], true)) },
     hitside: { at: [0.53, 0.58, 0.66, 0.8], run: (t, f) => f.once(0.5, () => A.flinch(f.avatar, f.yaw, 1, 0, 0.9)) },
   };
   const toward = (a, b, d) => (Math.abs(b - a) <= d ? b : a + Math.sign(b - a) * d);
@@ -102,6 +110,10 @@
       pos: new THREE.Vector3(far, m.start ?? 0, far), top: SUITS[suit].speed, holder,
       once: (at, what) => f.t >= at && !f.done.has(at) && (f.done.add(at), what(), true),
       every: (gap, on, what) => on && Math.floor(f.t / gap) !== Math.floor((f.t - dt) / gap) && what(),
+      die([x, z], blast = false, vel = [0, 0, 0]) {
+        f.fall = startFall(f.avatar, who.pos, who.yaw, new THREE.Vector3(...vel), new THREE.Vector3(x, 0, z), blast);
+        if (f.avatar.userData.edge) f.avatar.userData.edge.visible = false;
+      },
       become(next) {
         if (f.avatar) {
           burst(f.avatar, new THREE.Vector3());
@@ -121,6 +133,11 @@
     f.step = () => {
       f.t += dt;
       m.run(f.t, f);
+      if (f.fall) {
+        f.avatar.userData.rig.gone.value = stepFall(f.fall, dt);
+        f.avatar.position.sub(holder.position);
+        return;
+      }
       const [r, u, a] = f.v;
       const [s, c] = [Math.sin(f.yaw), Math.cos(f.yaw)];
       f.pos.add(new THREE.Vector3(r * c - a * s, u, -r * s - a * c).multiplyScalar(dt));
@@ -171,14 +188,16 @@
   }
 
   /** One row per character, one picture per moment, all through the same camera. */
-  window.strip = (motion, { angle = 1.1, pitch = 0.1, distance = 8.5, only, at, fov = 34, boxes = false, net = false, outline = true, height, follow = true } = {}) => {
+  window.strip = (motion, { angle = 1.1, pitch = 0.1, distance = 8.5, only, at, fov = 34, boxes = false, net = false, outline = true, height, follow = true, columns = 12 } = {}) => {
     document.querySelectorAll('p').forEach((p) => p.remove());
     const m = M[motion];
     const times = at ?? m.at;
     const suits = only ? [only].flat() : (m.for ?? SUIT_ORDER);
     // A single moment shows the characters side by side instead
-    const wide = times.length === 1 ? suits.length : times.length;
-    const rows = times.length === 1 ? 1 : suits.length;
+    const single = times.length === 1;
+    const wide = single ? suits.length : Math.min(columns, times.length);
+    const lines = Math.ceil(times.length / wide);
+    const rows = single ? 1 : suits.length * lines;
     const w = Math.floor(innerWidth / wide);
     const h = rows === 1 ? 480 : Math.min(300, Math.floor(innerHeight / rows));
     const tall = h * rows;
@@ -207,11 +226,12 @@
         const real = f.holder.position.clone();
         const base = follow ? real.y : 0;
         // Bring the fighter to the middle of the stage, and what flew off it along
-        f.holder.position.set(0, real.y, 0);
-        dust.position.set(-real.x, 0, -real.z);
+        const mid = f.fall ? f.fall.p : real;
+        f.holder.position.set(real.x - mid.x, real.y, real.z - mid.z);
+        dust.position.set(-mid.x, 0, -mid.z);
         place(camera, 0, { angle: angle, pitch, distance, height: (height ?? (suit === 'marine' ? 1 : 1.5)) + base });
-        const col = times.length === 1 ? row : i;
-        const line = times.length === 1 ? 0 : row;
+        const col = single ? row : i % wide;
+        const line = single ? 0 : row * lines + Math.floor(i / wide);
         renderer.setViewport(col * w, tall - (line + 1) * h, w, h);
         renderer.setScissor(col * w, tall - (line + 1) * h, w, h);
         renderer.render(scene, camera);

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SUITS, type SuitId } from './suits';
+import { HITBOX, SUITS, type SuitId } from './suits';
 import { assemble, ball, barrel, block, Body, hoop, plate, skin, tube, type Baked, type Dims, type Rig, type V3 } from './rig';
 
 // ---- characters. Everything is placed as they stand at rest, facing -Z with their feet at the origin.
@@ -533,7 +533,10 @@ export function disposeAvatar(avatar: THREE.Object3D) {
     if (!m.geometry.userData.shared) m.geometry.dispose();
     (m.material as THREE.Material).dispose();
   });
-  (avatar.userData.rig as Rig | undefined)?.skeleton.dispose();
+  const rig = avatar.userData.rig as Rig | undefined;
+  rig?.skeleton.dispose();
+  // The person inside is a character of their own
+  if (rig?.pilot) disposeAvatar(rig.pilot);
 }
 
 /** Makes an avatar see-through (used for the local player's own cloak). */
@@ -564,6 +567,13 @@ export function makeShield(): THREE.Mesh {
   m.position.y = 1.1;
   m.visible = false;
   return m;
+}
+
+/** Makes a shield cover whoever is inside it. */
+export function fitShield(shield: THREE.Mesh, suit: SuitId) {
+  const [half, tall] = HITBOX[suit];
+  shield.scale.set((half + 0.62) / 1.1, tall / 2.35, (half + 0.62) / 1.1);
+  shield.position.y = tall * 0.5;
 }
 
 /** Column of heavy ground: a lit rim, a faint wall and rings that sink. Its middle is at the feet. */

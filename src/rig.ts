@@ -142,6 +142,8 @@ export interface Rig {
   fresh: boolean;
   /** how hard each kind of thruster works */
   jet: Record<JetKind, number>;
+  /** how much of the body has dissolved, 0 to 1 */
+  gone: { value: number };
   /** odds and ends the extras remember */
   aux: Record<string, number>;
 }
@@ -450,16 +452,21 @@ export function scrapOf(body: Body, baked: Baked, joint: string) {
   return geo;
 }
 
+/** Drops one small cell of a body after another as `gone` rises. */
+const CRUMBLE = '\n vec3 c3 = floor(vRest * 22.); float cell = fract(sin(dot(c3, vec3(12.99, 78.23, 37.72))) * 4375.85); if (cell < gone) discard;\n';
+
 /** Lets every bone light its seams (x) and heat its plates (y) without a material of its own. */
-function plated<T extends THREE.Material>(mat: T, plates: { value: Float32Array }, glow: boolean) {
+function plated<T extends THREE.Material>(mat: T, plates: { value: Float32Array }, gone: { value: number }, glow: boolean) {
   mat.onBeforeCompile = (s) => {
     s.uniforms.plates = plates;
-    s.vertexShader = `uniform vec2 plates[${BONES}]; varying vec2 vPlate;\n` + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vPlate = plates[int(skinIndex.x)];');
+    s.uniforms.gone = gone;
+    s.vertexShader = `uniform vec2 plates[${BONES}]; varying vec2 vPlate; varying vec3 vRest;\n` + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vPlate = plates[int(skinIndex.x)]; vRest = position;');
     s.fragmentShader =
-      'varying vec2 vPlate;\n' +
+      'varying vec2 vPlate; varying vec3 vRest; uniform float gone;\n' +
+      // Breaks up in small cells, brightest just before each one goes
       (glow
-        ? s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vPlate.x;')
-        : s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += (diffuseColor.rgb * 1.6 + vec3(.5, .3, .12)) * vPlate.y;'));
+        ? s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vPlate.x;' + CRUMBLE)
+        : s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += (diffuseColor.rgb * 1.6 + vec3(.5, .3, .12)) * vPlate.y;' + CRUMBLE + ' totalEmissiveRadiance += vec3(1.2, .55, .2) * gone * step(cell, gone + .16);'));
   };
   mat.customProgramCacheKey = () => (glow ? 'plates-glow' : 'plates');
   return mat;
@@ -470,7 +477,7 @@ export function skin(geo: THREE.BufferGeometry, mat: THREE.Material, skeleton: T
   const m = new THREE.SkinnedMesh(geo, mat);
   m.bind(skeleton, new THREE.Matrix4());
   // Roomy enough for any pose, so it never has to be worked out from the vertices
-  m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.1, 0), 2.4);
+  m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.6, 0), 3.4);
   return m;
 }
 
@@ -495,9 +502,10 @@ export function assemble(body: Body, baked: Baked, metal: number): THREE.Group {
   avatar.updateMatrixWorld(true);
   const skeleton = new THREE.Skeleton(Object.values(bones));
   const plates = { value: new Float32Array(BONES * 2).map((_, i) => (i % 2 ? 0 : 1)) };
-  const solid = skin(baked.solid, plated(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: metal, roughness: 0.5 }), plates, false), skeleton);
+  const gone = { value: 0 };
+  const solid = skin(baked.solid, plated(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: metal, roughness: 0.5 }), plates, gone, false), skeleton);
   solid.castShadow = true;
-  const glow = skin(baked.glow, plated(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), plates, true), skeleton);
+  const glow = skin(baked.glow, plated(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), plates, gone, true), skeleton);
   avatar.add(solid, glow);
   if (body.jets.length) {
     const flames = skin(
@@ -516,7 +524,7 @@ export function assemble(body: Body, baked: Baked, metal: number): THREE.Group {
   }));
   avatar.userData.rig = {
     bones, rest, skeleton, dims: body.dims, style: body.style, hull: baked.hull, extra: body.extra, pieces, body, baked,
-    plates: plates.value,
+    plates: plates.value, gone,
     jets: body.jets.map((f, i) => ({ bone: bones['jet' + i], kind: f.kind, size: f.size, index: i })),
     at: -9, vel: new THREE.Vector3(), slow: new THREE.Vector3(), phase: 0, feet: [newFoot(), newFoot()], airT: 0, air: 0, fallen: 0, landT: 9, landed: 0, recoil: 0, calm: 9,
     w: Object.fromEntries(POSES.map((p) => [p, 0])), dip: [0, 0], hitX: [0, 0], hitZ: [0, 0], turnLag: [0, 0], turn: 0, yaw: 0, step: 0, acts: {}, suitT: 1, fresh: true, jet: { hand: 0, foot: 0, back: 0 }, aux: {},

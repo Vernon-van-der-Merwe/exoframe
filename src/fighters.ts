@@ -2,9 +2,12 @@
 import * as THREE from 'three';
 import { SUITS, SUIT_ORDER } from './suits.ts';
 import { current } from './world.ts';
-import { buildAvatar, disposeAvatar, makeShield, makeField, addOutline } from './models.ts';
+import { buildAvatar, disposeAvatar, fitShield, makeShield, makeField, addOutline } from './models.ts';
 import { animateAvatar } from './animate.ts';
+import { fell, giveBack, vanished } from './bodies.ts';
+import { burst } from './plates.ts';
 import { MOVES } from './moves.ts';
+import type { Rig } from './rig.ts';
 import { FIELD, fields, type Field } from './rules.ts';
 import { type Remote, type Drone, remotes, S } from './state.ts';
 import { scene, fx } from './scene.ts';
@@ -36,6 +39,7 @@ placeDrones();
 export function removeFighter(id: string) {
   const r = remotes.get(id);
   if (!r) return;
+  giveBack(id);
   scene.remove(r.holder);
   disposeAvatar(r.avatar);
   disposeAvatar(r.shield);
@@ -90,7 +94,7 @@ export function dronesActive() {
 
 export function updateRemotes(dt: number) {
   const k = 1 - Math.exp(-16 * dt);
-  for (const r of remotes.values()) {
+  for (const [id, r] of remotes) {
     const s = r.packet();
     if (s && s[7] !== r.beat) {
       r.beat = s[7];
@@ -106,11 +110,17 @@ export function updateRemotes(dt: number) {
     r.targetYaw = s[3];
     const suit = SUIT_ORDER[s[5]] ?? 'marine';
     if (suit !== r.suit) {
+      giveBack(id);
+      // The plates fly off where they stood, unless they went somewhere else entirely, as at the start of a round
+      if (suit === 'marine' && r.seen && !r.dead && r.pos.distanceToSquared(r.target) < 36) burst(r.avatar, speed.subVectors(r.target, r.pos).multiplyScalar(10));
       r.suit = suit;
+      fitShield(r.shield, suit);
       r.avatar = swapAvatar(r.holder, r.avatar, suit, r.color);
       addOutline(r.avatar, r.color);
+      if (suit === 'marine') (r.avatar.userData.rig as Rig).aux.eject = 0.75;
     }
     const wasDead = r.dead;
+    const wasCloaked = r.cloaked;
     r.dead = (s[6] & 1) === 1;
     if (!r.seen || (wasDead && !r.dead) || r.pos.distanceToSquared(r.target) > 400) {
       r.pos.copy(r.target);
@@ -131,19 +141,23 @@ export function updateRemotes(dt: number) {
     r.overT = s[6] & 128 ? 1 : 0;
     if (!wasDead && r.dead) {
       fx.death(r.pos);
+      fell(id, r, speed.subVectors(r.target, r.pos).multiplyScalar(12).clampLength(0, 14));
       play('death', { at: r.pos });
     }
     // Cloaked players (flag 8) are not drawn at all
-    r.holder.visible = !r.dead && !r.cloaked;
     r.shield.visible = (s[6] & 4) === 4;
     r.protected = (s[6] & 16) === 16;
     r.cloaked = (s[6] & 8) === 8;
+    if (r.cloaked && !wasCloaked && !r.dead && !wasDead) vanished(id, r);
+    r.holder.visible = !r.dead && !r.cloaked;
     r.holder.position.copy(r.pos);
     r.avatar.rotation.y = r.yaw;
     if (r.holder.visible) animateAvatar(r.avatar, r, S.now, { armour: r.armor01, fort: r.shield.visible && !r.protected, over: r.overT > 0 });
   }
   drawFields();
 }
+
+const speed = new THREE.Vector3();
 
 const shownFields = new Map<Field, THREE.Group>();
 
