@@ -36,6 +36,9 @@ const SHAPES = {
   weight: ['M8 8V2.5H16V8H13.2V5.3H10.8V8Z', 'M5.5 7.5H18.5L22.5 22H1.5ZM10.5 10V14H7.5L12 19 16.5 14H13.5V10Z'],
   blast: ['M12 1L14.3 7 20 3.5 17.8 9.6 23.5 12 17.8 14.4 20 20.5 14.3 17 12 23 9.7 17 4 20.5 6.2 14.4.5 12 6.2 9.6 4 3.5 9.7 7Z'],
 
+  reload: ['M12 4.2A9 9 0 1 0 21 13.2H17.2A5.2 5.2 0 1 1 12 8V11.5L19.5 6 12 .5Z'],
+  weak: ['M6.5 1.5H17.5L22 7V17L17.5 22.5H6.5L2 17V7ZM12 6A6 6 0 1 0 12 18 6 6 0 1 0 12 6Z', 'M12 8.8A3.2 3.2 0 1 1 12 15.2 3.2 3.2 0 1 1 12 8.8Z'],
+
   // ---- moving about
   rise: ['M12 1.5L20.5 11H15.5V14.5H8.5V11H3.5Z', 'M8.5 16H15.5L12 23Z'],
   fly: ['M1.5 3L23 12 1.5 21 7 12Z'],
@@ -54,7 +57,7 @@ const NAMED: Record<string, IconName> = {
   Carbine: 'carbine', Piercer: 'piercer', 'Pulse repeater': 'pulse', Autocannon: 'autocannon', Scattergun: 'scattergun', 'Shear cutter': 'shear',
   Aim: 'aim', 'Frag grenade': 'grenade', 'Missile salvo': 'salvo', Overdrive: 'overdrive', 'Siege rocket': 'siege', Fortify: 'fortify',
   'Slug shot': 'slug', Cloak: 'cloak', 'Lift charge': 'lift', 'Dead weight': 'weight',
-  'Take off': 'rise', 'Fly fast': 'fly', Dash: 'dash', 'Scrap suit': 'scrap', 'Wall run': 'wall', 'Sprint and slide': 'dash', Climb: 'climb', Shelter: 'shelter', 'Call a suit': 'call',
+  Reload: 'reload', 'Weak spot': 'weak', 'Take off': 'rise', 'Fly fast': 'fly', Dash: 'dash', 'Scrap suit': 'scrap', 'Wall run': 'wall', 'Sprint and slide': 'dash', Climb: 'climb', Shelter: 'shelter', 'Call a suit': 'call',
 };
 export const iconFor = (name: string): IconName | undefined => NAMED[name];
 

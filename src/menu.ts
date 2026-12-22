@@ -337,7 +337,7 @@ const STAGES: Record<string, Stage> = {
   kiln: {
     eye: [30.8, 15.9, 51.4],
     around: [28.4, 17.4, 44.9],
-    crew: [['bastion', 28.2, 15, 45.2, 195], ['kestrel', 27.8, 18.4, 42.4, 205, 'hover'], ['wraith', 30.4, 15, 45.2, 178], ['gyre', 26.3, 16.7, 42.6, 218, 'float']],
+    crew: [['bastion', 28.2, 15, 45.2, 195], ['kestrel', 28.8, 18.5, 42.1, 200, 'hover'], ['wraith', 30.4, 15, 45.2, 178], ['gyre', 25.2, 16.7, 43.9, 218, 'float']],
   },
 };
 /** The colour each one's lamps have. */
