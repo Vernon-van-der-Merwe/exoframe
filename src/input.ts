@@ -44,6 +44,15 @@ export const ACTIONS: [code: string, label: string][] = [
 /** The key that does an action now. */
 export const keyFor = (action: string) => settings.keys[action] ?? action;
 
+// A key saved before an action existed can be that action's usual one. The newcomer gets the key that was left free
+for (const [action] of ACTIONS) {
+  if (settings.keys[action]) continue;
+  const other = (key: string) => ACTIONS.find(([a]) => a !== action && keyFor(a) === key)?.[0];
+  let key = action;
+  for (let a = other(key); a; a = other(key)) key = a;
+  if (key !== action) settings.keys[action] = key;
+}
+
 export function keyName(code: string) {
   const arrows: Record<string, string> = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' };
   return arrows[code] ?? code.replace(/^Key|(?<=^Shift)(Left|Right)$/g, '').replace(/^Numpad/, 'Num ');
