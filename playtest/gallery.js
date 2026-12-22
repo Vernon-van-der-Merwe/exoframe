@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { act, animateAvatar, recoil } from '/src/animate.ts';
 import { buildAvatar, disposeAvatar, fitShield, makeField, makeShield } from '/src/models.ts';
 import { FIGHTERS } from '/src/post.ts';
-import { camera, canvas, fx, render, renderer, scene } from '/src/scene.ts';
-import { me, rockets, S } from '/src/state.ts';
+import { applyQuality, camera, canvas, fx, render, renderer, scene } from '/src/scene.ts';
+import { me, rockets, S, settings } from '/src/state.ts';
 import { updatePads } from '/src/pads.ts';
 import { addField, FIELD, fields, tickFields } from '/src/rules.ts';
 import { PROJ, SIZES, SUITS, SLUG } from '/src/suits.ts';
@@ -172,6 +172,13 @@ export function clear() {
   fx.update(30);
   fx.newMap();
   seed = 5;
+}
+
+/** Draws as much as step `n` of TIERS from here on, whatever this computer can do. */
+export function tier(n) {
+  Object.assign(settings, { graphics: 'auto', tier: n });
+  applyQuality();
+  settings.graphics = 'high'; // so it does not step down by itself
 }
 
 let last;

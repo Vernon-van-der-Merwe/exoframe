@@ -1,11 +1,11 @@
 // The same pictures every time, for comparing how the game looks:  node playtest/gallery.mjs folder [group,group ...]
-// groups: mechs, guns, behind, marine, hands, tower, kiln, fight, blasts, shots, powers, flying, menu. Leave out for all of them.
+// groups: mechs, guns, behind, marine, hands, tower, kiln, fight, blasts, shots, powers, flying, tiers, menu. Leave out for all of them.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { clock, open, outside, ready, serve, sheet, wait } from './lib.mjs';
 
 const [folder = 'shots', only] = process.argv.slice(2);
 mkdirSync(folder, { recursive: true });
-const groups = only ? only.split(',') : ['mechs', 'guns', 'behind', 'marine', 'hands', 'tower', 'kiln', 'fight', 'blasts', 'shots', 'powers', 'flying', 'menu'];
+const groups = only ? only.split(',') : ['mechs', 'guns', 'behind', 'marine', 'hands', 'tower', 'kiln', 'fight', 'blasts', 'shots', 'powers', 'flying', 'tiers', 'menu'];
 const MECHS = ['kestrel', 'bastion', 'wraith', 'gyre'];
 const site = await serve();
 const p = await open({ width: 1920, height: 1080 });
@@ -38,6 +38,29 @@ const VIEWS = {
     [[14, 1.6, 27], 20, 6], [[0, 1.8, 5], 0, 8], [[32, 1.6, -4], 70, 8], [[19, 1.6, 4], 10, 0], [[-10, 1.6, 36], -20, 8], [[48, 1.6, 8], 5, 30],
     [[41, 1.6, 53], 40, 14], [[40, 1.6, -42], 150, 6], [[30, 16.6, 46], 60, -10], [[52, 20.6, -42], 125, -12], [[-12, 5.4, 8], -60, -6], [[32, 1.6, 20], -120, 8],
   ],
+};
+
+/** Everyone at once, with two blasts and every weapon going off. */
+const FIGHT = async ([eye, yaw, pitch]) => {
+  G.clear();
+  await G.snap({ at: eye, yaw, pitch, fov: 82, clip: [0, 0, 8, 8] });
+  const { v, fx } = G;
+  const k = G.add('kestrel', [34, 5, 24], 2.6, { air: true, move: 'hover', thrust: true });
+  const b = G.add('bastion', [41, 0, 28], -2.6, { vel: [0, 0, 3] });
+  const w = G.add('wraith', [33, 0, 31], 1.9, { vel: [-6, 0, 2] });
+  const g = G.add('gyre', [31, 0, 22], -2.2, { vel: [3, 0, 0] });
+  const m = G.add('marine', [37.5, 0, 36], 0.4, { vel: [-3, 0, -7] });
+  G.add('marine', [42, 0, 18], 2.6, { tint: 0xffd166 });
+  fx.explosion(v(37, 1, 17), 5.5, 0);
+  G.step(0.12);
+  fx.explosion(v(38, 4, 23), 2.8, 1);
+  G.shoot(k, [40, 1.5, 28]);
+  G.shoot(m, [33, 1.6, 30]);
+  G.shoot(g, [37, 1, 36]);
+  G.shoot(b, [34, 6, 24]);
+  G.shoot(w, [40, 2, 28]);
+  G.step(1 / 60);
+  return G.snap({ at: eye, yaw, pitch, fov: 82 });
 };
 
 const DO = {
@@ -122,27 +145,19 @@ const DO = {
   async fight() {
     await stage('tower');
     for (const [n, eye, yaw, pitch] of [[1, [40, 1.62, 44], 0.18, 0.05], [2, [44, 8, 42], 0.4, -0.3]])
-      save(`fight-${n}`, png(await p.evaluate(async ([eye, yaw, pitch]) => {
-        G.clear();
-        await G.snap({ at: eye, yaw, pitch, fov: 82, clip: [0, 0, 8, 8] });
-        const { v, fx } = G;
-        const k = G.add('kestrel', [34, 5, 24], 2.6, { air: true, move: 'hover', thrust: true });
-        const b = G.add('bastion', [41, 0, 28], -2.6, { vel: [0, 0, 3] });
-        const w = G.add('wraith', [33, 0, 31], 1.9, { vel: [-6, 0, 2] });
-        const g = G.add('gyre', [31, 0, 22], -2.2, { vel: [3, 0, 0] });
-        const m = G.add('marine', [37.5, 0, 36], 0.4, { vel: [-3, 0, -7] });
-        G.add('marine', [42, 0, 18], 2.6, { tint: 0xffd166 });
-        fx.explosion(v(37, 1, 17), 5.5, 0);
-        G.step(0.12);
-        fx.explosion(v(38, 4, 23), 2.8, 1);
-        G.shoot(k, [40, 1.5, 28]);
-        G.shoot(m, [33, 1.6, 30]);
-        G.shoot(g, [37, 1, 36]);
-        G.shoot(b, [34, 6, 24]);
-        G.shoot(w, [40, 2, 28]);
-        G.step(1 / 60);
-        return G.snap({ at: eye, yaw, pitch, fov: 82 });
-      }, [eye, yaw, pitch])));
+      save(`fight-${n}`, png(await p.evaluate(FIGHT, [eye, yaw, pitch])));
+  },
+  /** The same busy moment at every step of the graphics, from best looking to fastest. */
+  async tiers() {
+    await stage('tower');
+    const shots = [];
+    for (let n = 0; n < 6; n++) {
+      await p.evaluate((n) => G.tier(n), n);
+      const data = png(await p.evaluate(FIGHT, [[40, 1.62, 44], 0.18, 0.05]));
+      save(`tier-${n}`, data);
+      shots.push([`step ${n}`, data]);
+    }
+    await sheet(p, shots, `${folder}/tiers.png`, 2, 960);
   },
   /** Everything that goes off. */
   blasts: () =>
