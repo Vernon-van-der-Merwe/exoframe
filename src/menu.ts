@@ -1,5 +1,6 @@
 /** Main menu, room screen, pause menu and settings. Leaving a game reloads the page, which stops everything in it. */
-import { CALLABLE, SUITS } from './suits.ts';
+import * as THREE from 'three';
+import { CALLABLE, SUITS, type SuitId } from './suits.ts';
 import { DEFAULTS, dev, me, query, rules, S, saveSettings, settings } from './state.ts';
 import { el } from './dom.ts';
 import { span } from './hud.ts';
@@ -8,14 +9,20 @@ import { COLORS, connect, connectSolo, joinedAt, roster, setWho, share } from '.
 import { hosting } from './session.ts';
 import { respawn } from './combat.ts';
 import { current } from './world.ts';
-import { applyQuality, noCard } from './scene.ts';
+import { applyQuality, camera, noCard, scene } from './scene.ts';
 import { profileLine, watchProfile } from './profile.ts';
 import { play, unlockAudio } from './sound.ts';
+import { buildAvatar, disposeAvatar } from './models.ts';
+import { animateAvatar, type Mover } from './animate.ts';
+import { dotEdge, icon } from './icons.ts';
 
 type Screen = 'main' | 'friends' | 'busy' | 'setup' | 'settings' | 'help' | 'pause';
 
 /** The open screens, the visible one last. Empty while playing. */
 let trail: Screen[] = [];
+
+// The menu's dark side ends in printed dots
+el.menu.style.setProperty('--dots', dotEdge(324, 9, 'rgba(8,11,17,.94)'));
 
 const sections = [...el.menu.querySelectorAll<HTMLElement>('section')];
 const visible = () => sections.find((s) => !s.hidden)!;
@@ -74,6 +81,7 @@ export function enterArena() {
   S.paused = false;
   show();
   if (me.deployed) return;
+  clearCrew();
   document.body.classList.remove('fresh');
   me.deployed = true;
   settings.last = S.online ? roomCode : 'solo';
@@ -269,11 +277,99 @@ function drawSetup() {
   );
 }
 
+// ---- the view beside the menu: the suits on a roof, with the city behind them
+
+interface Stage {
+  /** where the camera stands, and the spot it swings around */
+  eye: [number, number, number];
+  around: [number, number, number];
+  /** who stands where, which way they look in degrees, and whether they hang in the air */
+  crew: [suit: SuitId, x: number, y: number, z: number, yaw: number, air?: 'hover' | 'float'][];
+}
+
+const STAGES: Record<string, Stage> = {
+  tower: {
+    eye: [80.2, 22.9, 1.6],
+    around: [73.6, 24.4, -2.6],
+    crew: [['bastion', 73.4, 22, -2, 235], ['kestrel', 71.2, 25.8, -4.7, 245, 'hover'], ['wraith', 75.6, 22, -3.7, 215], ['gyre', 69.4, 23.7, -0.9, 262, 'float']],
+  },
+  kiln: {
+    eye: [30.8, 15.9, 51.4],
+    around: [28.4, 17.4, 44.9],
+    crew: [['bastion', 28.2, 15, 45.2, 195], ['kestrel', 27.8, 18.4, 42.4, 205, 'hover'], ['wraith', 30.4, 15, 45.2, 178], ['gyre', 26.3, 16.7, 42.6, 218, 'float']],
+  },
+};
+/** The colour each one's lamps have. */
+const TRIM: Record<string, number> = { kestrel: 0xffd166, bastion: 0x3ddc84, wraith: 0xff5d73, gyre: 0xff8fd8 };
+
+let crew: { holder: THREE.Group; avatar: THREE.Group; who: Mover; base: number }[] = [];
+/** The map they stand on. */
+let crewOn = '';
+
+function clearCrew() {
+  for (const c of crew.splice(0)) {
+    scene.remove(c.holder);
+    disposeAvatar(c.avatar);
+  }
+  crewOn = '';
+  camera.zoom = 1;
+  camera.updateProjectionMatrix();
+}
+
+function placeCrew(stage: Stage) {
+  clearCrew();
+  crewOn = current.id;
+  crew = stage.crew.map(([suit, x, y, z, yaw, air]) => {
+    const avatar = buildAvatar(suit, TRIM[suit]);
+    const holder = new THREE.Group();
+    holder.add(avatar);
+    scene.add(holder);
+    const who: Mover = { pos: new THREE.Vector3(x, y, z), yaw: (yaw * Math.PI) / 180, pitch: 0, thrusting: air === 'hover', grounded: !air, slideT: 0, move: air ?? 'none', suitT: 1 };
+    avatar.rotation.y = who.yaw;
+    return { holder, avatar, who, base: y };
+  });
+}
+
+/** Puts the camera in front of them, and them in the part of the window the menu leaves free. */
+function showCrew(stage: Stage) {
+  if (crewOn !== current.id) placeCrew(stage);
+  crew.forEach((c, i) => {
+    if (!c.who.grounded) c.who.pos.y = c.base + Math.sin(S.now * 0.9 + i * 2) * 0.12;
+    c.holder.position.copy(c.who.pos);
+    animateAvatar(c.avatar, c.who, S.now, { armour: 1 });
+  });
+  const [ex, ey, ez] = stage.eye;
+  const [x, y, z] = stage.around;
+  const swing = Math.sin(S.now * 0.12) * 0.09 * settings.motion;
+  const cos = Math.cos(swing);
+  const sin = Math.sin(swing);
+  const dx = (ex - x) * cos + (ez - z) * sin;
+  const dz = (ez - z) * cos - (ex - x) * sin;
+  // The camera sits at the eyes of whoever stands here, see view.ts
+  me.pos.set(x + dx, ey - 1.62, z + dz);
+  // The same picture whatever field of view is set, smaller where the menu leaves little room
+  const menu = innerWidth * 0.06 + 480;
+  const free = Math.max(innerWidth * 0.4, innerWidth - menu);
+  const tall = Math.tan((25 * Math.PI) / 180) / Math.min(1, free / innerHeight / 1.15);
+  const zoom = Math.tan((camera.fov * Math.PI) / 360) / tall;
+  if (Math.abs(camera.zoom - zoom) > 0.001) {
+    camera.zoom = zoom;
+    camera.updateProjectionMatrix();
+  }
+  const off = (1 - free / innerWidth) * tall * camera.aspect;
+  me.yaw = Math.atan2(dx, dz) + Math.atan(off);
+  me.pitch = Math.atan2(y - ey, Math.hypot(dx, dz));
+}
+
 let angle = 0.6;
-/** Runs every frame: keeps the profile, and circles the arena until the player is in it. */
+/** Runs every frame: keeps the profile, and shows the suits until the player is in the arena. */
 export function updateMenu(dt: number) {
   watchProfile();
   if (me.deployed) return;
+  const stage = STAGES[current.id];
+  if (stage) return showCrew(stage);
+  if (crewOn) clearCrew();
+  // A map without a stage: circles the arena
   angle += dt * 0.035;
   // Above every roof, so the view never passes through a building
   const from = current.half * 0.85;
@@ -436,6 +532,8 @@ const TABS: Record<string, (keyof typeof DEFAULTS)[]> = {
 function drawSettings() {
   for (const key of SLIDERS) {
     el[key].value = String(settings[key]);
+    const { min, max } = el[key];
+    el[key].style.setProperty('--at', `${((settings[key] - +min) / (+max - +min)) * 100}%`);
     const out = el[key].nextElementSibling as HTMLOutputElement;
     out.textContent = key === 'fov' ? `${settings.fov}°` : key === 'vol' || key === 'music' || key === 'motion' ? `${Math.round(settings[key] * 100)}%` : settings[key].toFixed(2);
   }
@@ -508,7 +606,9 @@ function drawHelp() {
     ...CALLABLE.map((id) => {
       const name = row('b', SUITS[id].name);
       name.style.color = hex(SUITS[id].color);
-      return row('li', name, span(`${SUITS[id].role}, ${SUITS[id].armor} armor`));
+      const mark = icon(id);
+      mark.style.color = hex(SUITS[id].color);
+      return row('li', mark, name, span(`${SUITS[id].role}, ${SUITS[id].armor} armor`));
     }),
   );
   const k = (code: string) => keyName(keyFor(code));
