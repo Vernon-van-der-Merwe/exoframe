@@ -95,6 +95,17 @@ export class Tape {
 
   track = (id: string) => this.tracks.find((k) => k.id === id && k.count > 0);
 
+  /** The newest moment anything is known about. */
+  get until() {
+    return this.tracks.reduce((t, k) => Math.max(t, newest(k)), this.since);
+  }
+
+  /** Whether enough time has passed since someone was last noted, so that a packet is not made for nothing. */
+  due(id: string, now: number) {
+    const k = this.track(id);
+    return !k || now - newest(k) >= 1 / RATE - 0.002;
+  }
+
   /** Notes where someone is. Call every frame: it skips what says nothing new. */
   sample(id: string, name: string, color: number, now: number, packet: ArrayLike<number>) {
     let k = this.track(id);
@@ -469,6 +480,8 @@ export class Clip {
   start: number;
   end: number;
   flights: Flight[];
+  /** blasts of things nobody was seen to launch */
+  loose: TapeEvent[];
   /** how the last part is shown, and from when: a grenade is followed when its thrower had turned away */
   last: View = 'killer';
   cut = Infinity;
@@ -485,12 +498,13 @@ export class Clip {
     this.tape = tape;
     this.m = m;
     const own = m.killer === m.victim;
-    this.end = m.t + tail;
+    this.end = Math.max(m.t, Math.min(m.t + tail, tape.until));
     // A throw is part of the story. Never from before the killer or the victim got there
     const fired = m.flight?.t0 ?? m.t;
     this.start = Math.max(Math.min(m.t - lead, Math.max(m.t - lead - 1.2, fired - 0.7)), tape.aliveSince(m.killer, fired) + 0.08, tape.aliveSince(m.victim, m.t - 0.05) + 0.08);
     this.start = Math.min(this.start, m.t - 0.4);
     this.flights = flightsIn(tape, this.start - 4, this.end);
+    this.loose = tape.between(this.start, this.end).filter((e) => e.kind === 'blast' && !this.flights.some((f) => f.t1 === e.t && f.by === e.by && f.kind === e.n));
     if (m.flight) {
       const i = this.flights.findIndex((f) => f.t0 === m.flight!.t0 && f.by === m.killer && f.kind === m.flight!.kind && f.o.distanceTo(m.flight!.o) < 0.01);
       if (i >= 0) this.flights[i] = m.flight;

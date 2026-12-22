@@ -10,6 +10,7 @@ import { weaponsLocked, fire, launch } from './combat.ts';
 import { showMySuit } from './view.ts';
 import { weighed } from './bodies.ts';
 import { play } from './sound.ts';
+import { note } from './replay.ts';
 import { settle, suitUp } from './body.ts';
 import { rearm, stopReload } from './ammo.ts';
 import { fitNear } from './world.ts';
@@ -20,6 +21,7 @@ import { addField, groundBelow, heavyAt, tickFields } from './rules.ts';
 export function dropField(p: THREE.Vector3, owner: string, at?: THREE.Vector3) {
   addField(p, owner);
   weighed(owner);
+  note('field', owner, [p]);
   if (at) play('ability', { kind: 'gyre', at });
 }
 
@@ -100,6 +102,7 @@ export function updateSkills(dt: number) {
 }
 
 export function suitFx(p: THREE.Vector3, kind: string, color: number) {
+  note(kind === 'drop' ? 'drop' : 'break', '', [p], '', color);
   if (kind === 'drop') {
     fx.suitDrop(p, color);
     play('suitDrop', { at: p });

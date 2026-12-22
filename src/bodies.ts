@@ -9,6 +9,7 @@ import { blast } from './rules.ts';
 import { camera, fx, scene } from './scene.ts';
 import { clearScrap, scrap, updateScrap } from './scrap.ts';
 import { play } from './sound.ts';
+import { note } from './replay.ts';
 import { me, remotes, type Remote } from './state.ts';
 import { HITBOX, SLUG, weaponNamed, type SuitId } from './suits.ts';
 import { myAvatar } from './view.ts';
@@ -57,6 +58,7 @@ function felt(id: string, b: Body, x: number, z: number, damage: number, blown: 
 
 /** Someone fired: their weapon kicks, and everyone the shots reached jerks back. */
 export function shotBy(id: string, from: THREE.Vector3, ends: THREE.Vector3[], weapon?: string) {
+  note('shot', id, [from, ...ends], weapon);
   const by = bodyOf(id);
   if (by) {
     recoil(by.avatar);
@@ -150,7 +152,8 @@ export function giveBack(id: string) {
   r.holder.add(avatar);
 }
 
-const shade = (avatar: THREE.Object3D, k: number) => {
+/** Darkens someone, for the dead. */
+export const shade = (avatar: THREE.Object3D, k: number) => {
   for (const o of avatar.children) if ((o as THREE.Mesh).isMesh && o !== avatar.userData.flames && o !== avatar.userData.edge) ((o as THREE.Mesh).material as THREE.MeshStandardMaterial).color.setScalar(k);
 };
 

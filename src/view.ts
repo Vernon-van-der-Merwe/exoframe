@@ -28,7 +28,7 @@ myHolder.add(myShield);
 export const viewGun = new THREE.Group();
 
 /** The gun is drawn small and close, which looks the same but keeps it out of walls. */
-const NEAR = 0.4;
+export const NEAR = 0.4;
 viewGun.scale.setScalar(NEAR);
 
 const gun = makeGun(me.color);
@@ -255,7 +255,7 @@ function move(dt: number, ease: (rate: number) => number) {
   last = { now: S.now, yaw: me.yaw, pitch: me.pitch, hurt: me.hurtAt };
 }
 
-const HIP = new THREE.Vector3(0.2, -0.2, -0.5);
+export const HIP = new THREE.Vector3(0.2, -0.2, -0.5);
 const AIM = new THREE.Vector3(0, -SIGHT, -0.36);
 
 function poseGun() {

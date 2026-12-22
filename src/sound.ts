@@ -3,7 +3,7 @@ import type * as THREE from 'three';
 import { PROJ } from './suits.ts';
 import { me, rules, settings, standings, S } from './state.ts';
 import { makeAll } from './sound/bank.ts';
-import { Mixer } from './sound/mixer.ts';
+import { Mixer, type Ear } from './sound/mixer.ts';
 import { bulk, landForce, slideVoice, updateMine, updateOthers, weaponPitch } from './sound/motion.ts';
 import { levelFor, Music, type Level } from './sound/music.ts';
 import { RECIPES } from './sound/recipes.ts';
@@ -20,7 +20,13 @@ export interface SoundOptions {
   at?: THREE.Vector3;
   /** which weapon (by name), projectile kind or suit */
   kind?: string | number;
+  /** part of a replay, heard from its camera */
+  past?: boolean;
 }
+
+/** While a replay runs: where it is heard from, and how fast it goes. The fight meanwhile is turned well down. */
+let replay: (Ear & { speed: number }) | undefined;
+export const hearReplay = (from?: typeof replay) => void (replay = from);
 
 let mixer: Mixer | undefined;
 let music: Music | undefined;
@@ -116,7 +122,7 @@ export function choose(name: SoundName, kind?: string | number, mine = true): [i
   return [RECIPES[name] ? name : `${name}:default`, 1];
 }
 
-export function play(name: SoundName, { at, kind }: SoundOptions = {}) {
+export function play(name: SoundName, { at, kind, past }: SoundOptions = {}) {
   if (!mixer || !awake() || !slider(settings.vol)) return;
   try {
     // A round won by others means nothing to someone still on the start screen
@@ -131,8 +137,9 @@ export function play(name: SoundName, { at, kind }: SoundOptions = {}) {
     const { group, tuned } = RECIPES[id];
     const loose = group === 'shot' || group === 'boom' || group === 'body' || name === 'hurt' ? 0.045 : 0;
     const rate = base * (tuned ? 2 ** (music!.key / 12) : 1 + (Math.random() * 2 - 1) * loose);
-    const gain = (name === 'land' ? landForce() : 1) * (loose ? 0.92 + Math.random() * 0.16 : 1);
-    const voice = mixer.play(id, { at, gain, rate });
+    const under = replay && !past && group !== 'ui' && group !== 'alert' ? 0.15 : 1;
+    const gain = (name === 'land' ? landForce() : 1) * (loose ? 0.92 + Math.random() * 0.16 : 1) * under;
+    const voice = mixer.play(id, { at, gain, rate: past ? rate * (0.45 + 0.55 * replay!.speed) : rate, ear: past ? replay : undefined });
     if (name === 'slide') slideVoice(voice);
     if (voice) stir(name, voice.level);
   } catch {
@@ -162,7 +169,7 @@ export function updateSound(dt: number) {
     const loud = slider(settings.music);
     const menu = !S.locked;
     // A paused solo game keeps its music; thrusters, rockets and the core fall quiet
-    if (effects && !S.paused) {
+    if (effects && !S.paused && !replay) {
       updateOthers(mixer, dt, play);
       updateMine(mixer, dt);
     }

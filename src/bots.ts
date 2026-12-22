@@ -213,6 +213,7 @@ export class Bots {
         r(b.armor / (SUITS[b.suit].armor || 1)),
         r(b.reloadT),
         b.held,
+        Math.round(b.hp),
       ],
       k: b.k,
       d: b.d,

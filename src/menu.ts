@@ -429,7 +429,7 @@ const SLIDERS = ['sens', 'aimSens', 'vol', 'music', 'fov', 'motion'] as const;
 const TABS: Record<string, (keyof typeof DEFAULTS)[]> = {
   controls: ['sens', 'aimSens', 'invertY', 'keys'],
   sound: ['vol', 'music'],
-  video: ['fov', 'motion', 'quality'],
+  video: ['fov', 'motion', 'quality', 'replays'],
 };
 
 function drawSettings() {
@@ -439,6 +439,7 @@ function drawSettings() {
     out.textContent = key === 'fov' ? `${settings.fov}°` : key === 'vol' || key === 'music' || key === 'motion' ? `${Math.round(settings[key] * 100)}%` : settings[key].toFixed(2);
   }
   el.invertY.checked = settings.invertY;
+  el.replays.checked = settings.replays;
   el.quality.value = settings.quality;
   el.keys.replaceChildren(
     ...ACTIONS.map(([action, label]) => {
@@ -460,10 +461,12 @@ for (const key of SLIDERS) {
 // A click at the new volume, so it can be judged
 el.vol.addEventListener('change', () => play('click'));
 
-el.invertY.addEventListener('change', () => {
-  settings.invertY = el.invertY.checked;
-  saveSettings();
-});
+for (const key of ['invertY', 'replays'] as const) {
+  el[key].addEventListener('change', () => {
+    settings[key] = el[key].checked;
+    saveSettings();
+  });
+}
 
 el.quality.addEventListener('change', () => {
   settings.quality = el.quality.value as 'low' | 'high';

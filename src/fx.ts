@@ -53,6 +53,9 @@ export class Fx {
   /** Where the first-person magazine sits, while it shows. Set by view.ts. */
   well: () => THREE.Vector3 | undefined = () => undefined;
 
+  /** What trails smoke behind it. The replay has its own. */
+  flying: { pos: THREE.Vector3; kind: number }[] = rockets;
+
   private solid = new Particles(true);
   private glowing = new Particles(false);
   private words: Words;
@@ -66,7 +69,7 @@ export class Fx {
   private smoked = new WeakMap<object, THREE.Vector3>();
   private camera: THREE.Camera;
 
-  constructor(scene: THREE.Scene, camera: THREE.Camera) {
+  constructor(scene: THREE.Object3D, camera: THREE.Camera) {
     this.camera = camera;
     scene.add(this.solid.mesh, this.glowing.mesh, this.marks.mesh);
     this.words = new Words(scene);
@@ -431,7 +434,7 @@ export class Fx {
 
   /** Smoke and glow behind everything in flight. */
   private trails() {
-    for (const r of rockets) {
+    for (const r of this.flying) {
       let last = this.smoked.get(r);
       if (!last) this.smoked.set(r, (last = r.pos.clone()));
       // Lobbed ones have no engine to glow

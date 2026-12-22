@@ -39,6 +39,8 @@ export interface Gun {
   mag: THREE.Group;
   /** colours the gauntlets for a suit */
   paint: (color: number, seam: number) => void;
+  /** colours the gun for whoever holds it */
+  tint: (color: number) => void;
   /** the part that slides back with each shot */
   bolt: THREE.Mesh;
   muzzle: THREE.Object3D;
@@ -216,6 +218,11 @@ export function makeGun(tint: number): Gun {
     seams.color.set(seam).multiplyScalar(1.6);
   };
 
+  const tintTo = (color: number) => {
+    accent.color.set(color);
+    glass.material.color.set(color).multiplyScalar(0.03);
+  };
+
   // ---- the piercer
   const lanceGroup = new THREE.Group();
   const coils = new THREE.MeshBasicMaterial({ toneMapped: false });
@@ -255,5 +262,5 @@ export function makeGun(tint: number): Gun {
   const muzzle = new THREE.Object3D();
   muzzle.position.set(0, 0.005, -0.61);
   group.add(muzzle);
-  return { group, lance, hands, mag, paint, bolt, muzzle, heat };
+  return { group, lance, hands, mag, paint, tint: tintTo, bolt, muzzle, heat };
 }

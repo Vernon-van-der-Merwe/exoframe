@@ -26,6 +26,8 @@ export const DEFAULTS = {
   color: 0,
   /** how much the camera leans, dips and widens with movement, 0 to 1 */
   motion: 1,
+  /** show a replay after dying */
+  replays: true,
   /** what Continue goes back to: '' before the first game, 'solo', or a room code */
   last: '',
 };

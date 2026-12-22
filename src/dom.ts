@@ -40,6 +40,13 @@ export const el = {
   results: $('results'),
   hurt: $('hurt'),
   hurtDir: $('hurtdir'),
+  replayLabel: $('replaylabel'),
+  replayName: $('replayname'),
+  replayWhat: $('replaywhat'),
+  replayLeft: $('replayleft'),
+  replayMark: $('replaymark'),
+  replayCross: $('replaycross'),
+  replayHint: $('replayhint'),
 
   // menus
   menu: $('menu'),
@@ -79,6 +86,7 @@ export const el = {
   sens: input('sens'),
   aimSens: input('aimSens'),
   invertY: input('invertY'),
+  replays: input('replays'),
   vol: input('vol'),
   music: input('music'),
   fov: input('fov'),

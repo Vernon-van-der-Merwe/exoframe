@@ -18,6 +18,7 @@ import { settle } from './body.ts';
 import { firstPerson, kick, fwd, right, flat, camPos, pivot, tmp, tmp2 } from './view.ts';
 import { blastAt, launched, shotBy } from './bodies.ts';
 import { play } from './sound.ts';
+import { killed, note } from './replay.ts';
 
 /** Flying flat out takes both hands. Hovering, gliding, rising and dashing leave them free. */
 export function weaponsLocked() {
@@ -234,6 +235,7 @@ export function spawnRocket(pos: THREE.Vector3, dir: THREE.Vector3, auth: boolea
   scene.add(mesh);
   rockets.push({ mesh, pos, vel: dir.clone().multiplyScalar(P.speed), dir: dir.clone(), auth, ownerId, life: 4, kind });
   launched(ownerId, kind);
+  note('launch', ownerId, [pos, dir], '', kind);
 }
 
 export function explode(p: THREE.Vector3, auth: boolean, kind: number, owner: string) {
@@ -241,6 +243,7 @@ export function explode(p: THREE.Vector3, auth: boolean, kind: number, owner: st
   fx.explosion(p, radius, kind);
   play('explode', { kind, at: p });
   blastAt(p, kind, owner);
+  note('blast', owner, [p], '', kind);
   if (!auth) return;
   const byMe = owner === me.id;
   for (const [id, r] of remotes) {
@@ -276,6 +279,7 @@ export function slam(p: THREE.Vector3, fell: number, owner = me.id) {
 }
 
 export function showSlam(p: THREE.Vector3, owner: string) {
+  note('slam', owner, [p]);
   fx.explosion(p.clone().setY(p.y + 0.15), 2.6, 'drone');
   if (p.distanceTo(me.pos) < 14) fx.shake = Math.min(1, fx.shake + (owner === me.id ? 0.55 : 0.3));
   play('slam', owner === me.id ? {} : { at: p.clone() });
@@ -351,6 +355,7 @@ export function die(from: string) {
 }
 
 export function onKill(killer: string, victim: string) {
+  killed(killer, victim);
   feed(killer === victim ? `${nameOf(victim)} blew themselves up` : `${nameOf(killer)} ▸ ${nameOf(victim)}`);
   if (killer !== victim && hosting()) bots.credit(killer);
   if (killer === me.id && victim !== me.id) {
