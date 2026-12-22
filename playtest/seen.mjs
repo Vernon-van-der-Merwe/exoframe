@@ -73,6 +73,7 @@ try {
   }
   // Shots at a flyer crossing in front, aimed at where it is seen
   await stand(b, -35, 0, 20, Math.PI / 2);
+  const each = await b.evaluate(async () => (await import('/src/suits.ts')).SUITS.marine.weapon.vsSuit);
   await a.evaluate(() => (exo.me.armor = 150));
   await b.evaluate(() => {
     const aim = () => {
@@ -93,8 +94,9 @@ try {
   await wait(1300);
   await b.mouse.up();
   await wait(300);
-  const left = await a.evaluate(() => exo.me.armor);
-  check(left < 100, `shots at the flyer as seen take ${Math.round(150 - left)} armour in 1.3 s`);
+  const hits = (150 - (await a.evaluate(() => exo.me.armor))) / each;
+  const fired = 32 - (await b.evaluate(() => exo.me.ammo.Carbine));
+  check(fired > 4 && hits >= fired * 0.7, `${hits} of ${fired} shots at the flyer as seen count`);
 } catch (e) {
   console.log('FAILED', e.message);
   process.exitCode = 1;

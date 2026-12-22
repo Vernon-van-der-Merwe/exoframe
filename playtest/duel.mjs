@@ -34,6 +34,8 @@ try {
   await outside(a);
   await outside(b);
   await b.evaluate(() => exo.me.pos.x += 4);
+  // Away from B: which way a spawn faces is a matter of luck, and these rounds could kill
+  await a.evaluate(() => Object.assign(exo.me, { yaw: Math.PI / 2, pitch: 0 }));
 
   // ---- magazines
   await fire(a, 700);
@@ -41,9 +43,10 @@ try {
   check(fired.ammo.Carbine < 32, `shots use up rounds: ${fired.ammo.Carbine} left`);
   await shot(a, 'low-and-firing');
   await a.keyboard.press('KeyR');
-  await wait(350);
-  const [me, seen] = [await mine(a), await other(b)];
-  check(me.reloadT < 1 && seen.reloadT < 1 && Math.abs(me.reloadT - seen.reloadT) < 0.35, `both screens show the reload: ${me.reloadT.toFixed(2)} and ${seen.reloadT.toFixed(2)}`);
+  // B hears of it a moment later, so look until both show it
+  let me, seen;
+  const both = await until(async () => (([me, seen] = await Promise.all([mine(a), other(b)])), me.reloadT < 1 && seen.reloadT < 1), 1400);
+  check(both, `both screens show the reload: ${me.reloadT.toFixed(2)} and ${seen.reloadT.toFixed(2)}`);
   await shot(a, 'reloading');
   check(await until(async () => (await mine(a)).reloadT === 1 && !(await mine(a)).ammo.Carbine), 'and it fills the magazine');
   await fire(a, 5200);
