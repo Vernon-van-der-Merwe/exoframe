@@ -26,7 +26,7 @@ export const HALO = `
       vec2 a = who((o * 1.7 - lean) * scale), b = who(p * 2.1 * scale), e = who(o * 3.4 * scale);
       vec3 m = vec3(metres(a), metres(b), metres(e));
       // Someone in front of someone else is outlined too, but not an arm in front of its own chest
-      vec3 hit = vec3(a.r, b.r, e.r) * step(m * mix(mix(.92, .6, smoothstep(8., 60., away)), 1., self) + 1.6 * self, vec3(away));
+      vec3 hit = vec3(a.r, b.r, e.r) * step(m * mix(mix(.92, .6, smoothstep(8., 60., away)), 1.08, self) + 1.6 * self, vec3(away));
       sum += hit;
       most = max(most, hit);
       vec3 d = mix(vec3(1e3), m, step(.3, hit));
