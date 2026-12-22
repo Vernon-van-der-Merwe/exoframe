@@ -20,7 +20,7 @@ kbd { font: 600 13px/1.4 var(--display); }
 #hud { position: fixed; inset: 0; pointer-events: none; }
 .fresh #hud { display: none; }
 /* Behind the pause menu only the clock and the scores stay up */
-.in-menu :is(#crosshair, #hitmark, #toast, #status, #suits, #dead, #results, #hurt, #hurtdir, #room) { display: none !important; }
+.in-menu :is(#crosshair, #hitmark, #reload, #low, #backhit, #toast, #status, #suits, #dead, #results, #hurt, #hurtdir, #room) { display: none !important; }
 
 #crosshair { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px;
   border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px rgba(0,0,0,.5), 0 0 10px rgba(255,255,255,.6); }
@@ -28,10 +28,17 @@ kbd { font: 600 13px/1.4 var(--display); }
 #hitmark { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px;
   border: 2px solid #ff5a5a; border-radius: 50%; opacity: 0; transition: opacity .25s; }
 #hitmark.on { opacity: 1; transition: none; }
+#hitmark.back { width: 44px; height: 44px; margin: -22px 0 0 -22px; border: 4px solid var(--amber); }
+#hitmark.back::after { content: 'BACK HIT'; position: absolute; left: 50%; bottom: 46px; transform: translateX(-50%); white-space: nowrap;
+  font: 700 15px var(--display); color: var(--amber); text-shadow: 0 1px 4px #000, 0 0 2px #000; }
 #hurt { position: absolute; inset: 0; opacity: 0; box-shadow: inset 0 0 160px 40px rgba(255,40,40,.75); }
 #hurtdir { position: absolute; left: 50%; top: 50%; width: 220px; height: 220px; margin: -110px 0 0 -110px; opacity: 0;
   border-radius: 50%; border: 7px solid transparent; border-top-color: #ff4d4d; }
 
+#hurtdir.back { border-width: 12px; border-top-color: var(--amber); }
+#backhit { position: absolute; left: 0; right: 0; top: calc(50% + 122px); text-align: center; opacity: 0; transition: opacity .3s;
+  font: 700 18px var(--display); color: var(--amber); text-shadow: 0 1px 5px #000, 0 0 2px #000; }
+#backhit.on { opacity: 1; transition: none; }
 #toast { position: absolute; left: 0; right: 0; top: 27%; text-align: center; font: 700 24px var(--display);
   letter-spacing: .06em; text-shadow: 0 2px 12px #000; opacity: 0; transition: opacity .4s; }
 #toast.on { opacity: 1; }
@@ -50,7 +57,16 @@ kbd { font: 600 13px/1.4 var(--display); }
 
 #status { position: absolute; left: 20px; bottom: 20px; width: 280px; text-shadow: 0 1px 5px #000; }
 #suitname { font: 700 24px/1.2 var(--display); }
-#weapon { font-size: 13px; margin-top: 7px; }
+#arms { display: flex; align-items: baseline; margin-top: 4px; font-variant-numeric: tabular-nums; }
+#weapon { font-size: 13px; margin-right: auto; }
+#ammo { font: 700 30px/1 var(--display); }
+#mag { font: 600 15px var(--display); color: #c6cedb; white-space: pre; }
+#arms.few #ammo { color: #ff6b5a; }
+#reload { position: absolute; left: 50%; top: calc(50% + 26px); width: 64px; height: 5px; margin-left: -32px; opacity: 0;
+  background: linear-gradient(90deg, var(--amber) calc(var(--k, 0) * 100%), rgba(10,14,22,.7) 0); box-shadow: 0 0 0 1px rgba(0,0,0,.45); }
+#reload.on { opacity: 1; }
+#low { position: absolute; left: 50%; top: calc(50% + 18px); width: 60px; margin-left: -30px; text-align: center;
+  font: 700 17px var(--display); color: #ff6b5a; text-shadow: 0 1px 4px #000, 0 0 2px #000; }
 #hint { font-size: 12px; color: #c6cedb; margin-top: 8px; white-space: nowrap; }
 .bar { height: 10px; background: rgba(10,14,22,.75); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); margin: 4px 0;
   clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
@@ -79,9 +95,32 @@ kbd { font: 600 13px/1.4 var(--display); }
 #suits.suited #cards { display: none; }
 
 #dead { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column;
-  font: 700 46px var(--display); background: rgba(120,10,10,.28); text-shadow: 0 2px 12px #000; }
+  font: 700 46px var(--display); background: radial-gradient(rgba(120,10,10,.06), rgba(120,10,10,.42)); text-shadow: 0 2px 12px #000; }
 #dead small { font: 16px 'Segoe UI', system-ui, sans-serif; margin-top: 8px; }
 #dead.on { display: flex; }
+
+/* A replay: the picture sits in a film strip, so it is never taken for the game itself */
+#replay { position: absolute; inset: 0; display: none; box-shadow: inset 0 64px 0 rgba(8,11,17,.86), inset 0 -92px 0 rgba(8,11,17,.86); }
+.replay #replay { display: block; }
+.replay :is(#score, #match, #backhit, #crosshair, #hitmark, #reload, #low, #toast, #status, #suits, #dead, #results, #hurt, #hurtdir, #room, #info) { display: none !important; }
+.in-menu #replay { display: none; }
+#replaytag { position: absolute; left: 24px; top: 17px; font: 700 22px var(--display); color: var(--amber); }
+#replaytag::before { content: ''; display: inline-block; width: 0; height: 0; margin-right: 23px; border: solid transparent; border-width: 9px 13px 9px 0; border-right-color: var(--amber); filter: drop-shadow(12px 0 0 var(--amber)); }
+#replaycross { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px rgba(0,0,0,.5); }
+#replaycross::after { content: ''; position: absolute; inset: -11px; border: 2px solid #ff5a5a; border-radius: 50%; opacity: 0; transition: opacity .25s; }
+#replaycross.hit::after { opacity: 1; transition: none; }
+#replaymark { position: absolute; transform: translate(-50%, -100%); padding: 1px 9px 2px; font: 700 15px/1.3 var(--display); color: var(--ink); background: rgba(10,14,22,.8); }
+#replaymark.me { color: #1a1204; background: var(--amber); }
+#replaymark::after { content: ''; position: absolute; left: 50%; top: 100%; margin-left: -6px; border: 6px solid transparent; border-top-color: rgba(10,14,22,.8); }
+#replaymark.me::after { border-top-color: var(--amber); }
+#replaycard { position: absolute; left: 24px; bottom: 14px; display: grid; grid-template-columns: auto auto; align-items: baseline; gap: 0 16px; }
+#replaylabel { grid-column: 1 / -1; font-size: 13px; color: #c6cedb; }
+#replayname { font: 700 30px/1.15 var(--display); }
+#replaywhat { font-size: 16px; }
+#replayleft { position: absolute; left: calc(100% + 34px); bottom: 3px; display: grid; grid-template-columns: 190px auto; align-items: center; gap: 2px 12px; font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#replayleft .bar { margin: 0; }
+#replayhint { position: absolute; right: 24px; bottom: 32px; font-size: 15px; }
+#replayhint kbd { padding: 2px 9px 3px; margin-right: 8px; background: rgba(255,255,255,.14); color: var(--amber); }
 
 #info, #results { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: none;
   background: rgba(14, 18, 26, .94); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 22px), calc(100% - 22px) 100%, 0 100%); }
@@ -93,6 +132,8 @@ kbd { font: 600 13px/1.4 var(--display); }
 #info .entry kbd { color: var(--amber); padding-top: 2px; }
 #info .entry b { display: block; font: 600 15px var(--display); }
 #info .entry span { font-size: 13px; color: #c6cedb; }
+/* Low windows: closer rows, so all of it stays on screen */
+@media (max-height: 800px) { #info { padding: 12px 26px; } #info .role { margin-bottom: 6px; } #info .entry { padding: 4px 0; } #info .entry span { display: block; line-height: 1.35; } }
 
 #results { top: 46%; width: min(560px, 92vw); padding: 24px 30px 26px; border-top: 4px solid var(--amber); }
 #results h2 { margin: 0 0 12px; font: 700 38px/1.1 var(--display); }

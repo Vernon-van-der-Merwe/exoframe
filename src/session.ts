@@ -12,11 +12,12 @@ import { el } from './dom.ts';
 import { send, share } from './net.ts';
 import { smooth } from './smooth.ts';
 import { placeDrones, removeFighter, addFighter } from './fighters.ts';
-import { castRay, hurt, slam, spawnRocket, onKill, respawn } from './combat.ts';
+import { castRay, hurt, slam, spawnRocket, onBroke, onKill, respawn } from './combat.ts';
 import { suitFx, loseSuit, dropField } from './skills.ts';
-import { recoil } from './animate.ts';
+import { clearBodies, shotBy } from './bodies.ts';
 import { play } from './sound.ts';
 import { fields } from './rules.ts';
+import { SUITS } from './suits.ts';
 
 /** One client runs the match and the bots: the room's host, or this one when offline. */
 export const hosting = () => S.session && (!S.online || isHost());
@@ -35,21 +36,20 @@ export let lastBotSend = 0;
 
 export const bots = new Bots({
   actors: () => {
-    const list: Actor[] = [...remotes].filter(([, r]) => r.seen).map(([id, r]) => ({ id, pos: r.pos, dead: r.dead, protected: r.protected, cloaked: r.cloaked, suit: r.suit }));
-    if (me.deployed) list.push({ id: me.id, pos: me.pos, dead: me.dead, protected: me.protT > 0, cloaked: me.cloakT > 0, suit: me.suit });
+    const list: Actor[] = [...remotes].filter(([, r]) => r.seen).map(([id, r]) => ({ id, pos: r.pos, dead: r.dead, protected: r.protected, cloaked: r.cloaked, suit: r.suit, yaw: r.yaw, armor01: r.armor01 }));
+    if (me.deployed) list.push({ id: me.id, pos: me.pos, dead: me.dead, protected: me.protT > 0, cloaked: me.cloakT > 0, suit: me.suit, yaw: me.yaw, armor01: me.armor / (SUITS[me.suit].armor || 1) });
     return list;
   },
   ray: (o, d, max, skip) => {
     const hit = castRay(o, d, max, skip, true);
     return { t: hit.t, id: hit.kind === 'me' ? me.id : hit.id };
   },
-  hurt: (id, dmg, from) => hurt(id, dmg, from),
+  hurt: (id, harm, from) => hurt(id, harm, from),
   shot: (o, ends, w, by) => {
-    fx.shot(o, ends, w.color);
+    fx.shot(o, ends, w.color, w.casing);
     play('shot', { kind: w.name, at: o });
     send('shot', { o: arr(o), e: ends.map(arr), c: w.color, w: w.name, by });
-    const shooter = remotes.get(by);
-    if (shooter) recoil(shooter.avatar);
+    shotBy(by, o, ends, w.name);
   },
   slam: (p, fell, by) => slam(p, fell, by),
   field: (p, owner) => {
@@ -64,6 +64,10 @@ export const bots = new Bots({
   suitFx: (p, kind, color) => {
     suitFx(p, kind, color);
     send('suitfx', { p: arr(p), k: kind, c: color });
+  },
+  broke: (by, victim, suit) => {
+    send('broke', { k: by, v: victim, s: suit });
+    onBroke(by, victim, suit);
   },
   killed: (killer, victim) => {
     send('kill', { k: killer, v: victim });
@@ -208,6 +212,7 @@ function switchMap(id: string, restart = hosting()) {
     (r.mesh.material as THREE.Material).dispose();
   }
   fields.length = 0;
+  clearBodies();
   if (restart) {
     S.match = { ...S.match, phase: 'warmup', left: 0 };
     if (S.online) setState('match', S.match, true);

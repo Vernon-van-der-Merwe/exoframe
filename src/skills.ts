@@ -8,15 +8,20 @@ import { input, keys } from './input.ts';
 import { send } from './net.ts';
 import { weaponsLocked, fire, launch } from './combat.ts';
 import { showMySuit } from './view.ts';
+import { weighed } from './bodies.ts';
 import { play } from './sound.ts';
+import { note } from './replay.ts';
 import { settle, suitUp } from './body.ts';
+import { rearm, stopReload } from './ammo.ts';
 import { fitNear } from './world.ts';
 import { mechOutside } from './nav.ts';
-import { addField, groundBelow, heavyAt, tickFields } from './rules.ts';
+import { addField, groundBelow, heavyAt, scrapped, tickFields } from './rules.ts';
 
 /** Sets off heavy ground. `at` is only given for someone else's, so it is heard from there. */
 export function dropField(p: THREE.Vector3, owner: string, at?: THREE.Vector3) {
   addField(p, owner);
+  weighed(owner);
+  note('field', owner, [p]);
   if (at) play('ability', { kind: 'gyre', at });
 }
 
@@ -40,6 +45,7 @@ export function updateSkills(dt: number) {
 
   if (active && input.altPressed && me.cd2 <= 0 && me.suitT >= 1 && def.secondary.cd > 0 && !weaponsLocked()) {
     me.cd2 = def.secondary.cd;
+    stopReload(me);
     if (me.suit === 'kestrel') {
       me.salvo = 4;
       me.salvoNext = S.now;
@@ -56,6 +62,8 @@ export function updateSkills(dt: number) {
     me.cdE = def.ability.cd;
     if (me.suit !== 'marine') play('ability', { kind: me.suit });
     if (me.suit === 'marine') {
+      stopReload(me);
+      me.nextShot = Math.max(me.nextShot, S.now + 0.35);
       launch(2);
     } else if (me.suit === 'kestrel') {
       me.overT = 4;
@@ -82,9 +90,8 @@ export function updateSkills(dt: number) {
   if (active && me.suit !== 'marine' && me.suitT >= 1 && keys.has('KeyX')) {
     me.ejectT += dt;
     if (me.ejectT >= 0.7) {
-      const left = Math.max(0, me.armor / def.armor);
+      me.charge = scrapped(me);
       loseSuit(true);
-      me.charge = Math.round(left * 50);
       me.ejectT = 0;
       toast('SUIT SCRAPPED');
     }
@@ -94,6 +101,7 @@ export function updateSkills(dt: number) {
 }
 
 export function suitFx(p: THREE.Vector3, kind: string, color: number) {
+  note(kind === 'drop' ? 'drop' : 'break', '', [p], '', color);
   if (kind === 'drop') {
     fx.suitDrop(p, color);
     play('suitDrop', { at: p });
@@ -117,6 +125,7 @@ export function callSuit(id: SuitId) {
   me.slideT = me.climbT = 0;
   me.suit = id;
   me.suitT = me.armor = 0;
+  stopReload(me);
   me.energy = 100;
   me.charge = 0;
   me.cd2 = 0;
@@ -133,11 +142,11 @@ export function loseSuit(announce: boolean) {
   me.suitT = 1;
   me.armor = 0;
   settle(me);
-  me.charge = 0;
+  rearm(me);
   me.fortT = me.cloakT = me.overT = me.salvo = 0;
   me.cd2 = 0;
   me.cdE = 0;
-  showMySuit();
+  showMySuit(announce || me.dead);
   if (announce) {
     suitFx(me.pos, 'break', color);
     send('suitfx', { p: arr(me.pos), k: 'break', c: color });

@@ -430,7 +430,7 @@ const SLIDERS = ['sens', 'aimSens', 'vol', 'music', 'fov', 'motion'] as const;
 const TABS: Record<string, (keyof typeof DEFAULTS)[]> = {
   controls: ['sens', 'aimSens', 'invertY', 'keys'],
   sound: ['vol', 'music'],
-  video: ['fov', 'motion', 'graphics'],
+  video: ['fov', 'motion', 'graphics', 'replays'],
 };
 
 function drawSettings() {
@@ -440,6 +440,7 @@ function drawSettings() {
     out.textContent = key === 'fov' ? `${settings.fov}°` : key === 'vol' || key === 'music' || key === 'motion' ? `${Math.round(settings[key] * 100)}%` : settings[key].toFixed(2);
   }
   el.invertY.checked = settings.invertY;
+  el.replays.checked = settings.replays;
   el.graphics.value = settings.graphics;
   el.keys.replaceChildren(
     ...ACTIONS.map(([action, label]) => {
@@ -461,10 +462,12 @@ for (const key of SLIDERS) {
 // A click at the new volume, so it can be judged
 el.vol.addEventListener('change', () => play('click'));
 
-el.invertY.addEventListener('change', () => {
-  settings.invertY = el.invertY.checked;
-  saveSettings();
-});
+for (const key of ['invertY', 'replays'] as const) {
+  el[key].addEventListener('change', () => {
+    settings[key] = el[key].checked;
+    saveSettings();
+  });
+}
 
 el.graphics.addEventListener('change', () => {
   settings.graphics = el.graphics.value as typeof settings.graphics;
@@ -516,6 +519,8 @@ function drawHelp() {
     [['KeyW', 'KeyA', 'KeyS', 'KeyD'].map(k).join(' '), 'Move'],
     ['Left click', 'Fire'],
     ['Right click', 'Aim, or second weapon'],
+    [k('KeyR'), 'Reload'],
+    [k('KeyQ'), 'Swap to the Piercer and back, on foot'],
     [k('KeyE'), 'Ability'],
     [k('Space'), 'Jump twice, kick off walls. In a suit: take off, rise'],
     [k('ShiftLeft'), 'Sprint. In the air, fly fast where you look'],

@@ -33,8 +33,8 @@ try {
     await shot('settings-controls');
     await p.focus('[data-key=KeyE]');
     await p.keyboard.press('Enter');
-    await p.keyboard.press('KeyQ');
-    assert.equal(await text('[data-key=KeyE]'), 'Q');
+    await p.keyboard.press('KeyG');
+    assert.equal(await text('[data-key=KeyE]'), 'G');
     await p.focus('[data-key=KeyC]');
     await p.keyboard.press('Enter');
     await p.keyboard.press('ControlLeft');
@@ -53,13 +53,13 @@ try {
     await p.keyboard.press('ArrowRight');
     await shot('settings-video');
     const saved = await p.evaluate(() => JSON.parse(localStorage.exoframe));
-    assert.deepEqual([saved.fov, saved.graphics, saved.keys], [105, 'low', { KeyE: 'KeyQ' }]);
+    assert.deepEqual([saved.fov, saved.graphics, saved.keys], [105, 'low', { KeyE: 'KeyG' }]);
     await press('reset');
     assert.equal(await p.evaluate(() => JSON.parse(localStorage.exoframe).fov), 82);
     await p.keyboard.press('Escape');
     await at('main');
     await press('help');
-    assert.match(await text('#keylist'), /Q\s*Ability/);
+    assert.match(await text('#keylist'), /G\s*Ability/);
     await shot('help');
     await p.keyboard.press('Escape');
   });
@@ -122,7 +122,7 @@ try {
     await p.keyboard.press('KeyE');
     await wait(100);
     assert.ok((await p.evaluate(() => exo.me.cdE)) <= 0);
-    await p.keyboard.press('KeyQ');
+    await p.keyboard.press('KeyG');
     await wait(100);
     assert.ok((await p.evaluate(() => exo.me.cdE)) > 0);
     await escape(p);

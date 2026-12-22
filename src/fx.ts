@@ -1,6 +1,6 @@
 /** Short-lived visual effects. Game code names the moment; this file decides what it looks like. */
 import * as THREE from 'three';
-import { rockets } from './state.ts';
+import { me, rockets } from './state.ts';
 import { PROJ } from './suits.ts';
 import { boxes, rayWorld } from './world.ts';
 import { FIRE, FLASH, HALO, Marks, type Particle, Particles, PUFF, RING, STREAK } from './particles.ts';
@@ -32,6 +32,8 @@ interface Chunk {
   age: number;
   life: number;
   floor: number;
+  /** part of the player's own gun, so it may be close to the camera */
+  near?: boolean;
 }
 
 interface Beam {
@@ -39,7 +41,7 @@ interface Beam {
   age: number;
 }
 
-const CHUNKS = 90;
+const CHUNKS = 170;
 const BEAM_LIFE = 0.75;
 
 export class Fx {
@@ -47,6 +49,12 @@ export class Fx {
   shake = 0;
   /** Where the first-person barrel ends on screen. Set by view.ts; undefined while the gun is hidden. */
   barrel: () => { p: THREE.Vector3; scale: number } | undefined = () => undefined;
+
+  /** Where the first-person magazine sits, while it shows. Set by view.ts. */
+  well: () => THREE.Vector3 | undefined = () => undefined;
+
+  /** What trails smoke behind it. The replay has its own. */
+  flying: { pos: THREE.Vector3; kind: number }[] = rockets;
 
   private solid = new Particles(true);
   private glowing = new Particles(false);
@@ -61,7 +69,7 @@ export class Fx {
   private smoked = new WeakMap<object, THREE.Vector3>();
   private camera: THREE.Camera;
 
-  constructor(scene: THREE.Scene, camera: THREE.Camera) {
+  constructor(scene: THREE.Object3D, camera: THREE.Camera) {
     this.camera = camera;
     scene.add(this.solid.mesh, this.glowing.mesh, this.marks.mesh);
     this.words = new Words(scene);
@@ -101,7 +109,7 @@ export class Fx {
   // ---- moments in the game
 
   /** A weapon firing: one end point per pellet. */
-  shot(from: THREE.Vector3, ends: THREE.Vector3[], color: number) {
+  shot(from: THREE.Vector3, ends: THREE.Vector3[], color: number, casing = 0) {
     const mine = from.distanceToSquared(this.camera.position) < 0.8 ? this.barrel() : undefined;
     const start = mine?.p ?? from;
     const scale = mine?.scale ?? 1;
@@ -116,6 +124,13 @@ export class Fx {
     this.add({ shape: STREAK, p: start.clone(), v: dir.clone().multiplyScalar(14 * scale), color: hot(tint, 7), life: 0.05, size: [0.07 * big, 0.02 * big], length: 0.8 * big });
     if (!mine && away < 40) this.add({ shape: PUFF, p: at, v: dir.clone().multiplyScalar(2.5), color: new THREE.Color(0.55, 0.55, 0.68), life: 0.25, size: [0.06, 0.16], drag: 4 });
     if (away < 30) this.flash(at, tint, mine ? 9 : 16, 0.07);
+
+    if (casing && away < 28) {
+      // The empty case, out of the right side of the gun
+      const side = new THREE.Vector3().crossVectors(dir, UP).normalize();
+      const p = start.clone().addScaledVector(dir, mine ? -0.23 : -0.3).addScaledVector(side, 0.05 * scale);
+      this.toss(p, side.multiplyScalar(rand(1.6, 2.6)).setY(rand(1.6, 2.6)).multiplyScalar(mine ? 0.7 : 1), new THREE.Vector3(1, 0.36, 0.36).multiplyScalar(casing * (mine ? 0.32 : 1.3)), new THREE.Color(0xd9a441), !!mine);
+    }
 
     const many = ends.length > 3;
     for (const end of ends) {
@@ -157,6 +172,31 @@ export class Fx {
     if (kind === 'drone') this.scrap(p, 9, new THREE.Color(0x3a4250), 7, 0.26);
   }
 
+  /** An empty magazine falls out of the gun of someone `height` tall. */
+  magazine(feet: THREE.Vector3, yaw: number, height: number, color: number, own: boolean) {
+    const gun = own ? this.well() : undefined;
+    const ahead = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+    const p = gun ?? feet.clone().setY(feet.y + height * 0.62).addScaledVector(ahead, height * 0.24);
+    if (p.distanceToSquared(this.camera.position) > 1600) return;
+    const size = gun ? 0.05 : height * 0.075;
+    this.toss(p, ahead.multiplyScalar(0.4).setY(gun ? -0.6 : 0), new THREE.Vector3(0.45, 1.4, 0.75).multiplyScalar(size), new THREE.Color(color), !!gun);
+  }
+
+  /** The light on a suit's back, where hits do more. Drawn anew every frame, so it lasts for just this one. */
+  weakSpot(feet: THREE.Vector3, yaw: number, { half, height }: { half: number; height: number }, dt: number) {
+    const p = feet.clone().setY(feet.y + height * 0.64);
+    p.x += Math.sin(yaw) * (half + 0.3);
+    p.z += Math.cos(yaw) * (half + 0.3);
+    for (const [size, power] of [[0.36, 3], [0.17, 9]] as const) this.add({ shape: PUFF, light: true, p, color: hot(0xff3b1f, power), life: dt * 3, size: [size, size] });
+  }
+
+  /** One small solid thing thrown from a gun. */
+  private toss(p: THREE.Vector3, v: THREE.Vector3, size: THREE.Vector3, color: THREE.Color, near: boolean) {
+    if (this.chunks.length >= CHUNKS) this.chunks.shift();
+    if (near) v.add(me.vel);
+    this.chunks.push({ p, v, axis: sphere(), angle: rand(0, 6), spin: rand(-16, 16), size, color, age: 0, life: rand(1.3, 2), floor: p.y - this.drop(p), near });
+  }
+
   death(feet: THREE.Vector3) {
     const mid = feet.clone().setY(feet.y + 1);
     const red = new THREE.Color(0xff3b3b);
@@ -171,7 +211,6 @@ export class Fx {
     for (let i = 0; i < 26; i++) {
       this.add({ shape: PUFF, p: new THREE.Vector3(feet.x + rand(-0.4, 0.4), feet.y + rand(0, 1.8), feet.z + rand(-0.4, 0.4)), v: new THREE.Vector3(rand(-0.7, 0.7), rand(0.6, 3), rand(-0.7, 0.7)), light: true, color: hot(i % 3 ? red : 0xffb070, 5), life: rand(0.6, 1.5), size: [0.09, 0.01], drag: 0.8, wait: rand(0, 0.12) });
     }
-    this.scrap(mid, 10, new THREE.Color(0x2c3329), 5, 0.2);
   }
 
   suitDrop(feet: THREE.Vector3, color: number) {
@@ -182,7 +221,8 @@ export class Fx {
     b.mesh.material.uniforms.color.value.copy(tint);
     b.mesh.visible = true;
     this.jolt(feet, 26, 0.6);
-    this.flash(feet.clone().setY(feet.y + 1.6), tint, 170, 0.6);
+    const own = this.close(feet);
+    this.flash(feet.clone().setY(feet.y + 1.6), tint, own ? 14 : 170, own ? 0.25 : 0.6);
     // The pod streaks in, then the ground answers
     this.add({ shape: STREAK, p: feet.clone().setY(feet.y + 60), v: new THREE.Vector3(0, -600, 0), color: hot(tint, 9), life: 0.1, size: [0.5, 0.5], length: 30 });
     const g = feet.clone().setY(feet.y + 0.07);
@@ -207,7 +247,7 @@ export class Fx {
     const mid = feet.clone().setY(feet.y + 1.2);
     const tint = new THREE.Color(color);
     this.jolt(mid, 22, 0.7);
-    this.flash(mid, tint, 150, 0.45);
+    this.flash(mid, tint, this.close(feet) ? 14 : 150, this.close(feet) ? 0.2 : 0.45);
     this.add({ shape: FLASH, p: mid, color: hot(tint, 1.7), life: 0.2, size: [1.2, 2.1] });
     this.add({ shape: HALO, p: mid, color: hot(tint, 4), life: 0.35, size: [0.5, 4] });
     this.add({ shape: RING, p: feet.clone().setY(feet.y + 0.07), color: hot(tint, 3), life: 0.5, size: [0.5, 4.4] });
@@ -221,8 +261,43 @@ export class Fx {
     }
     this.sparks(mid, UP, hot(tint, 6), 30, 0.1, 15);
     this.sparks(mid, UP, hot(0xffc070, 6), 14, 0.3, 10);
-    this.scrap(mid, 20, tint, 9, 0.34);
+    // The plates themselves fly off too, see plates.ts; these are the splinters
+    this.scrap(mid, 8, tint, 9, 0.2);
     this.say(feet.clone().setY(feet.y + 3.2), ['KRUNCH!'], 1.2);
+  }
+
+  /** One piece of a suit closing: a snap of light and a few sparks. */
+  lockOn(p: THREE.Vector3, color: number, big: boolean) {
+    const away = p.distanceTo(this.camera.position);
+    if (away < 1.4 || away > 45) return;
+    p = p.clone();
+    this.add({ shape: HALO, p, color: hot(color, 1.5), life: 0.14, size: [0.08, big ? 0.7 : 0.36] });
+    this.sparks(p, UP, hot(color, 5), (big ? 9 : 4) * (this.low ? 0.5 : 1), 0.3, big ? 5 : 3.4);
+  }
+
+  /** An armour plate tearing off. */
+  plateOff(p: THREE.Vector3, color: number) {
+    const away = p.distanceTo(this.camera.position);
+    if (away < 1.4 || away > 60) return;
+    p = p.clone();
+    this.add({ shape: FLASH, p, color: hot(0xffc21f, 1.5), life: 0.1, size: [0.2, 0.5] });
+    this.sparks(p, UP, hot(color, 5), 5, 0.4, 7);
+    this.sparks(p, UP, hot(0xffb060, 6), 7 * (this.low ? 0.5 : 1), 0.4, 6);
+  }
+
+  /** A heavy foot, or a suit landing: dust kicked out along the ground. `power` is about 0.2 for a step, up to 2. */
+  stomp(feet: THREE.Vector3, power: number) {
+    const away = feet.distanceTo(this.camera.position);
+    if (away > 40 || power < 0.15) return;
+    this.jolt(feet, 8 + power * 8, 0.1 * power);
+    const n = Math.round(Math.min(12, 2 + power * 6) * (this.low ? 0.5 : 1));
+    const start = rand(0, 6);
+    for (let i = 0; i < n; i++) {
+      const a = start + (i / n) * Math.PI * 2;
+      const d = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+      this.add({ shape: PUFF, p: feet.clone().addScaledVector(d, 0.25).setY(feet.y + 0.08), v: d.multiplyScalar(1.5 + power * 2.6).setY(0.5), color: new THREE.Color(0.55, 0.53, 0.62), life: 0.25 + 0.15 * Math.min(1, power), size: [0.06, 0.12 + 0.13 * Math.min(1.4, power)], drag: 4.5 });
+    }
+    if (power > 1) this.add({ shape: RING, p: feet.clone().setY(feet.y + 0.06), color: new THREE.Color(0.7, 0.65, 0.6), life: 0.3, size: [0.3, 1.3 + power] });
   }
 
   airJump(feet: THREE.Vector3, color: number) {
@@ -316,6 +391,11 @@ export class Fx {
     if (near > 0) this.shake = Math.min(1, this.shake + amount * near * near);
   }
 
+  /** Whether it happens to this player, or as good as: a bright light there would hide the fight. */
+  private close(feet: THREE.Vector3) {
+    return feet.distanceToSquared(this.camera.position) < 12;
+  }
+
   /** How far below a point the ground is. */
   private drop(p: THREE.Vector3) {
     return rayWorld(p, DOWN);
@@ -362,7 +442,7 @@ export class Fx {
 
   /** Smoke and glow behind everything in flight. */
   private trails() {
-    for (const r of rockets) {
+    for (const r of this.flying) {
       let last = this.smoked.get(r);
       if (!last) this.smoked.set(r, (last = r.pos.clone()));
       // Lobbed ones have no engine to glow
@@ -398,7 +478,7 @@ export class Fx {
         c.spin *= 0.6;
       }
       // Bits that fly into the camera would block the view
-      const clear = c.p.distanceToSquared(this.camera.position) > 2.5 ? 1 : 0;
+      const clear = c.near || c.p.distanceToSquared(this.camera.position) > 2.5 ? 1 : 0;
       s.copy(c.size).multiplyScalar(Math.min(1, (c.life - c.age) * 4) * clear);
       this.chunkMesh.setMatrixAt(i, m.compose(c.p, q.setFromAxisAngle(c.axis, c.angle), s));
       this.chunkMesh.setColorAt(i, c.color);

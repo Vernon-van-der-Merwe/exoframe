@@ -2,17 +2,18 @@
 import { me, remotes, rockets, standings, dev, S } from './state.ts';
 import { render, fx } from './scene.ts';
 import { drawMatch, drawScore, drawHud } from './hud.ts';
-import { input } from './input.ts';
 import { sync } from './net.ts';
 import { startMenu, updateMenu } from './menu.ts';
 import { bots, updateBots, tickMatch } from './session.ts';
 import { updateRemotes, updateDrones } from './fighters.ts';
-import { gun, weaponsLocked, fire, updateRockets, applyDamage, respawn } from './combat.ts';
+import { updateBodies } from './bodies.ts';
+import { updateGun, updateRockets, applyDamage, respawn } from './combat.ts';
 import { updateSkills } from './skills.ts';
 import { updatePads } from './pads.ts';
 import { updateMe } from './movement.ts';
 import { updateCamera } from './view.ts';
 import { updateSound } from './sound.ts';
+import { updateReplay } from './replay.ts';
 import './style.css';
 
 let lastScore = 0;
@@ -24,18 +25,15 @@ function step(dt: number) {
   updateMe(dt);
   updateMenu(dt);
   updateCamera();
-  if (input.firing && S.locked && !me.dead && !weaponsLocked() && S.now >= me.nextShot) {
-    const w = gun();
-    me.nextShot = S.now + 1 / w.rate;
-    me.cloakT = 0;
-    fire(w, me.ads ? 0.3 : 1);
-  }
+  updateGun(dt);
   updateSkills(dt);
   updateBots(dt);
   updateRemotes(dt);
+  updateBodies(dt, S.now);
   updateDrones();
   updatePads(dt);
   updateRockets(dt);
+  updateReplay();
   fx.update(dt);
 }
 

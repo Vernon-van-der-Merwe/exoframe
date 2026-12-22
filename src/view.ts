@@ -2,11 +2,15 @@
 import * as THREE from 'three';
 import { SIZES, SUITS, type SuitId } from './suits.ts';
 import { rayWorld } from './world.ts';
-import { buildAvatar, disposeAvatar, setFlames, setGhost, makeShield } from './models.ts';
+import { buildAvatar, disposeAvatar, fitShield, setGhost, makeShield } from './models.ts';
 import { animateAvatar } from './animate.ts';
 import { me, S, settings } from './state.ts';
 import { scene, camera, fx, mood } from './scene.ts';
 import { makeGun, SIGHT } from './gun.ts';
+import { reloading } from './reloads.ts';
+import { makeVisor, muzzleOf, plateOf, poseHands, seamOf, spentOf } from './hands.ts';
+import { burst } from './plates.ts';
+import { pulledOut } from './tape.ts';
 
 export const myHolder = new THREE.Group();
 
@@ -24,20 +28,27 @@ myHolder.add(myShield);
 export const viewGun = new THREE.Group();
 
 /** The gun is drawn small and close, which looks the same but keeps it out of walls. */
-const NEAR = 0.4;
+export const NEAR = 0.4;
 viewGun.scale.setScalar(NEAR);
 
 const gun = makeGun(me.color);
 
-viewGun.add(gun.group);
+viewGun.add(gun.group, gun.lance.group);
 
-camera.add(viewGun);
+camera.add(viewGun, ...gun.hands.map((h) => h.group));
+
+const visor = makeVisor();
+
+camera.add(visor.group);
 
 scene.add(camera);
 
 const muzzleAt = new THREE.Vector3();
 
-fx.barrel = () => (viewGun.visible ? { p: gun.muzzle.getWorldPosition(muzzleAt).clone(), scale: NEAR * 0.75 } : undefined);
+fx.barrel = () => (viewGun.visible ? { p: muzzleOf(gun).getWorldPosition(muzzleAt).clone(), scale: NEAR * 0.75 } : undefined);
+
+const wellAt = new THREE.Vector3();
+fx.well = () => (viewGun.visible ? spentOf(gun).localToWorld(wellAt.set(0, -0.15, 0)).clone() : undefined);
 
 /** A value that springs back to zero after being pushed. */
 class Spring {
@@ -75,10 +86,14 @@ const pose = { aim: 0, run: 0, slide: 0, heat: 0 };
 let stride = 0;
 let last = { now: 0, yaw: 0, pitch: 0, hurt: 0 };
 
-/** Rebuilds the local player's model after a suit change. */
-export function showMySuit() {
+/** Rebuilds the local player's model after a suit change. A suit that `burst` leaves its plates flying. */
+export function showMySuit(broken = false) {
+  if (broken) burst(myAvatar, me.vel);
   myAvatar = swapAvatar(myHolder, myAvatar, me.suit, me.color);
   ghost = false;
+  fitShield(myShield, me.suit);
+  gun.paint(plateOf(), seamOf());
+  visor.paint(plateOf(), seamOf());
 }
 
 /** Recoil from firing. The view never turns, so shots still land on the crosshair. */
@@ -120,20 +135,49 @@ export let ghost = false;
 
 /** How far out the camera is: 0 in first person, 1 behind the suit. It pulls back once a suit's helmet has closed. */
 export let camOut = 0;
-/** The part of a suit going on at which the view starts to pull back. */
-const PULL_BACK = 0.72;
 export const firstPerson = () => camOut < 0.5;
 
 /** How far the camera trails behind after walking up a step, so stairs feel like a slope. */
 let trail = 0;
 
+/** Going down: seconds since this player died, which side they fall to, and how far they are down, 0 to 1. */
+const fall = { t: 0, side: 1, k: 0 };
+/** Seconds until the view has come to rest. The replay takes over soon after, see replay.ts. */
+const FALL = 0.55;
+/** How high the eyes end up, and how far the head tips over. */
+const LYING = { eye: 0.34, roll: 0.42 };
+
+function goDown(dt: number) {
+  const down = me.dead && me.deployed;
+  if (down && !fall.t) fall.side = Math.random() < 0.5 ? -1 : 1;
+  fall.t = down ? fall.t + dt : 0;
+  // Slowly at first, as the knees give, and one small settle at the end. Without camera motion the view stays where it was
+  const k = Math.min(1, fall.t / FALL);
+  fall.k = (k * k * (3 - 2 * k) + Math.sin(THREE.MathUtils.clamp((fall.t - FALL) / 0.18, 0, 1) * Math.PI) * -0.035) * settings.motion;
+}
+
+/** The gun slips out of the hands, which go limp. */
+function dropGun() {
+  const { t, side } = fall;
+  const g = 2.6 * t * t;
+  viewGun.position.x += side * 0.12 * t;
+  viewGun.position.y += (0.25 * t - g) * NEAR;
+  viewGun.position.z -= 0.35 * t * NEAR;
+  viewGun.rotation.x -= 2.2 * t;
+  viewGun.rotation.z += side * 3.4 * t;
+  gun.hands.forEach((h, i) => {
+    h.group.position.x += (i ? -1 : 1) * 0.1 * t;
+    h.group.position.y -= 1.1 * t * t;
+  });
+}
+
 export function updateCamera() {
-  const out = me.suit === 'marine' ? 0 : THREE.MathUtils.clamp((me.suitT - PULL_BACK) / (1 - PULL_BACK), 0, 1);
-  camOut = out * out * (3 - 2 * out);
+  camOut = pulledOut(me.suit, me.suitT);
   const fp = firstPerson();
   const dt = Math.min(1 / 30, Math.max(0, S.now - last.now));
   const ease = (rate: number) => 1 - Math.exp(-rate * dt);
   move(dt, ease);
+  goDown(dt);
   const fov = me.ads ? 46 : settings.fov - 10 * camOut;
   baseFov += (fov - baseFov) * ease(17);
   const wide = baseFov + pose.run * 5 + widen * settings.motion - zoom.step(dt);
@@ -161,28 +205,35 @@ export function updateCamera() {
     camPos.addScaledVector(tmp, dist);
   }
   camPos.y += dip.x * settings.motion + Math.abs(Math.sin(stride)) * 0.035 * walking * (1 - pose.aim * 0.8);
+  camPos.y -= (camPos.y - me.pos.y - LYING.eye) * fall.k;
   // Shaking rolls and nudges the camera but never turns it, so the crosshair stays true
   const s = fx.shake * fx.shake;
   const t = S.now;
   camPos.addScaledVector(right, wobble(t, 1) * s * 0.12);
   camPos.y += wobble(t, 2) * s * 0.12;
   camera.position.copy(camPos);
-  camera.rotation.set(me.pitch, me.yaw, wobble(t, 3) * s * 0.075 + lean.x * settings.motion);
+  // Lying down it looks along the ground, not into it
+  camera.rotation.set(THREE.MathUtils.lerp(me.pitch, 0.08, fall.k * 0.7), me.yaw, wobble(t, 3) * s * 0.075 + lean.x * settings.motion + fall.side * LYING.roll * fall.k);
 
   myHolder.position.copy(me.pos);
   myHolder.rotation.y = me.yaw;
   myHolder.visible = camOut > 0 && !me.dead && dist > 1.2;
   myShield.visible = me.fortT > 0;
-  animateAvatar(myAvatar, me, S.now);
-  setFlames(myAvatar, me.thrusting, S.now);
+  // Also while it still goes on out of sight, so its pieces are heard as they lock
+  if (camOut > 0 || (me.suitT < 1 && !me.dead)) animateAvatar(myAvatar, me, S.now, { armour: me.armor / (SUITS[me.suit].armor || 1), fort: me.fortT > 0, over: me.overT > 0 });
   const cloaked = me.cloakT > 0;
   if (cloaked !== ghost) {
     ghost = cloaked;
     setGhost(myAvatar, cloaked);
   }
 
-  viewGun.visible = fp && !me.dead;
+  // The view passes out through the helmet: hands and gun stay behind in the suit
+  viewGun.visible = fp && (!me.dead || (fall.t > 0 && fall.t < 0.6)) && camOut < 0.12;
   if (viewGun.visible) poseGun();
+  for (const h of gun.hands) h.group.visible = viewGun.visible;
+  poseHands(gun, viewGun, NEAR, viewGun.visible);
+  if (viewGun.visible && me.dead) dropGun();
+  visor.pose(me.suit === 'marine' || me.dead ? 0 : me.suitT, camOut, camera);
 }
 
 let baseFov = 82;
@@ -240,20 +291,22 @@ function move(dt: number, ease: (rate: number) => number) {
   last = { now: S.now, yaw: me.yaw, pitch: me.pitch, hurt: me.hurtAt };
 }
 
-const HIP = new THREE.Vector3(0.2, -0.2, -0.5);
+export const HIP = new THREE.Vector3(0.2, -0.2, -0.5);
 const AIM = new THREE.Vector3(0, -SIGHT, -0.36);
 
 function poseGun() {
-  const free = 1 - pose.aim * 0.85;
+  // A reload needs both hands, so the gun leaves the eye for it even with the view still zoomed in
+  const aim = pose.aim * (1 - reloading(me.reloadT).busy);
+  const free = 1 - aim * 0.85;
   const air = me.grounded ? 0 : THREE.MathUtils.clamp(-me.vel.y * 0.003, -0.03, 0.03);
-  const p = viewGun.position.lerpVectors(HIP, AIM, pose.aim);
+  const p = viewGun.position.lerpVectors(HIP, AIM, aim);
   p.x += Math.sin(stride) * 0.013 * walking * free - swayX.x * 0.12 - pose.run * 0.05;
   p.y += (-Math.abs(Math.cos(stride)) * 0.014 * walking + air) * free - dip.x * 0.25 - swayY.x * 0.12 - pose.run * 0.05 + Math.sin(S.now * 1.6) * 0.0018 * free;
   p.z += back.x;
   p.multiplyScalar(NEAR);
   viewGun.rotation.set(
     climb.x * free * 0.5 + climb.x * 0.12 + swayY.x * 0.5 - pose.run * 0.22,
-    swayX.x * 0.5 + pose.run * 0.55 + (1 - pose.aim) * 0.05,
+    swayX.x * 0.5 + pose.run * 0.55 + (1 - aim) * 0.05,
     twist.x * free * 0.4 + swayX.x * 0.35 + pose.run * 0.12 - pose.slide * 0.35 + Math.sin(stride) * 0.02 * walking * free,
   );
   gun.bolt.position.z = Math.max(0, Math.min(0.05, back.x * 1.6));

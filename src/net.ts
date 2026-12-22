@@ -1,5 +1,5 @@
 /** Playroom connection and messages between players. */
-import { SUITS, SUIT_ORDER } from './suits.ts';
+import { SUITS, SUIT_ORDER, weaponNamed, type SuitId } from './suits.ts';
 import { MOVES } from './moves.ts';
 import { insertCoin, onPlayerJoin, myPlayer, RPC, getRoomCode, getState, setState, type PlayerState } from 'playroomkit';
 import { me, type Shared, myShared, arr, vec, remotes, S } from './state.ts';
@@ -7,9 +7,9 @@ import { fx } from './scene.ts';
 import { el } from './dom.ts';
 import { hosting, bots } from './session.ts';
 import { removeFighter, addFighter } from './fighters.ts';
-import { spawnRocket, applyDamage, onKill, showSlam } from './combat.ts';
+import { spawnRocket, applyDamage, onBroke, onKill, showSlam } from './combat.ts';
 import { suitFx, dropField } from './skills.ts';
-import { recoil } from './animate.ts';
+import { shotBy } from './bodies.ts';
 import { showMySuit } from './view.ts';
 import { play } from './sound.ts';
 import { smooth } from './smooth.ts';
@@ -112,25 +112,25 @@ export async function connect(roomCode?: string) {
 
   RPC.register('shot', async (d: { o: number[]; e: number[][]; c: number; w?: string; by?: string }, sender) => {
     const o = vec(d.o);
-    fx.shot(o, d.e.map(vec), d.c);
+    fx.shot(o, d.e.map(vec), d.c, weaponNamed(d.w)?.casing);
     play('shot', { kind: d.w, at: o });
-    const by = remotes.get(d.by ?? sender.id);
-    if (by) recoil(by.avatar);
+    shotBy(d.by ?? sender.id, o, d.e.map(vec), d.w);
   });
   RPC.register('rocket', async (d: { o: number[]; d: number[]; k?: number; by?: string }, sender) => {
     const o = vec(d.o);
     spawnRocket(o, vec(d.d), false, d.by ?? sender.id, d.k ?? 0);
     play('launch', { kind: d.k ?? 0, at: o.clone() });
   });
-  RPC.register('hit', async (d: { t: string; d: number; by?: string; v?: number[] }, sender) => {
+  RPC.register('hit', async (d: { t: string; d: number; a: number; by?: string; b?: number; v?: number[] }, sender) => {
     const from = d.by ?? sender.id;
-    const push = d.v && vec(d.v);
-    if (d.t === me.id) applyDamage(d.d, from, push);
-    else if (hosting()) bots.damage(d.t, d.d, from, push);
+    const harm = { foot: d.d, suit: d.a, back: !!d.b, push: d.v && vec(d.v) };
+    if (d.t === me.id) applyDamage(harm, from);
+    else if (hosting()) bots.damage(d.t, harm, from);
   });
   RPC.register('slam', async (d: { p: number[]; by: string }) => showSlam(vec(d.p), d.by));
   RPC.register('field', async (d: { p: number[]; by: string }) => dropField(vec(d.p), d.by, vec(d.p)));
   RPC.register('kill', async (d: { k: string; v: string }) => onKill(d.k, d.v));
+  RPC.register('broke', async (d: { k: string; v: string; s: SuitId }) => onBroke(d.k, d.v, d.s));
   RPC.register('suitfx', async (d: { p: number[]; k: string; c: number }) => suitFx(vec(d.p), d.k, d.c));
 
   const code = getRoomCode() ?? '';
@@ -151,23 +151,26 @@ export async function connect(roomCode?: string) {
 
 export let lastSend = 0;
 
+/** What others need to draw this player. The record for replays keeps the same numbers, see tape.ts. */
+export const packet = () => [
+  ...arr(me.pos),
+  +me.yaw.toFixed(2),
+  +me.pitch.toFixed(2),
+  SUIT_ORDER.indexOf(me.suit),
+  (me.dead ? 1 : 0) | (me.thrusting ? 2 : 0) | (me.fortT > 0 || me.protT > 0 ? 4 : 0) | (me.cloakT > 0 ? 8 : 0) | (me.protT > 0 ? 16 : 0) | (me.grounded ? 32 : 0) | (me.slideT > 0 ? 64 : 0) | (me.overT > 0 ? 128 : 0),
+  // Changes every second, so someone standing still is sent again too
+  Math.floor(S.now),
+  MOVES.indexOf(me.move),
+  +me.suitT.toFixed(2),
+  +(me.armor / (SUITS[me.suit].armor || 1)).toFixed(2),
+  +me.reloadT.toFixed(2),
+  me.held,
+  // Only for replays
+  Math.round(me.hp),
+];
+
 export function sync() {
   if (!S.online || !me.deployed || S.now - lastSend < 0.05) return;
   lastSend = S.now;
-  myPlayer().setState(
-    's',
-    [
-      ...arr(me.pos),
-      +me.yaw.toFixed(2),
-      +me.pitch.toFixed(2),
-      SUIT_ORDER.indexOf(me.suit),
-      (me.dead ? 1 : 0) | (me.thrusting ? 2 : 0) | (me.fortT > 0 || me.protT > 0 ? 4 : 0) | (me.cloakT > 0 ? 8 : 0) | (me.protT > 0 ? 16 : 0) | (me.grounded ? 32 : 0) | (me.slideT > 0 ? 64 : 0) | (me.overT > 0 ? 128 : 0),
-      // Changes every second, so someone standing still is sent again too
-      Math.floor(S.now),
-      MOVES.indexOf(me.move),
-      +me.suitT.toFixed(2),
-      +(me.armor / (SUITS[me.suit].armor || 1)).toFixed(2),
-    ],
-    false,
-  );
+  myPlayer().setState('s', packet(), false);
 }

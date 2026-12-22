@@ -3,15 +3,16 @@ import type * as THREE from 'three';
 import { PROJ } from './suits.ts';
 import { me, rules, settings, standings, S } from './state.ts';
 import { makeAll } from './sound/bank.ts';
-import { Mixer } from './sound/mixer.ts';
+import { Mixer, type Ear } from './sound/mixer.ts';
 import { bulk, landForce, slideVoice, updateMine, updateOthers, weaponPitch } from './sound/motion.ts';
 import { levelFor, Music, type Level } from './sound/music.ts';
 import { RECIPES } from './sound/recipes.ts';
 
 /** Every moment in the game that can make a sound. */
 export type SoundName =
-  | 'shot' | 'launch' | 'explode' | 'hit' | 'hurt' | 'kill' | 'death' | 'droneDown'
+  | 'shot' | 'lastRounds' | 'dry' | 'reload' | 'swap' | 'launch' | 'explode' | 'hit' | 'hurt' | 'kill' | 'death' | 'droneDown'
   | 'suitDrop' | 'suitBreak' | 'ability' | 'jump' | 'airJump' | 'wallKick' | 'land' | 'slide' | 'dash' | 'pad' | 'wallRun' | 'climb' | 'takeoff' | 'cut' | 'spent' | 'slam' | 'refused'
+  | 'lock' | 'shed'
   | 'round' | 'win' | 'lose' | 'click' | 'hover';
 
 export interface SoundOptions {
@@ -19,7 +20,13 @@ export interface SoundOptions {
   at?: THREE.Vector3;
   /** which weapon (by name), projectile kind or suit */
   kind?: string | number;
+  /** part of a replay, heard from its camera */
+  past?: boolean;
 }
+
+/** While a replay runs: where it is heard from, and how fast it goes. The fight meanwhile is turned well down. */
+let replay: (Ear & { speed: number }) | undefined;
+export const hearReplay = (from?: typeof replay) => void (replay = from);
 
 let mixer: Mixer | undefined;
 let music: Music | undefined;
@@ -72,7 +79,7 @@ const awake = () => mixer && (!(mixer.ctx instanceof AudioContext) || mixer.ctx.
 const slider = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(2, v)) : 1);
 
 /** The same moment again within this many seconds is one sound: a shotgun hitting with nine pellets is one hit. */
-const GAP: Partial<Record<SoundName, number>> = { hit: 0.04, hurt: 0.06, hover: 0.04, ability: 0.3, dash: 0.15, suitDrop: 0.1, suitBreak: 0.1 };
+const GAP: Partial<Record<SoundName, number>> = { hit: 0.04, hurt: 0.06, hover: 0.04, ability: 0.3, dash: 0.15, suitDrop: 0.1, suitBreak: 0.1, lock: 0.02 };
 const recent: { key: string; at?: THREE.Vector3; t: number }[] = [];
 
 function repeated(name: SoundName, kind: SoundOptions['kind'], at?: THREE.Vector3) {
@@ -90,11 +97,19 @@ function repeated(name: SoundName, kind: SoundOptions['kind'], at?: THREE.Vector
 export function choose(name: SoundName, kind?: string | number, mine = true): [id: string, rate: number] {
   const size = bulk(me.suit);
   switch (name) {
+    case 'lastRounds':
+      // Higher as they run out
+      return [name, 1.5 - 0.08 * Number(kind)];
+    case 'reload':
+      return [`reload:${kind}`, mine && size === 2 ? 0.72 : mine && size === 1 ? 0.86 : 1];
     case 'jump':
       return [`jump:${Math.min(1, size)}`, size === 2 ? 0.75 : 1];
     case 'land':
       return [`land:${size}`, 1];
+    case 'hit':
+      return [kind ? 'hit:back' : 'hit', 1];
     case 'hurt':
+      if (kind) return ['hurt:back', 1];
       return [me.suit === 'marine' ? 'hurt:body' : 'hurt:suit', size === 2 ? 0.8 : 1];
     case 'death':
       return [mine ? 'death:me' : 'death:other', 1];
@@ -110,7 +125,7 @@ export function choose(name: SoundName, kind?: string | number, mine = true): [i
   return [RECIPES[name] ? name : `${name}:default`, 1];
 }
 
-export function play(name: SoundName, { at, kind }: SoundOptions = {}) {
+export function play(name: SoundName, { at, kind, past }: SoundOptions = {}) {
   if (!mixer || !awake() || !slider(settings.vol)) return;
   try {
     // A round won by others means nothing to someone still on the start screen
@@ -125,8 +140,9 @@ export function play(name: SoundName, { at, kind }: SoundOptions = {}) {
     const { group, tuned } = RECIPES[id];
     const loose = group === 'shot' || group === 'boom' || group === 'body' || name === 'hurt' ? 0.045 : 0;
     const rate = base * (tuned ? 2 ** (music!.key / 12) : 1 + (Math.random() * 2 - 1) * loose);
-    const gain = (name === 'land' ? landForce() : 1) * (loose ? 0.92 + Math.random() * 0.16 : 1);
-    const voice = mixer.play(id, { at, gain, rate });
+    const under = replay && !past && group !== 'ui' && group !== 'alert' ? 0.15 : 1;
+    const gain = (name === 'land' ? landForce() : 1) * (loose ? 0.92 + Math.random() * 0.16 : 1) * under;
+    const voice = mixer.play(id, { at, gain, rate: past ? rate * (0.45 + 0.55 * replay!.speed) : rate, ear: past ? replay : undefined });
     if (name === 'slide') slideVoice(voice);
     if (voice) stir(name, voice.level);
   } catch {
@@ -156,7 +172,7 @@ export function updateSound(dt: number) {
     const loud = slider(settings.music);
     const menu = !S.locked;
     // A paused solo game keeps its music; thrusters, rockets and the core fall quiet
-    if (effects && !S.paused) {
+    if (effects && !S.paused && !replay) {
       updateOthers(mixer, dt, play);
       updateMine(mixer, dt);
     }

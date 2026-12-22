@@ -1,8 +1,9 @@
 /** Everything drawn over the game in HTML. */
-import { SUITS, CALLABLE, KIT_INFO } from './suits.ts';
+import { SUITS, CALLABLE, KIT_INFO, PIERCER } from './suits.ts';
 import { inCore } from './world.ts';
 import { me, nameOf, standings, rules, S } from './state.ts';
-import { weaponsLocked, coreContested } from './combat.ts';
+import { weaponsLocked, coreContested, enemySuits } from './combat.ts';
+import { gunOf, lastRounds, roundsIn } from './ammo.ts';
 import { play } from './sound.ts';
 import { el } from './dom.ts';
 import { keyFor, keyName } from './input.ts';
@@ -63,11 +64,26 @@ export function toast(text: string) {
 
 export let hitTimer = 0;
 
-export function hitmarker() {
+/** `back` marks a hit on a suit's weak spot. */
+export function hitmarker(back = false) {
+  el.hit.classList.toggle('back', back);
   el.hit.classList.add('on');
   clearTimeout(hitTimer);
-  hitTimer = window.setTimeout(() => el.hit.classList.remove('on'), 60);
-  play('hit');
+  hitTimer = window.setTimeout(() => el.hit.classList.remove('on'), back ? 220 : 60);
+  play('hit', back ? { kind: 'back' } : {});
+}
+
+let backTimer = 0;
+/** This player's suit was hit from behind. */
+export function warnBack() {
+  el.backHit.classList.add('on');
+  el.hurtDir.classList.add('back');
+  clearTimeout(backTimer);
+  backTimer = window.setTimeout(() => {
+    el.backHit.classList.remove('on');
+    el.hurtDir.classList.remove('back');
+  }, 700);
+  play('hurt', { kind: 'back' });
 }
 
 export function feed(text: string) {
@@ -105,7 +121,7 @@ export function drawMatch() {
   const inGame = rows.filter((r) => r.deployed);
   const people = inGame.filter((r) => !r.bot);
   const foot = document.createElement('p');
-  const mine = me.ready === S.match.n ? 'Waiting for the others' : 'Press R for a rematch';
+  const mine = me.ready === S.match.n ? 'Waiting for the others' : `Press ${key('KeyR')} for a rematch`;
   foot.textContent = `${mine}${people.length > 1 ? ` · ${people.filter((r) => r.ready).length} of ${people.length} ready` : ''} · next round in ${Math.ceil(S.match.left)}s`;
   el.results.replaceChildren(
     title,
@@ -147,7 +163,21 @@ export function drawHud() {
   const suited = me.suit !== 'marine';
   el.suitname.textContent = def.name.toUpperCase();
   el.suitname.style.color = suited ? '#' + def.color.toString(16).padStart(6, '0') : '';
-  el.weapon.textContent = def.weapon.name;
+  const gun = gunOf(me);
+  const left = roundsIn(me);
+  const busy = me.reloadT < 1;
+  const few = !busy && (left === 0 || lastRounds(left - 1, gun) > 0);
+  el.weapon.textContent = gun.name;
+  el.ammo.textContent = String(left);
+  el.mag.textContent = ` / ${gun.mag}`;
+  el.arms.classList.toggle('few', few);
+  el.swap.hidden = suited;
+  el.keyQ.textContent = key('KeyQ');
+  el.other.textContent = me.held ? SUITS.marine.weapon.name : PIERCER.name;
+  // By the crosshair, where the eyes are: a bar while reloading, the count when it runs low
+  el.reload.classList.toggle('on', busy);
+  el.reload.style.setProperty('--k', String(me.reloadT));
+  el.low.textContent = few && gun.mag > 1 && !me.dead ? String(left) : '';
   el.keyE.textContent = key('KeyE');
   el.hint.textContent = `Hold ${key('F1')} for what these do. Esc for the menu.`;
   const skill = (node: HTMLElement, name: string, cd: number) => {
@@ -163,14 +193,16 @@ export function drawHud() {
   el.chargeLabel.textContent = suited
     ? me.ejectT > 0
       ? 'Ejecting…'
-      : `Suit active. Hold ${key('KeyX')} to scrap it`
+      : `${me.charge ? `Next suit ${Math.floor(me.charge)}%` : 'Break suits to charge the next one'}. Hold ${key('KeyX')} to scrap this one`
     : me.charge >= 100
       ? `Suit ready. Press 1 to ${CALLABLE.length}`
       : inCore(me.pos) && !me.dead
         ? coreContested()
           ? 'Core contested. Clear them out'
           : `Core charging your suit: ${Math.floor(me.charge)}%`
-      : `Suit charge ${Math.floor(me.charge)}%. Get kills or hold the core`;
+        : enemySuits()[0]
+          ? `Enemy suit out. Charging faster: ${Math.floor(me.charge)}%`
+          : `Suit charge ${Math.floor(me.charge)}%. Get kills or hold the core`;
   el.suits.classList.toggle('ready', !suited && me.charge >= 100);
   el.suits.classList.toggle('suited', suited);
   el.dead.classList.toggle('on', me.dead && me.deployed && S.match.phase !== 'end');

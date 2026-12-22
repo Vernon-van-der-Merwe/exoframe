@@ -13,6 +13,9 @@
       <div id="match"></div>
       <div id="crosshair"></div>
       <div id="hitmark"></div>
+      <div id="reload"></div>
+      <div id="low"></div>
+      <div id="backhit">HIT FROM BEHIND</div>
       <div id="toast"></div>
       <div id="room"></div>
       <div id="side">
@@ -24,8 +27,9 @@
         <div class="bar armor"><i id="armor"></i></div>
         <div class="bar hp"><i id="hp"></i></div>
         <div class="bar energy"><i id="energy"></i></div>
-        <div id="weapon"></div>
+        <div id="arms"><span id="weapon"></span><b id="ammo"></b><span id="mag"></span></div>
         <div id="skills">
+          <div class="skill" id="swap"><kbd id="keyQ">Q</kbd><span id="other"></span></div>
           <div class="skill"><kbd>RMB</kbd><span id="sk2"></span></div>
           <div class="skill"><kbd id="keyE">E</kbd><span id="skE"></span></div>
         </div>
@@ -39,6 +43,13 @@
       <div id="info"></div>
       <div id="dead">YOU DIED<small id="deadby"></small></div>
       <div id="results"></div>
+      <div id="replay">
+        <div id="replaytag">Replay</div>
+        <div id="replaycross"></div>
+        <div id="replaymark"></div>
+        <div id="replaycard"><small id="replaylabel"></small><b id="replayname"></b><span id="replaywhat"></span><div id="replayleft"></div></div>
+        <div id="replayhint"></div>
+      </div>
     </div>
 
     <div id="menu">
@@ -136,6 +147,7 @@
           <label class="row">Camera motion <input id="motion" type="range" min="0" max="1" step="0.05" /><output></output></label>
           <label class="row">Graphics quality <span class="pick"><select id="graphics"><option value="auto">Automatic</option><option value="low">Low</option><option value="high">High</option></select></span></label>
           <p>Automatic draws less when your computer can't keep up with the mouse.</p>
+          <label class="row">Replay after you die <input id="replays" type="checkbox" /></label>
         </div>
         <footer>
           <button class="plate dim" data-do="back">Done</button>
@@ -148,7 +160,7 @@
         <div class="cols">
           <div>
             <h2>The idea</h2>
-            <p>You start on foot. Kills fill your suit charge. So does standing alone in the <b>core</b>, under the beam of light. Green pads launch you up and across.</p>
+            <p>You start on foot. Kills fill your suit charge. So does standing alone in the <b>core</b>, under the beam of light. It fills much faster while an enemy wears a suit, and breaking one gives you half of your own. Green pads launch you up and across.</p>
             <p>At full charge, press <b id="suitkeys"></b> to call a suit. It takes the damage until its armor is gone, then you are back on foot.</p>
             <p id="goal"></p>
             <h2>Suits</h2>
