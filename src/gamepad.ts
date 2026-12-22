@@ -6,7 +6,7 @@ import { turnPace } from './aim.ts';
 import { roundsIn } from './ammo.ts';
 import { weaponsLocked } from './combat.ts';
 import { el } from './dom.ts';
-import { inOrder, NAMES, printedOn, readPad, trim, watchAxes, type Pressed, type Printed, type Seen } from './gamepad-map.ts';
+import { inOrder, NAMES, printedOn, readPad, runStick, trim, watchAxes, type Pressed, type Printed, type Seen } from './gamepad-map.ts';
 import { showInfo, span, toast } from './hud.ts';
 import { input, keys } from './input.ts';
 import { back, say } from './menu.ts';
@@ -136,7 +136,7 @@ const TURN = 3.9;
 const NOD = 2.5;
 
 function play(dt: number) {
-  const [mx, my, far] = trim(now!.left, 0.16);
+  const [mx, my, far] = runStick(now!.left);
   const [lx, ly] = trim(now!.right, 0.12, 1.9);
   const down = (action: string) => isDown(place(action));
   const hit = (action: string) => pressed(place(action));

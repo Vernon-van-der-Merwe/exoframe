@@ -376,7 +376,7 @@ test('edges, corners and lintels that are only just in the way do not stop anyon
   assert.ok(top < 1.8, String(top));
 });
 
-test('nothing pressed is lost: slide held on the way down, jump pressed with a dash, a stick just short of its edge', () => {
+test('nothing pressed is lost: slide held on the way down, jump pressed with a dash', () => {
   yard();
   const b = body('marine', 0, 1.7, 0);
   b.vel.z = -12;
@@ -387,13 +387,6 @@ test('nothing pressed is lost: slide held on the way down, jump pressed with a d
     assert.ok(seen.includes('dash') && seen.includes('jump'), `${suit}: ${seen}`);
     assert.ok(play(body(suit, 0, 20), 60, 0.6, run(0, -1, false), { burst: [0.2], jump: [0.2] }).includes('takeoff'), suit);
   }
-  const stick = (far: number) => {
-    const a = body('marine', 0, 30, 0);
-    a.vel.z = -18;
-    play(a, 60, 0.5, (c) => (run(0, -1)(c), c.wish.multiplyScalar(far)));
-    return flat(a);
-  };
-  assert.ok(stick(0.9) > 17 && stick(0.5) < 10);
 });
 
 test('suits fly on along a roof or a wall they push against, and over an edge their feet almost cleared', () => {

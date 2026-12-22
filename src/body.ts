@@ -155,8 +155,8 @@ export function steer(v: THREE.Vector3, wish: THREE.Vector3, top: number, push: 
     v.z *= k;
     return;
   }
-  // Asking for much less than full speed is asking to slow down. A stick a little short of its edge is not
-  const most = Math.max(top * want, speed - (want < 0.75 ? push : bleed) * h);
+  // Asking for less than full speed is asking to slow down
+  const most = Math.max(top * want, speed - (want < 0.99 ? push : bleed) * h);
   const tx = (wish.x / want) * most - v.x;
   const tz = (wish.z / want) * most - v.z;
   const far = Math.hypot(tx, tz);
