@@ -26,8 +26,12 @@ try {
     window.pretend = (v) => (move = v);
   });
   const rows = [];
+  let sheets = 0;
+  // Chrome hangs up when it is sent about a hundred pictures at once
+  const save = () => rows.length && sheet(p, rows.splice(0), `${folder}/hands-${++sheets}.png`);
   for (const what of list) {
     const suit = SUITS.indexOf(what);
+    if (suit >= 0 || rows.length > 30) await save();
     await p.evaluate(() => {
       pretend(undefined);
       Object.assign(exo.me, { held: 0, ammo: { Carbine: 32, Piercer: 1 }, reloadT: 1, pitch: 0, slideT: 0, charge: 100, protT: 0, cdE: 0, hp: 100 });
@@ -69,7 +73,7 @@ try {
       await sheet(p, rows.splice(0), `${folder}/hands-${what}.png`);
     }
   }
-  if (rows.length) await sheet(p, rows, `${folder}/hands.png`);
+  await save();
 } catch (e) {
   console.log('FAILED', e.message);
   process.exitCode = 1;
