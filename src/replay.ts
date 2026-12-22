@@ -235,10 +235,8 @@ interface Show {
   aim: Aim;
   ear: { pos: THREE.Vector3; yaw: number; speed: number };
 }
-let show: Show | undefined;
-
-/** Whether a replay fills the screen. */
-export const replaying = () => !!show;
+/** The replay on the screen, if there is one. */
+export let show: Show | undefined;
 
 function begin(from: Tape, kill: Kill, final: boolean) {
   set ??= build();

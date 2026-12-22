@@ -380,12 +380,12 @@ export function pickMoment(tape: Tape, killer: string, victim: string, died: num
     if (e.kind === 'shot' && killer !== victim) {
       for (let i = 1; i < e.size / 3; i++) {
         const p = point(e, i);
-        const [late, off] = delayFor(tape, victim, e.t, p, 0.5);
+        const [late, off] = delayFor(tape, victim, e.t, p, 0.8);
         if (off < 0.5) offer({ ...none, t: e.t, how: 'shot', weapon: e.what, p, late }, off);
       }
     } else if (e.kind === 'blast' || e.kind === 'slam') {
       const p = point(e);
-      const [late, off] = delayFor(tape, victim, e.t, p, killer === victim ? 0 : 0.3);
+      const [late, off] = delayFor(tape, victim, e.t, p, killer === victim ? 0 : 0.6);
       const reach = e.kind === 'slam' ? 7 : (PROJ[e.n] ?? PROJ[0]).splash * 1.1;
       if (off > reach) continue;
       const flight = e.kind === 'blast' ? flights.find((f) => f.t1 === e.t && f.by === e.by && f.p.distanceTo(p) < 0.01) : undefined;

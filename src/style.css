@@ -95,10 +95,10 @@ kbd { font: 600 13px/1.4 var(--display); }
 /* A replay: the picture sits in a film strip, so it is never taken for the game itself */
 #replay { position: absolute; inset: 0; display: none; box-shadow: inset 0 64px 0 rgba(8,11,17,.86), inset 0 -92px 0 rgba(8,11,17,.86); }
 .replay #replay { display: block; }
-.replay :is(#crosshair, #hitmark, #reload, #low, #toast, #status, #suits, #dead, #results, #hurt, #hurtdir, #room, #info) { display: none !important; }
+.replay :is(#score, #match, #crosshair, #hitmark, #reload, #low, #toast, #status, #suits, #dead, #results, #hurt, #hurtdir, #room, #info) { display: none !important; }
 .in-menu #replay { display: none; }
 #replaytag { position: absolute; left: 24px; top: 17px; font: 700 22px var(--display); color: var(--amber); }
-#replaytag::before { content: ''; display: inline-block; width: 0; height: 0; margin-right: 10px; border: solid transparent; border-width: 9px 13px 9px 0; border-right-color: var(--amber); filter: drop-shadow(12px 0 0 var(--amber)); }
+#replaytag::before { content: ''; display: inline-block; width: 0; height: 0; margin-right: 23px; border: solid transparent; border-width: 9px 13px 9px 0; border-right-color: var(--amber); filter: drop-shadow(12px 0 0 var(--amber)); }
 #replaycross { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px rgba(0,0,0,.5); }
 #replaycross::after { content: ''; position: absolute; inset: -11px; border: 2px solid #ff5a5a; border-radius: 50%; opacity: 0; transition: opacity .25s; }
 #replaycross.hit::after { opacity: 1; transition: none; }
