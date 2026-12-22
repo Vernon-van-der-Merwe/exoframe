@@ -2,28 +2,32 @@
 // Used by sounds.html (to listen) and sound.mjs (to measure).
 import * as THREE from 'three';
 import { me, remotes, rockets, S, settings } from '/src/state.ts';
-import { boxes, current } from '/src/world.ts';
+import { loadMap } from '/src/world.ts';
+import { MAPS } from '/src/maps/index.ts';
 import { play, updateSound } from '/src/sound.ts';
 import { SLUG, SUITS } from '/src/suits.ts';
 
 export const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
+// The core is kept out of the way unless a scene asks for it
+const core = { x: 500, z: 500, half: 3, floor: 0, top: 6, spots: [] };
+MAPS.push({ ...MAPS[0], id: 'stage', boxes: [], pads: [], core });
+
 /** An empty arena with the player in the middle, facing north (-z). */
 export function reset() {
-  boxes.length = 0;
+  wall(false);
   remotes.clear();
   rockets.length = 0;
-  Object.assign(me, { dead: false, deployed: true, suit: 'marine', hp: 100, armor: 0, charge: 0, yaw: 0, grounded: true, thrusting: false, cloakT: 0, slideT: 0, dashT: 0 });
+  Object.assign(me, { dead: false, deployed: true, suit: 'marine', hp: 100, armor: 0, charge: 0, yaw: 0, grounded: true, thrusting: false, cloakT: 0, slideT: 0, dashT: 0, flying: false, suitT: 1, move: 'none' });
   me.pos.set(0, 0, 0);
   me.vel.set(0, 0, 0);
   S.locked = true;
-  // The core is kept out of the way unless a scene asks for it
-  Object.assign(current.core, { x: 500, z: 500, half: 3, floor: 0, top: 6 });
+  Object.assign(core, { x: 500, z: 500, half: 3, floor: 0, top: 6 });
 }
 
 export function wall(on) {
-  boxes.length = 0;
-  if (on) boxes.push({ min: v3(-60, 0, -5), max: v3(60, 12, -4), color: 0, glow: 0 });
+  MAPS.at(-1).boxes = on ? [{ min: [-60, 0, -5], max: [60, 12, -4], color: 0, glow: 0 }] : [];
+  loadMap('stage');
 }
 
 export function fighter(id, suit) {
@@ -74,7 +78,7 @@ export const SCENES = {
   'You are cloaked': () => (Object.assign(me, { suit: 'wraith', cloakT: 99 }), () => {}),
   'Low health': () => (t) => (me.hp = Math.max(4, 34 - (t % 12) * 2.8)),
   'You hold the core (contested at the end)': () => {
-    Object.assign(current.core, { x: 0, z: 0 });
+    Object.assign(core, { x: 0, z: 0 });
     const r = fighter('rival', 'marine');
     return (t) => {
       const c = t % 16;
