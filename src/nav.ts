@@ -322,7 +322,9 @@ function grid(size: Size, flies: boolean) {
   /** Whether someone at this place, on the ground or in the air, can get out under the open sky. */
   function outside(p: THREE.Vector3) {
     if (built !== current.id) build();
-    if (rayWorld(p.clone().setY(p.y + 1), new THREE.Vector3(0, 1, 0)) === Infinity) return true;
+    // All of the body, or a gap in a roof too narrow to leave by would count as open sky
+    const r = size.half;
+    if (!boxes.some((b) => b.max.y > p.y + 1 && p.x + r > b.min.x && p.x - r < b.max.x && p.z + r > b.min.z && p.z - r < b.max.z)) return true;
     // Under something: there has to be a way out from the ground right below, on this side of any wall
     const x = Math.round(p.x);
     const z = Math.round(p.z);

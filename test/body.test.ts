@@ -286,9 +286,9 @@ test('armour comes with the pieces, momentum stays, and flight works the moment 
     c.jump = i === 60;
     if (suitUp(b, 1 / 60)) done = i;
     stepBody(b, c, 1 / 60);
-    if (i === 36) assert.ok(Math.abs(b.armor - 60) < 5 && flat(b) > 12, `${b.armor} armour at ${flat(b)} m/s`);
+    if (i === 36) assert.ok(Math.abs(b.armor / SUITS.kestrel.armor - 0.5) < 0.05 && flat(b) > 12, `${b.armor} armour at ${flat(b)} m/s`);
   }
-  assert.ok(done && b.flying && Math.round(b.armor) === 120);
+  assert.ok(done && b.flying && Math.round(b.armor) === SUITS.kestrel.armor);
 });
 
 test('a suit only goes where it fits, and never into a wall', () => {

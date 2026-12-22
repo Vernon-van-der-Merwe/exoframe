@@ -96,12 +96,18 @@ interface Bot extends Body, Arms {
   goal: THREE.Vector3;
   goalUntil: number;
   target: string;
+  /** who it saw last, and when */
+  foe: string;
+  /** the part of its target it can see, as a share of the height */
+  aimPart: number;
+  sawAt: number;
   thinkAt: number;
   reactAt: number;
   lastSeen: THREE.Vector3;
   huntUntil: number;
   strafe: number;
   strafeAt: number;
+  peekAt: number;
   burstEnd: number;
   restEnd: number;
   /** running for cover from a suit, and when it next looks for some */
@@ -151,6 +157,8 @@ function goals() {
     indoors: all.filter((p) => !mechFits(p)), outdoors: all.filter(mechFits), perches: spots(current.perches).filter(mechFits),
   });
 }
+/** Where bots look for someone: the middle, the head and the legs, as shares of the height. */
+const PARTS = [0.6, 0.92, 0.25];
 const pick = <T>(list: T[]) => list[Math.floor(Math.random() * list.length)];
 
 export class Bots {
@@ -308,8 +316,8 @@ export class Bots {
       goal: v(), lastSeen: v(), via: v(), viaUntil: 0, stuckPos: v(),
       yaw: 0, pitch: 0, hp: 100, charge: 0, k: 0, d: 0,
       dead: false, respawnAt: 0, protT: 0, hurtAt: -99, attacker: '',
-      path: [], repathAt: 0, goalUntil: 0, target: '', thinkAt: 0, reactAt: 0, huntUntil: 0,
-      strafe: 1, strafeAt: 0, burstEnd: 0, restEnd: 0, hiding: false, coverAt: 0, nextShot: 0, cd2: 0, cdE: 0, fortT: 0, cloakT: 0,
+      path: [], repathAt: 0, goalUntil: 0, target: '', foe: '', sawAt: -9, aimPart: 0.6, thinkAt: 0, reactAt: 0, huntUntil: 0,
+      strafe: 1, strafeAt: 0, peekAt: 0, burstEnd: 0, restEnd: 0, hiding: false, coverAt: 0, nextShot: 0, cd2: 0, cdE: 0, fortT: 0, cloakT: 0,
       salvo: 0, salvoNext: 0, errYaw: 0, errPitch: 0, errAt: 0, suitAt: 0, flight: 'down', flyTo: 0, flyAt: 0, burstAt: 0, hopAt: 0, stuckAt: 0,
     };
   }
@@ -392,7 +400,7 @@ export class Bots {
     let elevation = 0;
     if (target) {
       const dx = target.pos.x - eye.x;
-      const dy = target.pos.y + SIZES[target.suit].height * 0.6 - eye.y;
+      const dy = target.pos.y + SIZES[target.suit].height * b.aimPart - eye.y;
       const dz = target.pos.z - eye.z;
       const flat = Math.hypot(dx, dz);
       dist = Math.hypot(flat, dy);
@@ -432,6 +440,14 @@ export class Bots {
       const dz = (target.pos.z - b.pos.z) / (dist || 1);
       const push = dist < want * 0.6 ? -0.7 : dist > want ? 0.7 : 0;
       wish.set(-dz * b.strafe + dx * push, 0, dx * b.strafe + dz * push).normalize();
+      // Turn back before a strafe goes behind a wall
+      if (b.suit !== 'marine' && b.grounded && now >= b.peekAt) {
+        b.peekAt = now + 0.25;
+        const there = eye.clone().addScaledVector(wish, 2.2);
+        const way = target.pos.clone().setY(target.pos.y + SIZES[target.suit].height * 0.6).sub(there);
+        const far = way.length();
+        if (rayWorld(there, way.divideScalar(far)) < far) b.strafe *= -1;
+      }
       // Get off someone else's heavy ground; stay on your own and let them come
       const mine = fields.find((f) => f.owner === b.id);
       if (heavy) wish.multiplyScalar(0.4).add(b.pos.clone().sub(heavy.p).setY(0).normalize()).normalize();
@@ -720,23 +736,40 @@ export class Bots {
     const d = new THREE.Vector3();
     for (const a of actors) {
       if (!this.fighting || a.id === b.id || a.dead || a.protected) continue;
-      d.copy(a.pos).setY(a.pos.y + SIZES[a.suit].height * 0.6).sub(eye);
-      const dist = d.length();
+      const dist = d.copy(a.pos).setY(a.pos.y + SIZES[a.suit].height * 0.6).distanceTo(eye);
       if (dist > 75 || (a.cloaked && dist > 6)) continue;
-      if (rayWorld(eye, d.divideScalar(dist || 1)) < dist) continue;
+      const part = PARTS.find((h) => {
+        d.copy(a.pos).setY(a.pos.y + SIZES[a.suit].height * h).sub(eye);
+        const far = d.length();
+        return rayWorld(eye, d.divideScalar(far || 1)) >= far;
+      });
+      if (!part) continue;
       // Suits look for suits
       const equal = b.suit !== 'marine' && a.suit !== 'marine' ? 20 : 0;
-      const score = dist - equal - (a.id === b.target ? 8 : 0) - (a.id === b.attacker ? 10 : 0);
+      const open = a.suit !== 'marine' && isBehind(a.yaw, a.pos, b.pos) ? 12 : 0;
+      const score = dist - equal - open - (a.id === b.target ? 8 : 0) - (a.id === b.attacker ? 10 : 0);
       if (score < bestScore) {
         bestScore = score;
         best = a.id;
+        b.aimPart = part;
       }
     }
-    if (best && best !== b.target) b.reactAt = this.now + SKILL[this.level].react * rand(0.7, 1.3);
+    // Someone who was only out of sight for a moment is no surprise
+    const known = best === b.foe && this.now - b.sawAt < 2.5;
+    if (best && best !== b.target) b.reactAt = this.now + SKILL[this.level].react * rand(0.7, 1.3) * (known ? 0.25 : 1);
     b.target = best;
     if (best) {
+      b.foe = best;
+      b.sawAt = this.now;
       b.lastSeen.copy(actors.find((a) => a.id === best)!.pos);
       b.huntUntil = this.now + 6;
+    } else if (b.suit !== 'marine') {
+      // Suits hear each other through a wall or two
+      const near = actors.find((a) => this.fighting && a.id !== b.id && !a.dead && !a.cloaked && a.suit !== 'marine' && a.pos.distanceTo(b.pos) < 30);
+      if (near) {
+        b.lastSeen.copy(near.pos);
+        b.huntUntil = this.now + 2;
+      }
     }
   }
 
@@ -803,8 +836,21 @@ export class Bots {
     const arrived = Math.hypot(b.goal.x - b.pos.x, b.goal.z - b.pos.z) < 1.5;
     const holding = arrived && b.suit === 'marine' && inCore(b.pos) && b.charge < 100;
     if (this.now < b.goalUntil && (!arrived || holding)) return;
-    const { all, core, outdoors, perches } = goals();
-    b.goal.copy(pick(b.suit === 'marine' ? (Math.random() < 0.75 ? core : all) : b.suit !== 'bastion' && perches.length && Math.random() < 0.4 ? perches : outdoors));
+    const { all, core, indoors, outdoors, perches } = goals();
+    // Suits are seen and heard from far off, so they go looking for each other
+    const others = this.world.actors().filter((a) => a.id !== b.id && !a.dead && !a.cloaked && a.suit !== 'marine');
+    if (b.suit !== 'marine' && others.length && outdoors.length && Math.random() < 0.8) {
+      const near = others.reduce((x, y) => (y.pos.distanceTo(b.pos) < x.pos.distanceTo(b.pos) ? y : x)).pos;
+      b.goal.copy(outdoors.reduce((x, y) => (y.distanceTo(near) < x.distanceTo(near) ? y : x)));
+      b.goalUntil = this.now + 4;
+      b.repathAt = 0;
+      return;
+    }
+    // With nearly everyone else in a suit, one of its own comes soon: wait for it indoors, not out in the open core
+    const enemies = this.world.actors().filter((a) => a.id !== b.id);
+    const shy = b.suit === 'marine' && b.charge < 100 && indoors.length > 0 && enemies.filter((a) => a.suit !== 'marine').length > enemies.length * 0.7;
+    if (shy) b.goal.copy([pick(indoors), pick(indoors), pick(indoors)].reduce((x, y) => (y.distanceTo(b.pos) < x.distanceTo(b.pos) ? y : x)));
+    else b.goal.copy(pick(b.suit === 'marine' ? (Math.random() < 0.75 ? core : all) : b.suit !== 'bastion' && perches.length && Math.random() < 0.4 ? perches : outdoors));
     b.goalUntil = this.now + 14;
     b.repathAt = 0;
   }
