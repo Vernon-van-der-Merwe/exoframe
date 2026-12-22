@@ -56,7 +56,7 @@
       const a = buildAvatar(suit, TINTS[SUIT_ORDER.indexOf(suit)]);
       if (outline) addOutline(a, TINTS[SUIT_ORDER.indexOf(suit)]);
       const [r, u, f] = P.v ?? [0, 0, 0];
-      const who = { pos: new THREE.Vector3(), yaw: 0, pitch: P.pitch ?? 0, thrusting: !!P.thrust, grounded: !P.air, slideT: P.slide ? 1 : 0 };
+      const who = { pos: new THREE.Vector3(), yaw: 0, pitch: P.pitch ?? 0, thrusting: !!P.thrust, grounded: !P.air, slideT: P.slide ? 1 : 0, move: P.move ?? 'none' };
       const dt = 1 / 60;
       let t = 0;
       const step = () => {

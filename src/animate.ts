@@ -1,6 +1,7 @@
 /** Brings characters to life from what everyone already knows about a fighter: where they are, where they look and whether they fly. */
 import * as THREE from 'three';
 import type { Rig, V3 } from './rig.ts';
+import type { Move } from './moves.ts';
 
 export interface Mover {
   pos: THREE.Vector3;
@@ -10,6 +11,7 @@ export interface Mover {
   grounded: boolean;
   /** seconds of slide left, or 0 */
   slideT: number;
+  move: Move;
 }
 
 const X = new THREE.Vector3(1, 0, 0);

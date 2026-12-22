@@ -1,5 +1,6 @@
 /** Playroom connection and messages between players. */
 import { SUIT_ORDER } from './suits.ts';
+import { MOVES } from './moves.ts';
 import { insertCoin, onPlayerJoin, myPlayer, RPC, getRoomCode, getState, setState, type PlayerState } from 'playroomkit';
 import { me, type Shared, myShared, arr, vec, remotes, S } from './state.ts';
 import { fx } from './scene.ts';
@@ -161,6 +162,7 @@ export function sync() {
       (me.dead ? 1 : 0) | (me.thrusting ? 2 : 0) | (me.fortT > 0 || me.protT > 0 ? 4 : 0) | (me.cloakT > 0 ? 8 : 0) | (me.protT > 0 ? 16 : 0) | (me.grounded ? 32 : 0) | (me.slideT > 0 ? 64 : 0),
       // Changes every second, so someone standing still is sent again too
       Math.floor(S.now),
+      MOVES.indexOf(me.move),
     ],
     false,
   );

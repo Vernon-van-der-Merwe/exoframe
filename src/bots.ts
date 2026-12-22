@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CALLABLE, PROJ, SLUG, SUITS, SUIT_ORDER, type SuitId, type Weapon } from './suits.ts';
 import { GRAVITY, current, inCore, launch, moveAndCollide, padAt, pickSpawn, rayWorld, STEP_UP } from './world.ts';
+import { MOVES } from './moves.ts';
 import { findPath } from './nav.ts';
 import { FIELD, fields, groundBelow, heavyAt, pelletDir } from './rules.ts';
 
@@ -188,6 +189,9 @@ export class Bots {
           (b.cloakT > 0 ? 8 : 0) |
           (b.protT > 0 ? 16 : 0) |
           (b.grounded ? 32 : 0),
+        // People count seconds here, to show they are still connected
+        0,
+        MOVES.indexOf(b.ride > 0 ? 'ride' : 'none'),
       ],
       k: b.k,
       d: b.d,

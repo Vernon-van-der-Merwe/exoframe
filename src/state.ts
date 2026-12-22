@@ -1,6 +1,7 @@
 /** Shared game state: the local player, everyone else, settings and the round. */
 import * as THREE from 'three';
 import { type SuitId } from './suits.ts';
+import { type Move } from './moves.ts';
 import { DEFAULT_RULES, newMatch, type Rules } from './match.ts';
 
 export const DEFAULTS = {
@@ -72,6 +73,7 @@ export const me = {
   /** how long X has been held to eject from the suit */
   ejectT: 0,
   thrusting: false,
+  move: 'none' as Move,
   nextShot: 0,
   dead: false,
   respawnAt: 0,
@@ -109,6 +111,7 @@ export interface Remote {
   grounded: boolean;
   /** above 0 while sliding */
   slideT: number;
+  move: Move;
   dead: boolean;
   seen: boolean;
   protected: boolean;

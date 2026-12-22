@@ -4,6 +4,7 @@ import { SUITS, SUIT_ORDER } from './suits.ts';
 import { current } from './world.ts';
 import { buildAvatar, disposeAvatar, setFlames, makeShield, makeField, addOutline } from './models.ts';
 import { animateAvatar } from './animate.ts';
+import { MOVES } from './moves.ts';
 import { FIELD, fields, type Field } from './rules.ts';
 import { type Remote, type Drone, remotes, S } from './state.ts';
 import { scene, fx } from './scene.ts';
@@ -69,6 +70,7 @@ export function addFighter(id: string, name: string, color: number, bot: boolean
     thrusting: false,
     grounded: true,
     slideT: 0,
+    move: 'none',
     dead: true,
     seen: false,
     protected: false,
@@ -120,6 +122,7 @@ export function updateRemotes(dt: number) {
     r.thrusting = (s[6] & 2) === 2;
     r.grounded = (s[6] & 32) === 32;
     r.slideT = s[6] & 64 ? 1 : 0;
+    r.move = MOVES[s[8]] ?? 'none';
     if (!wasDead && r.dead) {
       fx.death(r.pos);
       play('death', { at: r.pos });

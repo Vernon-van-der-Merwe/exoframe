@@ -31,6 +31,7 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 
 - Modules import each other in circles. That is fine inside functions, but top-level code may only use `dom.ts`, `state.ts`, `scene.ts` and data files, or the game fails to start. Type-checking does not catch this; a playtest does.
 - `world`, `nav`, `bots`, `match`, `suits`, `rules` and `maps` also run in Node for the tests: no page access, and relative imports end in `.ts`.
+- What a fighter is doing (dash, wall run, climb) is one name from `src/moves.ts`: `movement.ts` and `bots.ts` set it, `animate.ts` shows it.
 - Two clients must agree: anything others need to see goes through `net.ts` or the position packet in `sync()`.
 - Playroom sends nothing when a shared value is the same as before, so a repeat needs something that changes, such as the time.
 - Everything is original. No names, characters, looks, music or levels from existing games or films. No downloaded assets: models, textures and sound are made in code.

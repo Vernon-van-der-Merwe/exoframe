@@ -35,6 +35,7 @@ export function updateMe(dt: number) {
   flat.set(-sy, 0, -cy);
   right.set(cy, 0, -sy);
   me.thrusting = false;
+  me.move = 'none';
   const isMarine = me.suit === 'marine';
   const heavy = !!heavyAt(me.pos, me.id);
   const gravity = GRAVITY * (heavy ? FIELD.gravity : 1);
@@ -62,11 +63,13 @@ export function updateMe(dt: number) {
   const space = keys.has('Space');
 
   if (ride > 0) {
+    me.move = 'ride';
     me.vel.y -= GRAVITY * dt;
   } else if (me.dashT > 0) {
     me.dashT -= dt;
     me.vel.y = 0;
     me.thrusting = true;
+    me.move = 'dash';
   } else if (me.slideT > 0) {
     // Marine slide: a burst of speed that bleeds off; jumping out of it keeps the momentum
     me.slideT -= dt;
@@ -87,6 +90,7 @@ export function updateMe(dt: number) {
           speed *= def.sprint;
           me.energy -= 16 * dt;
           me.thrusting = true;
+          me.move = 'boost';
         }
       } else if (me.grounded) {
         speed *= def.sprint;
@@ -127,12 +131,14 @@ export function updateMe(dt: number) {
     if (me.suit === 'kestrel' && input.firing && !heavy && !me.grounded && !me.thrusting && me.vel.y < -1.5 && me.energy > 0) {
       me.vel.y = -1.5;
       me.energy -= 14 * dt;
+      me.move = 'hover';
     }
     // The Gyre makes itself light: a slow way down that leaves its weapons free
     if (me.suit === 'gyre' && space && !me.grounded && me.vel.y < -2 && me.energy > 0) {
       me.vel.y = -2;
       me.energy -= 18 * dt;
       floating = true;
+      me.move = 'float';
     }
     // Suits with thrusters fall gently
     if (def.lift && me.vel.y < -9 && !heavy) me.vel.y = -9;
@@ -177,10 +183,12 @@ export function updateMe(dt: number) {
     if (f > 0 && reach > 0 && reach < 2.4) {
       // Mantle: pull up onto a ledge that is within reach
       me.vel.y = Math.max(me.vel.y, 8);
+      me.move = 'climb';
     } else if (me.wallT > 0 && me.vel.y < -1.5) {
       // Wall run: cling for a moment instead of dropping
       me.vel.y = -1.5;
       me.wallT -= dt;
+      me.move = right.x * contact.nx + right.z * contact.nz < 0 ? 'wallRight' : 'wallLeft';
     }
   }
 
