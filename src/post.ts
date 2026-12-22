@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { HALO, markMaterial } from './halo.ts';
 import { noiseTexture } from './textures.ts';
 
 const vertexShader = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`;
@@ -38,15 +39,16 @@ const COMIC = `
 
   vec3 scene(vec2 uv){ return texture2D(src, uv).rgb; }
 
-  float who(vec2 o){ return texture2D(fighters, vUv + o * px).r; }
+  ${HALO}
 
   void main(){
+    float self = smoothstep(.1, .5, who(vec2(0.)).r);
     vec2 q = vUv - .5;
     float away = near / (d(vec2(0.)) + near * .0014);
     float edge = dot(q, q);
 
     // Misprint: grows with distance, towards the edges, and when something hits
-    float slip = (.35 + 1.1 * smoothstep(18., 80., away) + 2.2 * smoothstep(.12, .45, edge) + shake * 7.) * scale;
+    float slip = (.35 + 1.1 * smoothstep(18., 80., away) + 2.2 * smoothstep(.12, .45, edge) + shake * 7.) * scale * (1. - self);
     vec2 off = vec2(slip, slip * .35) * px;
     vec3 c = vec3(scene(vUv + off).r, scene(vUv).g, scene(vUv - off).b);
     c += texture2D(glow, vUv).rgb * bloom;
@@ -72,20 +74,15 @@ const COMIC = `
     // Nothing prints pure black except the ink itself
     c = max(c, vec3(.055, .05, .12));
 
+    vec3 plain = c;
+
     // Hand-drawn outline: slightly wandering, thinner far away
     vec2 wander = (texture2D(noise, vUv * vec2(5., 3.) + floor(time * 8.) * .137).rg - .5) * 1.8 * scale;
     float ink = inkAt(wander, away, max(1., floor((away < 16. ? 1.5 : 1.) * scale + .5)));
     ink *= 1. - .75 * smoothstep(.72, .95, l);
     c = mix(c, vec3(.03, .02, .07), clamp(ink, 0., 1.) * mix(1., .55, smoothstep(60., 160., away)));
 
-    // Fighters stand out like stickers: cleaner colours inside, a pale rim, then ink around that
-    float self = who(vec2(0.));
-    float w = 1.9 * scale, v = w * .71, z = 3.4 * scale;
-    float rim = max(max(max(who(vec2(w, 0.)), who(vec2(-w, 0.))), max(who(vec2(0., w)), who(vec2(0., -w)))), max(max(who(vec2(v, v)), who(vec2(-v, v))), max(who(vec2(v, -v)), who(vec2(-v, -v)))));
-    float outer = max(max(who(vec2(z, 0.)), who(vec2(-z, 0.))), max(who(vec2(0., z)), who(vec2(0., -z))));
-    c = mix(c, vec3(.03, .02, .07), outer * (1. - self));
-    c = mix(c, vec3(1., .97, .86), smoothstep(.3, .7, rim) * (1. - self));
-    c = mix(c, min(c * 1.3 + .07, 1.), self);
+    c = halo(c, plain, away, self);
 
     // Speed lines round the edge of the page
     float a = atan(q.y, q.x * 1.6);
@@ -107,7 +104,7 @@ export class Post {
   pitch = 0;
 
   private main: THREE.WebGLRenderTarget;
-  private fighters = new THREE.WebGLRenderTarget(4, 4, { format: THREE.RedFormat, depthBuffer: false });
+  private fighters = new THREE.WebGLRenderTarget(4, 4, { format: THREE.RGFormat, depthBuffer: false, samples: 4 });
   private page = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false });
   private levels = Array.from({ length: LEVELS }, () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }));
   private quad = new FullScreenQuad();
@@ -154,6 +151,8 @@ export class Post {
     bloom: { value: 0 },
     scale: { value: 1 },
     near: { value: 0.1 },
+    /** where the light on fighters comes from on the page */
+    lit: { value: new THREE.Vector2(0.5, 0.86) },
     time: { value: 0 },
     shake: { value: 0 },
     rush: { value: 0 },
@@ -179,19 +178,7 @@ export class Post {
   );
 
   /** Marks each pixel where a fighter is the nearest thing. */
-  private stencil = new THREE.ShaderMaterial({
-    uniforms: { depth: { value: null }, px: this.comic.uniforms.px },
-    vertexShader: `void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
-    fragmentShader: `uniform sampler2D depth; uniform vec2 px;
-      void main(){
-        float here = 1. - gl_FragCoord.z, there = 1. - texture2D(depth, gl_FragCoord.xy * px).r;
-        if (here < there * .97) discard;
-        gl_FragColor = vec4(1.);
-      }`,
-    depthTest: false,
-    depthWrite: false,
-    toneMapped: false,
-  });
+  private stencil = markMaterial({ depth: { value: null }, px: this.comic.uniforms.px, near: this.comic.uniforms.near });
 
   private renderer: THREE.WebGLRenderer;
   /** `samples` smooths the edges of shapes; 0 leaves that to the last pass. */
@@ -230,6 +217,7 @@ export class Post {
     const r = this.renderer;
     r.setRenderTarget(this.main);
     r.render(scene, camera);
+    this.comic.uniforms.near.value = camera.near;
     this.markFighters(scene, camera);
     this.draw(this.firstDown, this.main, this.levels[0]);
     for (let i = 1; i < LEVELS; i++) this.draw(this.nextDown, this.levels[i - 1], this.levels[i]);
@@ -241,7 +229,6 @@ export class Post {
     // Pixels per radian at the middle of the picture, in dot units
     const reach = 360 / Math.tan((camera.fov * Math.PI) / 360);
     u.turn.value.set(-this.yaw * reach, this.pitch * reach);
-    u.near.value = camera.near;
     u.time.value = time;
     u.shake.value = this.shake * this.shake;
     u.rush.value = this.rush;
