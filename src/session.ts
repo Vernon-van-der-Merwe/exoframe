@@ -77,6 +77,10 @@ export const bots = new Bots({
 
 export let ranBots = false;
 
+/** Seconds a round waits for someone to come back when only one player is left in it, and how long it has. */
+const PATIENCE = 10;
+let waited = 0;
+
 /** Until then a new host leaves the round and the bots alone: a page that just loaded has not let the others in yet. */
 let settled = 0;
 
@@ -189,7 +193,9 @@ export function tickMatch() {
   tickBots();
   if (hosting()) {
     const players = standings().filter((r) => r.deployed).map((r) => ({ id: r.id, kills: r.k, ready: r.ready }));
-    const next = t < settled ? S.match : stepMatch(S.match, players, dt, rules);
+    waited = S.online && S.match.phase === 'play' && players.length < 2 ? waited + dt : 0;
+    const wait = t < settled || (waited > 0 && waited < PATIENCE);
+    const next = wait ? S.match : stepMatch(S.match, players, dt, rules);
     const changed = next.phase !== S.match.phase || next.n !== S.match.n || Math.ceil(next.left) !== Math.ceil(S.match.left);
     S.match = next;
     if (changed && S.online) setState('match', S.match, true);
