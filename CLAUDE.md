@@ -60,9 +60,7 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `node playtest/moves.mjs [folder]` does every move with real keys and measures it; `node playtest/seen.mjs` checks how a fast mover looks to someone else, and that shots at it count
 - `node playtest/duel.mjs [folder]` checks that two screens agree on rounds, reloads, damage from behind, charge and broken suits
 - `node playtest/gyre.mjs` checks the Gyre's shove and heavy ground reach another player
-- `node playtest/models.mjs <folder>` takes pictures of every character in every pose
 - `node playtest/balance.mjs [runs] [bots] [difficulty] [map]` compares the suits over many bot matches. A suit should kill 1.5 to 2 times as fast as someone on foot, with 2 and with 5 bots on every map
 - `node playtest/models.mjs <folder> [motions] [options]` takes picture strips of every character in every motion; `models.mjs measure` prints foot sliding and cost
 - `node playtest/hands.mjs <folder> [what]` does the same for first person: moves, reloads, swaps and putting on each suit
-- `node playtest/balance.mjs [runs] [bots] [difficulty]` compares the suits over many bot matches
 - Open test browsers only through `playtest/lib.mjs`. It fakes pointer lock; without that, tests capture the real mouse.
