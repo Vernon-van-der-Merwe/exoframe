@@ -10,7 +10,6 @@
     "test": "node --test"
   },
   "dependencies": {
-    "playroomkit": "^0.0.97",
     "three": "^0.187.0"
   },
   "devDependencies": {

@@ -283,7 +283,6 @@ try {
   await test('no server: tries again by itself, then a plain message, Try again and a way back', async () => {
     service.mode = 'down';
     await r.goto('about:blank');
-    // An invite link, so the reload Playroom does by itself could go round forever
     await r.goto(p.url());
     await says(r, 'busytext', 'Trying again, 2 of 3', 30000);
     await says(r, 'busytitle', 'No answer', 50000);
@@ -304,28 +303,33 @@ try {
     assert.match(await text('#setuptitle', r), new RegExp(code));
   });
 
-  await test('no places left today: says so at once, and Playroom keeps quiet', async () => {
-    service.mode = 'quota';
+  await test('no rooms left today: says so at once', async () => {
+    service.mode = 'spent';
     const before = service.opened;
     await r.goto('about:blank');
     await r.goto(p.url());
-    await says(r, 'busytitle', 'No places left today', 20000);
+    await says(r, 'busytitle', 'No rooms left today', 20000);
     await wait(500);
     assert.equal(service.opened, before + 1);
-    assert.equal(await r.isVisible('#full-room-popup'), false);
-    await shot('no-places', r);
+    await shot('no-rooms', r);
     service.mode = 'up';
   });
 
   await test('cut off during a match: back in by itself, or told why not', async () => {
     assert.equal(await screen(p), 'game');
+    const before = await p.evaluate(() => exo.match().n);
     dropAll();
     await wait(5000);
     assert.equal(await screen(p), 'game');
+    assert.equal(await p.evaluate(() => exo.match().n), before);
     assert.equal(await p.evaluate(() => exo.S.online), true);
-    service.mode = 'quota';
+    service.mode = 'spent';
     dropAll();
-    await says(p, 'busytitle', 'No places left today', 25000);
+    await wait(4000);
+    assert.equal(await screen(p), 'game', 'friends with a direct connection play on without the server');
+    assert.equal(await p.evaluate(() => exo.S.online), true);
+    await q.quit();
+    await says(p, 'busytitle', 'No rooms left today', 25000);
     service.mode = 'up';
   });
 } catch (e) {
