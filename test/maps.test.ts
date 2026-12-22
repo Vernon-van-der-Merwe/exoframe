@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { MAPS } from '../src/maps/index.ts';
 import { Bots } from '../src/bots.ts';
 import { mechFits } from '../src/nav.ts';
-import { SIZES, type Size } from '../src/suits.ts';
+import { CALLABLE, SIZES, type Size } from '../src/suits.ts';
 import { boxes, current, GRAVITY, launch, loadMap, moveAndCollide, pickSpawn, rayBox, rayWorld, roomAt, PAD, padAt, STEP_UP } from '../src/world.ts';
 
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -246,6 +246,29 @@ for (const map of MAPS) test(`${map.name}: shots hit the same thing as when ever
     const got = rayWorld(o, d);
     assert.ok(best === got || Math.abs(best - got) < 1e-6, `${o.toArray()} -> ${d.toArray()}: ${got} is not ${best}`);
   }
+});
+
+test('mech bots find the way out of the glazing shed, whose only opening for them is in the roof', () => {
+  loadMap('kiln');
+  let total = 0;
+  for (const suit of [...CALLABLE, ...CALLABLE]) {
+    const bots = new Bots({
+      actors: () => [],
+      ray: () => ({ t: 1 }),
+      hurt: () => {}, shot: () => {}, launch: () => {}, slam: () => {}, field: () => {}, suitFx: () => {}, broke: () => {}, killed: () => {},
+    });
+    bots.setCount(1);
+    const [b] = bots.list;
+    for (const [x, z] of [[-18, 54], [-16, 60], [-10, 54]]) {
+      Object.assign(b, { suit, armor: 200, energy: 100, flight: 'down', flying: false, flyAt: 0, path: [], repathAt: 0, goalUntil: 0 });
+      b.pos.set(x, 0, z);
+      b.vel.set(0, 0, 0);
+      for (let i = 0; i < 60 * 60 && b.pos.y < 6 && b.pos.x < 14 && b.pos.x > -20 && b.pos.z > 52 && b.pos.z < 62; i++, total++) bots.update(1 / 60);
+    }
+  }
+  // Some need a second try
+  const each = total / 60 / 24;
+  assert.ok(each < 9, `${each.toFixed(1)} s each`);
 });
 
 test('people arriving together get different spawns', () => {

@@ -87,6 +87,8 @@ function grid(size: Size, flies: boolean) {
   let open = new Uint8Array();
   /** For a mech, whether it can fly here from under the open sky. */
   let flown = new Uint8Array();
+  /** Whether there is nothing above it. */
+  let under = new Uint8Array();
   // The links out of spot i are from[i] up to from[i + 1]
   let from = new Int32Array();
   let links = new Int32Array();
@@ -196,7 +198,8 @@ function grid(size: Size, flies: boolean) {
     const sky: number[] = [];
     if (flies) for (let i = 0; i < n; i++) if (clear(cellOf(nx[i], nz[i]), ny[i], current.ceiling)) sky.push(i);
     flown = new Uint8Array(n);
-    for (const i of sky) flown[i] = 1;
+    under = new Uint8Array(n);
+    for (const i of sky) flown[i] = under[i] = 1;
     const air = [...sky];
     for (const i of air) {
       const c = cellOf(nx[i], nz[i]);
@@ -322,6 +325,31 @@ function grid(size: Size, flies: boolean) {
     return points(nx, ny, nz, way);
   }
 
+  /** The way on foot to the nearest spot with open sky above, for a mech that has to fly out of somewhere. */
+  function toSky(start: THREE.Vector3): THREE.Vector3[] {
+    if (built !== current.id) build();
+    const a = nearest(start);
+    if (a < 0) return [];
+    run++;
+    seen[a] = run;
+    came[a] = -1;
+    const todo = [a];
+    for (const i of todo) {
+      if (under[i]) {
+        const way: number[] = [];
+        for (let k = i; k >= 0; k = came[k]) way.push(k);
+        return points(nx, ny, nz, way.reverse());
+      }
+      for (let k = from[i]; k < from[i + 1]; k++) {
+        if (seen[links[k]] === run) continue;
+        seen[links[k]] = run;
+        came[links[k]] = i;
+        todo.push(links[k]);
+      }
+    }
+    return [];
+  }
+
   /** Whether there is a standing spot right here that is not shut in. */
   function fits(p: THREE.Vector3) {
     if (built !== current.id) build();
@@ -360,7 +388,7 @@ function grid(size: Size, flies: boolean) {
     return false;
   }
 
-  return { find, fits, outside };
+  return { find, toSky, fits, outside };
 }
 
 /** Mechs share the grid of the biggest, so any of them can follow any way through it. */
@@ -369,6 +397,8 @@ const mechs = grid(SIZES.bastion, true);
 
 /** Waypoints from one place to another. If the goal cannot be walked to, leads as close as possible. */
 export const findPath = (start: THREE.Vector3, end: THREE.Vector3, suit: SuitId = 'marine') => (suit === 'marine' ? feet : mechs).find(start, end);
+/** The way for a mech to the nearest place it can take off from. */
+export const pathToSky = (start: THREE.Vector3) => mechs.toSky(start);
 /** Whether a mech can stand here, and get here from outside. */
 export const mechFits = (p: THREE.Vector3) => mechs.fits(p);
 /** Whether a mech here is in the open, or can walk there. */
