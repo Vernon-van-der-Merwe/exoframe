@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { SUITS, SUIT_ORDER } from './suits.ts';
 import { current } from './world.ts';
-import { buildAvatar, disposeAvatar, fitShield, makeShield, makeField, addOutline } from './models.ts';
+import { buildAvatar, disposeAvatar, fitShield, makeShield, makeField } from './models.ts';
 import { animateAvatar } from './animate.ts';
 import { fell, giveBack, vanished } from './bodies.ts';
 import { burst } from './plates.ts';
@@ -50,7 +50,6 @@ export function removeFighter(id: string) {
 export function addFighter(id: string, name: string, color: number, bot: boolean, packet: Remote['packet'], shared: Remote['shared']) {
   const holder = new THREE.Group();
   const avatar = buildAvatar('marine', color);
-  addOutline(avatar, color);
   holder.add(avatar);
   const shield = makeShield();
   holder.add(shield);
@@ -118,7 +117,6 @@ export function updateRemotes(dt: number) {
       r.suit = suit;
       fitShield(r.shield, suit);
       r.avatar = swapAvatar(r.holder, r.avatar, suit, r.color);
-      addOutline(r.avatar, r.color);
       if (suit === 'marine') (r.avatar.userData.rig as Rig).aux.eject = 0.75;
     }
     const wasDead = r.dead;

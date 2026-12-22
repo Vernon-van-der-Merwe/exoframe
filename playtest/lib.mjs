@@ -41,20 +41,101 @@ const fakePointerLock = () => {
   Object.defineProperty(Document.prototype, 'pointerLockElement', { configurable: true, get: () => locked });
 };
 
-/** A page with a room service of its own (rooms.mjs). Only `real: true` reaches the real one, which counts visitors: see real.mjs. */
-export async function open({ width = 1280, height = 720, real = false } = {}) {
+/** As on an iPhone: a page cannot capture the mouse or go full screen there. */
+const asIphone = () => {
+  delete Element.prototype.requestPointerLock;
+  delete Element.prototype.requestFullscreen;
+  delete Document.prototype.exitPointerLock;
+  delete Document.prototype.pointerLockElement;
+};
+
+const ANDROID = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36';
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1';
+
+/**
+ * A page with a room service of its own (rooms.mjs). Only `real: true` reaches the real one, which counts visitors: see real.mjs.
+ * `touch` makes it a phone or tablet, `touch: 'iphone'` one that cannot capture a mouse or go full screen, `touch: 'android'` one that says it is Android, and `touch: 'laptop'` a computer with a touch screen.
+ */
+export async function open({ width = 1280, height = 720, touch, real = false } = {}) {
   const browser = await chromium.launch({
     channel: 'chrome',
     headless: true,
     args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=no-user-gesture-required', ...(real ? [] : ['--host-resolver-rules=MAP *.joinplayroom.com ~NOTFOUND'])],
   });
-  const page = await browser.newPage({ viewport: { width, height } });
+  const page = await browser.newPage({
+    viewport: { width, height },
+    ...(touch && { hasTouch: true }),
+    ...(touch && touch !== 'laptop' && { isMobile: true, deviceScaleFactor: 2 }),
+    ...(touch === 'iphone' && { userAgent: IPHONE }),
+    ...(touch === 'android' && { userAgent: ANDROID }),
+  });
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.stack.slice(0, 500)));
-  await page.addInitScript(fakePointerLock);
+  await page.addInitScript(touch === 'iphone' ? asIphone : fakePointerLock);
   if (!real) await standIn(page);
   page.quit = () => browser.close().catch(() => {});
   return page;
+}
+
+/**
+ * A pretend controller. Call before opening the page, then `plug()`. The browser shows one only after a button press, so
+ * nothing is there until then. Buttons and axes go by the numbers the browser gives them.
+ */
+export async function controller(page, { id = 'Xbox 360 Controller (XInput STANDARD GAMEPAD)', mapping = 'standard', buttons = 17, axes = [0, 0, 0, 0] } = {}) {
+  await page.addInitScript(({ id, mapping, buttons, axes }) => {
+    const pad = (window.fakePad = {
+      id, mapping, index: 0, connected: true, timestamp: 0, axes, shakes: [],
+      buttons: Array.from({ length: buttons }, () => ({ pressed: false, touched: false, value: 0 })),
+      vibrationActuator: { playEffect: async (_, how) => void pad.shakes.push(how) },
+      in: false,
+    });
+    navigator.getGamepads = () => [pad.in ? { ...pad, axes: [...pad.axes], buttons: pad.buttons.map((b) => ({ ...b })) } : null, null, null, null];
+  }, { id, mapping, buttons, axes });
+  const me = {
+    plug: (on = true) => page.evaluate((on) => void (fakePad.in = on), on),
+    down: (i, value = 1) => page.evaluate(([i, value]) => void (fakePad.buttons[i] = { pressed: value > 0, touched: value > 0, value }), [i, value]),
+    up: (i) => me.down(i, 0),
+    tap: async (i, ms = 90) => (await me.down(i), await wait(ms), await me.up(i), await wait(90)),
+    /** the axes from `first` on */
+    push: (first, ...values) => page.evaluate(([first, values]) => values.forEach((v, i) => (fakePad.axes[first + i] = v)), [first, values]),
+  };
+  return me;
+}
+
+/** Real fingers on a touch page: any number at once, each with a name. A place is [x, y], or the name of a touch button. */
+export async function hand(page) {
+  const wire = await page.context().newCDPSession(page);
+  const down = new Map();
+  const spot = async (at) => {
+    if (typeof at !== 'string') return at;
+    const box = await page.locator(`[data-touch=${at}]`).boundingBox();
+    if (!box) throw new Error(`no ${at} button to touch`);
+    return [box.x + box.width / 2, box.y + box.height / 2];
+  };
+  const tell = (type, points = [...down.values()]) => wire.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([id, x, y]) => ({ id, x, y })) });
+  let ids = 0;
+  const me = {
+    down: async (name, at) => (down.set(name, [ids++, ...(await spot(at))]), tell('touchStart')),
+    /** in a few steps, as a thumb would */
+    move: async (name, to, steps = 6) => {
+      const [id, x, y] = down.get(name);
+      for (let i = 1; i <= steps; i++) {
+        down.set(name, [id, x + ((to[0] - x) * i) / steps, y + ((to[1] - y) * i) / steps]);
+        await tell('touchMove');
+        await wait(16);
+      }
+    },
+    /** an end names the finger that goes, not the ones that stay */
+    up: async (name) => {
+      const gone = down.get(name);
+      down.delete(name);
+      await tell('touchEnd', [gone]);
+    },
+    /** the phone takes every finger away, as for a call */
+    cancel: async () => (down.clear(), tell('touchCancel')),
+    tap: async (at) => (await me.down('tap', at), await wait(70), await me.up('tap')),
+  };
+  return me;
 }
 
 /** Waits for the solo setup (opened by ?dev&offline) or the room screen, where #map, #bots, #level and #go are. */

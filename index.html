@@ -2,10 +2,16 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0e14" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="EXOFRAME" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="format-detection" content="telephone=no" />
     <title>EXOFRAME</title>
   </head>
-  <body class="in-menu fresh">
+  <body class="in-menu fresh loading">
     <canvas id="game"></canvas>
     <div id="hud">
       <div id="hurt"></div>
@@ -30,7 +36,7 @@
         <div id="arms"><span id="weapon"></span><b id="ammo"></b><span id="mag"></span></div>
         <div id="skills">
           <div class="skill" id="swap"><kbd id="keyQ">Q</kbd><span id="other"></span></div>
-          <div class="skill"><kbd>RMB</kbd><span id="sk2"></span></div>
+          <div class="skill"><kbd id="key2">RMB</kbd><span id="sk2"></span></div>
           <div class="skill"><kbd id="keyE">E</kbd><span id="skE"></span></div>
         </div>
         <div id="hint"></div>
@@ -52,6 +58,8 @@
       </div>
     </div>
 
+    <div id="touch"><div id="stick"><i></i></div></div>
+
     <div id="menu">
       <section data-screen="main">
         <svg id="logo" viewBox="-2 -2 142 20" role="img" aria-label="EXOFRAME">
@@ -71,7 +79,9 @@
           <button class="item" data-do="friends">Play with friends</button>
           <button class="item" data-do="settings">Settings</button>
           <button class="item" data-do="help">How to play</button>
+          <button class="item" data-do="install" id="install" hidden>Install the app<small>Full screen, from your home screen</small></button>
         </nav>
+        <p id="installhint" hidden><span>For full screen: tap <b>Share</b>, then <b>Add to Home Screen</b>. In newer versions, Share is behind the <b>•••</b> button.</span><button class="quiet" data-do="nohint" aria-label="Hide this">✕</button></p>
         <p id="nocard" hidden>Your browser isn't using your graphics card, so the game will be slow. Turn on graphics acceleration in the browser's settings under System, then restart it.</p>
         <p id="record"></p>
       </section>
@@ -84,7 +94,8 @@
         <form id="joinform">
           <label for="code">Join a room</label>
           <div class="pair">
-            <input id="code" type="text" placeholder="Code or invite link" autocomplete="off" spellcheck="false" />
+            <input id="code" type="text" placeholder="Code or invite link" autocomplete="off" autocapitalize="characters" enterkeyhint="go" spellcheck="false" />
+            <button class="plate dim" type="button" data-do="paste" id="paste" hidden>Paste</button>
             <button class="plate" type="submit">Join</button>
           </div>
         </form>
@@ -105,7 +116,7 @@
         <div class="cols">
           <div>
             <div id="who">
-              <label class="row">Your name <input id="name" type="text" maxlength="14" autocomplete="off" spellcheck="false" /></label>
+              <label class="row">Your name <input id="name" type="text" maxlength="14" autocomplete="off" enterkeyhint="done" spellcheck="false" /></label>
               <div class="row">Your colour <div id="colors" role="radiogroup" aria-label="Your colour"></div></div>
             </div>
             <label class="row">Map <span class="pick"><select id="map"></select></span></label>
@@ -116,7 +127,7 @@
           <div id="people">
             <h2 id="peoplecount"></h2>
             <ul id="roster"></ul>
-            <button class="plate dim" data-do="invite">Copy invite link</button>
+            <button class="plate dim" data-do="invite" id="roominvite">Copy invite link</button>
           </div>
         </div>
         <footer>
@@ -129,14 +140,36 @@
         <h1>Settings</h1>
         <div id="tabs" role="tablist">
           <button role="tab" data-tab="controls">Controls</button>
+          <button role="tab" data-tab="controller">Controller</button>
           <button role="tab" data-tab="sound">Sound</button>
           <button role="tab" data-tab="video">Video</button>
         </div>
         <div data-panel="controls">
-          <label class="row">Mouse sensitivity <input id="sens" type="range" min="0.2" max="3" step="0.05" /><output></output></label>
+          <label class="row fingers">Touch sensitivity <input id="touchSens" type="range" min="0.2" max="3" step="0.05" /><output></output></label>
+          <label class="row fingers">Button size <input id="touchSize" type="range" min="0.8" max="1.5" step="0.05" /><output></output></label>
+          <label class="row mouse">Mouse sensitivity <input id="sens" type="range" min="0.2" max="3" step="0.05" /><output></output></label>
           <label class="row">Aiming sensitivity <input id="aimSens" type="range" min="0.2" max="2" step="0.05" /><output></output></label>
           <label class="row">Invert up and down <input id="invertY" type="checkbox" /></label>
-          <div id="keys"></div>
+          <label class="row thumbs">Aim help <input id="aimHelp" type="checkbox" /></label>
+          <p class="thumbs">Aim help slows your turning down near an enemy you can see. It never aims for you, and only works by touch and with a controller.</p>
+          <div id="keys" class="mouse"></div>
+        </div>
+        <div data-panel="controller" hidden>
+          <p id="padname"></p>
+          <div id="padlights"></div>
+          <div id="padsticks"><button class="plate dim" type="button" id="padtest">Test</button><span id="padleft"><i></i></span><span id="padright"><i></i></span><p id="padraw"></p></div>
+          <div class="cols">
+          <div>
+          <label class="row">Turning <input id="padSens" type="range" min="0.2" max="3" step="0.05" /><output></output></label>
+          <label class="row">Turning while aiming <input id="padAimSens" type="range" min="0.2" max="2" step="0.05" /><output></output></label>
+          <label class="row">Vibration <input id="vibrate" type="checkbox" /></label>
+          </div>
+          <div>
+          <label class="row">Names on the buttons <span class="pick"><select id="padNames"><option value="auto">Automatic</option><option value="xbox">A at the bottom</option><option value="nintendo">B at the bottom</option><option value="playstation">✕ ○ □ △</option></select></span></label>
+          <label class="row">Swap A with B, and X with Y <input id="padSwap" type="checkbox" /></label>
+          </div>
+          </div>
+          <div id="padkeys"></div>
         </div>
         <div data-panel="sound" hidden>
           <label class="row">Effects <input id="vol" type="range" min="0" max="2" step="0.05" /><output></output></label>
@@ -146,7 +179,8 @@
           <label class="row">Field of view <input id="fov" type="range" min="65" max="105" step="1" /><output></output></label>
           <label class="row">Camera motion <input id="motion" type="range" min="0" max="1" step="0.05" /><output></output></label>
           <label class="row">Graphics quality <span class="pick"><select id="graphics"><option value="auto">Automatic</option><option value="low">Low</option><option value="high">High</option></select></span></label>
-          <p>Automatic draws less when your computer can't keep up with the mouse.</p>
+          <p class="mouse">Automatic draws less when your computer can't keep up with the mouse.</p>
+          <p class="fingers">Automatic draws less when your phone can't keep up.</p>
           <label class="row">Replay after you die <input id="replays" type="checkbox" /></label>
         </div>
         <footer>
@@ -161,7 +195,7 @@
           <div>
             <h2>The idea</h2>
             <p>You start on foot. Kills fill your suit charge. So does standing alone in the <b>core</b>, under the beam of light. It fills much faster while an enemy wears a suit, and breaking one gives you half of your own. Green pads launch you up and across.</p>
-            <p>At full charge, press <b id="suitkeys"></b> to call a suit. It takes the damage until its armor is gone, then you are back on foot.</p>
+            <p>At full charge, <span id="suitkeys"></span> to call a suit. It takes the damage until its armor is gone, then you are back on foot.</p>
             <p id="goal"></p>
             <h2>Suits</h2>
             <ul id="suitlist"></ul>
@@ -187,8 +221,10 @@
         </nav>
       </section>
 
-      <p id="note" role="status"></p>
+      <p id="note" role="status">Loading…</p>
     </div>
+    <div id="turn">Turn your screen sideways<small>Tap for the menu</small></div>
+    <div id="lost">Your phone stopped the picture<small>Tap to load the game again</small></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

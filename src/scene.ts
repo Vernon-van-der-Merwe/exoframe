@@ -2,15 +2,17 @@
 import * as THREE from 'three';
 import { buildArena, type Arena } from './arena.ts';
 import { Fx } from './fx.ts';
-import { HIGH, LOW, Queue, TIERS, Watch } from './pace.ts';
-import { hideShell } from './halo.ts';
+import { dense, HIGH, LOW, Queue, RANGE, TIERS, Watch } from './pace.ts';
 import { FIGHTERS, Post } from './post.ts';
-import { remotes, saveSettings, settings, S } from './state.ts';
+import { handheld, remotes, saveSettings, settings, S } from './state.ts';
 import { current } from './world.ts';
 
 export const canvas = document.getElementById('game') as HTMLCanvasElement;
 
 export const renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance' });
+
+// Asking every shader for its error messages makes the first picture slow, and only helps while developing
+renderer.debug.checkShaderErrors = import.meta.env.DEV;
 
 renderer.shadowMap.enabled = true;
 
@@ -55,7 +57,8 @@ let arena: Arena | undefined;
 export function showArena() {
   arena?.dispose();
   fx.newMap();
-  arena = buildArena(renderer);
+  // Working out the light takes a phone several seconds at full detail
+  arena = buildArena(renderer, handheld ? 0.5 : 1);
   scene.add(arena.group);
   scene.background = arena.sky.background;
   scene.environment = arena.sky.environment;
@@ -79,12 +82,13 @@ showArena();
 let post: Post;
 
 /** How much is drawn now, see TIERS. Automatic goes down when the card can't keep up, and tries one better on the next visit. */
-let tier = settings.graphics === 'auto' ? Math.min(Math.max(0, settings.tier - 1), TIERS.length - 1) : 0;
+const range = handheld ? RANGE.handheld : RANGE.computer;
+let tier = settings.graphics !== 'auto' ? 0 : settings.tier < 0 ? range.first : Math.min(Math.max(range.best, settings.tier - 1), range.worst);
 if (settings.graphics === 'auto' && tier !== settings.tier) {
   settings.tier = tier;
   saveSettings();
 }
-/** Without effect lights and part of the particles. */
+/** fewer lights and particles, for everything drawn from here on */
 export let plain: boolean | undefined;
 let pictures = 0;
 
@@ -93,8 +97,8 @@ export const mood = { rush: 0 };
 
 function resize() {
   const t = TIERS[tier];
-  renderer.setPixelRatio(Math.min(devicePixelRatio, t.ratio) * t.scale);
-  renderer.setSize(innerWidth, innerHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, t.ratio * (handheld ? dense(innerWidth, innerHeight) : 1)) * t.scale);
+  renderer.setSize(innerWidth, innerHeight, !handheld);
   post.resize(canvas.width, canvas.height);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
@@ -102,12 +106,12 @@ function resize() {
 
 /** Call after changing settings.graphics. */
 export function applyQuality() {
-  if (settings.graphics !== 'auto') tier = settings.graphics === 'low' ? LOW : HIGH;
+  tier = settings.graphics === 'auto' ? Math.min(Math.max(0, settings.tier), TIERS.length - 1) : settings.graphics === 'low' ? LOW : HIGH;
   const t = TIERS[tier];
   post?.dispose();
-  post = new Post(renderer, t.samples);
+  post = new Post(renderer, t.samples, t.bare);
   // One map covers the whole arena: about 6 cm per point at its finest
-  sun.shadow.mapSize.setScalar(t.shadows);
+  sun.shadow.mapSize.setScalar(Math.min(t.shadows, range.shadows));
   sun.shadow.map?.dispose();
   sun.shadow.map = null;
   pictures = 0;
@@ -120,8 +124,8 @@ export function applyQuality() {
 /** Draws less when the card can't keep up. */
 function keepUp(now: number, drew: boolean) {
   const down = watch.frame(now, drew);
-  if (!down || settings.graphics !== 'auto' || tier === TIERS.length - 1) return;
-  settings.tier = tier = Math.min(tier + down, TIERS.length - 1);
+  if (!down || settings.graphics !== 'auto' || tier >= range.worst) return;
+  settings.tier = tier = Math.min(tier + down, range.worst);
   saveSettings();
   applyQuality();
 }
@@ -145,13 +149,13 @@ const marked = new WeakSet<THREE.Object3D>();
 
 /** Draws the picture, unless the card is still busy with earlier ones. */
 export function render() {
+  if (lost) return;
   const now = performance.now();
   const wait = queue.full(now);
   keepUp(now, !wait);
   if (wait) return;
   renderer.shadowMap.needsUpdate = pictures++ % TIERS[tier].every === 0;
   for (const { avatar } of remotes.values()) {
-    hideShell(avatar);
     if (marked.has(avatar)) continue;
     marked.add(avatar);
     avatar.traverse((o) => {
@@ -162,6 +166,11 @@ export function render() {
   arena?.update(S.now);
   const other = stage.on;
   const view = other?.camera ?? camera;
+  // The window can change shape while a paused replay stands still
+  if (view.aspect !== camera.aspect) {
+    view.aspect = camera.aspect;
+    view.updateProjectionMatrix();
+  }
   const hidden = other ? scene.children.filter((o) => o !== other.root && o.visible && !scenery(o)) : [];
   for (const o of hidden) o.visible = false;
   post.rush = other ? 0 : mood.rush;
@@ -173,4 +182,29 @@ export function render() {
   queue.add(now);
 }
 
-addEventListener('resize', resize);
+// On a phone the address bar slides in and out: until that is over the last picture is stretched to fit
+let resizing = 0;
+addEventListener('resize', () => {
+  if (!handheld) return resize();
+  clearTimeout(resizing);
+  resizing = window.setTimeout(resize, 120);
+});
+
+// Phones take the graphics card away from a page in the background, or when memory runs short
+let lost = false;
+let waiting = 0;
+canvas.addEventListener('webglcontextlost', () => {
+  lost = true;
+  // Usually it comes back at once. If not, only loading the page again helps
+  waiting = window.setTimeout(() => document.body.classList.add('lost'), 4000);
+});
+canvas.addEventListener('webglcontextrestored', () => {
+  clearTimeout(waiting);
+  document.body.classList.remove('lost');
+  lost = false;
+  queue.clear();
+  // The renderer sends shapes and textures again by itself, but not what the card had drawn: sky, reflections, targets
+  showArena();
+  applyQuality();
+});
+document.getElementById('lost')!.addEventListener('click', () => location.reload());

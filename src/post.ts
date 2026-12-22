@@ -48,7 +48,7 @@ const COMIC = `
     float edge = dot(q, q);
 
     // Misprint: grows with distance, towards the edges, and when something hits
-    float slip = (.35 + 1.1 * smoothstep(18., 80., away) + 2.2 * smoothstep(.12, .45, edge) + shake * 7.) * scale * (1. - self);
+    float slip = (.35 + .35 * smoothstep(18., 60., away) + 1.1 * smoothstep(.2, .5, edge) + shake * 7.) * scale * (1. - self);
     vec2 off = vec2(slip, slip * .35) * px;
     vec3 c = vec3(scene(vUv + off).r, scene(vUv).g, scene(vUv - off).b);
     c += texture2D(glow, vUv).rgb * bloom;
@@ -181,15 +181,17 @@ export class Post {
   private stencil = markMaterial({ depth: { value: null }, px: this.comic.uniforms.px, near: this.comic.uniforms.near });
 
   private renderer: THREE.WebGLRenderer;
-  /** `samples` smooths the edges of shapes; 0 leaves that to the last pass. */
-  constructor(renderer: THREE.WebGLRenderer, samples: number) {
+  private bare: boolean;
+  /** `samples` smooths the edges of shapes; 0 leaves that to the last pass. `bare` leaves out the glow and that last pass. */
+  constructor(renderer: THREE.WebGLRenderer, samples: number, bare = false) {
     this.renderer = renderer;
+    this.bare = bare;
     const depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
     this.main = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples, depthTexture });
     const u = this.comic.uniforms;
     u.src.value = this.main.texture;
     u.depth.value = this.stencil.uniforms.depth.value = depthTexture;
-    u.bloom.value = 0.4;
+    u.bloom.value = bare ? 0 : 0.4;
   }
 
   /** Size in real pixels. */
@@ -219,12 +221,7 @@ export class Post {
     r.render(scene, camera);
     this.comic.uniforms.near.value = camera.near;
     this.markFighters(scene, camera);
-    this.draw(this.firstDown, this.main, this.levels[0]);
-    for (let i = 1; i < LEVELS; i++) this.draw(this.nextDown, this.levels[i - 1], this.levels[i]);
-    const auto = r.autoClear;
-    r.autoClear = false;
-    for (let i = LEVELS - 1; i > 0; i--) this.draw(this.up, this.levels[i], this.levels[i - 1]);
-    r.autoClear = auto;
+    if (!this.bare) this.glow();
     const u = this.comic.uniforms;
     // Pixels per radian at the middle of the picture, in dot units
     const reach = 360 / Math.tan((camera.fov * Math.PI) / 360);
@@ -233,8 +230,18 @@ export class Post {
     u.shake.value = this.shake * this.shake;
     u.rush.value = this.rush;
     u.toneMappingExposure.value = r.toneMappingExposure;
-    this.draw(this.comic, null, this.page);
-    this.draw(this.smooth, null, null);
+    this.draw(this.comic, null, this.bare ? null : this.page);
+    if (!this.bare) this.draw(this.smooth, null, null);
+  }
+
+  private glow() {
+    const r = this.renderer;
+    this.draw(this.firstDown, this.main, this.levels[0]);
+    for (let i = 1; i < LEVELS; i++) this.draw(this.nextDown, this.levels[i - 1], this.levels[i]);
+    const auto = r.autoClear;
+    r.autoClear = false;
+    for (let i = LEVELS - 1; i > 0; i--) this.draw(this.up, this.levels[i], this.levels[i - 1]);
+    r.autoClear = auto;
   }
 
   private markFighters(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {

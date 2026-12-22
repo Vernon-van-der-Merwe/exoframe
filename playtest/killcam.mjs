@@ -287,7 +287,7 @@ async function solo(site) {
     for (const motion of [1, 0]) {
       await p.evaluate((m) => (watch.settings.motion = m), motion);
       await kill();
-      await until(p, () => exo.me.dead && exo.S.now - watch.deaths.at(-1).died > 0.57);
+      await until(p, () => exo.me.dead && exo.S.now - watch.deaths.at(-1)?.died > 0.57);
       down.push(await height());
       await alive();
       await wait(200);
@@ -367,11 +367,10 @@ async function solo(site) {
     await p.evaluate(() => (watch.costs.length = 0));
     // Finished bodies are kept, one for each suit and colour: make them all first, so that only real growth counts
     await p.evaluate(async () => {
-      const { buildAvatar, addOutline, disposeAvatar } = await import('/src/models.ts');
+      const { buildAvatar, disposeAvatar } = await import('/src/models.ts');
       for (const { color } of [exo.me, ...exo.remotes.values()])
         for (const suit of watch.suits.SUIT_ORDER) {
           const v = buildAvatar(suit, color);
-          addOutline(v, color);
           disposeAvatar(v);
         }
     });
