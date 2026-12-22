@@ -5,12 +5,15 @@ import { HITBOX, PIERCER, PROJ, SLAM, SLUG, SUITS, type SuitId } from './suits.t
 import type { Move } from './moves.ts';
 import { FIELD, fields } from './rules.ts';
 import { boxes, rayWorld } from './world.ts';
-import { ARROW, BOLT, Domes, FIRE, FLASH, Grounds, HALO, LINE, Marks, type Particle, Particles, PUFF, RING, SPIKE, STREAK } from './particles.ts';
+import { ARROW, BOLT, Domes, FIRE, FLASH, Grounds, HALO, LAMP, LINE, Marks, type Particle, Particles, PUFF, RING, SPIKE, STREAK } from './particles.ts';
+import type { Rig } from './rig.ts';
 import { Words, type Word } from './words.ts';
 
 const DOWN = new THREE.Vector3(0, -1, 0);
 const UP = new THREE.Vector3(0, 1, 0);
 const WHITE = new THREE.Color(1, 1, 1);
+/** Where the light on a suit's back sits, above and behind the chest joint, in a person's measure. */
+const LAMPS: Partial<Record<SuitId, [number, number]>> = { kestrel: [0.25, 0.33], bastion: [0.28, 0.41], wraith: [0.22, 0.3], gyre: [0.31, 0.39] };
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const sphere = () => new THREE.Vector3().randomDirection();
 /** A colour brighter than the screen can show, so it glows. */
@@ -366,13 +369,14 @@ export class Fx {
     this.toss(p, ahead.multiplyScalar(0.4).setY(gun ? -0.6 : 0), new THREE.Vector3(0.45, 1.4, 0.75).multiplyScalar(size), new THREE.Color(color), !!gun);
   }
 
-  /** The light on a suit's back, where hits do more. Drawn anew every frame, so it lasts for just this one. */
-  weakSpot(feet: THREE.Vector3, yaw: number, { half, height }: { half: number; height: number }, dt: number) {
-    const p = feet.clone().setY(feet.y + height * 0.64);
-    p.x += Math.sin(yaw) * (half + 0.3);
-    p.z += Math.cos(yaw) * (half + 0.3);
+  /** The light on a suit's back, where it is weak. Call it each frame, after the suit has been posed. */
+  weakSpot(avatar: THREE.Object3D, suit: SuitId, dt: number) {
+    const { bones, style } = avatar.userData.rig as Rig;
+    const [y, z] = LAMPS[suit]!;
+    bones.chest.updateWorldMatrix(true, false);
+    const p = bones.chest.localToWorld(new THREE.Vector3(0, y * style.reach, z * style.reach));
     // Pure red, and no brighter than the page can show as red: more of it turns yellow, then white
-    for (const [size, power] of [[0.4, 0.9], [0.2, 2]] as const) this.add({ shape: PUFF, light: true, p, color: hot(0xff0a06, power), life: dt * 3, size: [size, size] });
+    this.add({ shape: LAMP, light: true, p, color: hot(0xff0a06, 1.15), life: Math.max(dt * 1.5, 0.001), size: [0.36, 0.36] });
   }
 
   /** One small solid thing thrown from a gun. */

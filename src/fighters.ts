@@ -167,7 +167,9 @@ export function updateRemotes(dt: number) {
     r.holder.visible = !r.dead && !r.cloaked;
     r.holder.position.copy(r.pos);
     r.avatar.rotation.y = r.yaw;
-    if (r.holder.visible) animateAvatar(r.avatar, r, S.now, { armour: r.armor01, fort: r.shield.visible && !r.protected, over: r.overT > 0 });
+    if (!r.holder.visible) continue;
+    animateAvatar(r.avatar, r, S.now, { armour: r.armor01, fort: r.shield.visible && !r.protected, over: r.overT > 0 });
+    if (suit !== 'marine' && r.suitT >= 1) fx.weakSpot(r.avatar, suit, dt);
   }
   drawFields();
 }

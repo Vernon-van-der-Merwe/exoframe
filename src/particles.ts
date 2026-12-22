@@ -20,6 +20,8 @@ export const SPIKE = 7;
 export const BOLT = 8;
 /** a straight line that stands still, from `p` along `v` for `length` */
 export const LINE = 9;
+/** a painted lamp: a disc with an ink rim and its glow, laid over the picture so it keeps its colour in front of anything */
+export const LAMP = 10;
 
 export interface Particle {
   shape: number;
@@ -128,7 +130,7 @@ const GLOWING = `
   varying vec2 q; varying vec3 tint; varying float k, seed, close, warm; flat varying int shape;
   float hash(float n){ return fract(sin(n * 12.98 + seed * 78.2) * 43758.5); }
   void main(){
-    float r = length(q), a = 0.;
+    float r = length(q), a = 0., cover = 0.;
     vec3 c = tint;
     float top = max(c.r, max(c.g, c.b));
     if (shape == ${STREAK}) {
@@ -148,6 +150,10 @@ const GLOWING = `
       c = mix(c, vec3(top * 1.4), smoothstep(.12, .05, d));
     } else if (shape == ${PUFF}) {
       a = smoothstep(1., .5, r) * (1. - k);
+    } else if (shape == ${LAMP}) {
+      float disc = smoothstep(.46, .42, r), rim = smoothstep(.58, .54, r);
+      a = cover = max(rim, (1. - r) * (1. - r) * 2.2 * step(r, 1.));
+      c = mix(tint, vec3(.03, .018, .06), rim * (1. - disc));
     } else {
       // Rings of light thin out as they grow, and break up into strokes
       float n = texture2D(noise, vec2(atan(q.y, q.x) * .31831, seed)).r;
@@ -157,6 +163,7 @@ const GLOWING = `
     a *= close;
     if (a < .003) discard;
     gl_FragColor = vec4(c * a, 1.);${OUTPUT}
+    gl_FragColor.a = cover * close;
   }`;
 
 export class Particles {
@@ -178,7 +185,10 @@ export class Particles {
       transparent: !solid,
       depthWrite: solid,
       side: THREE.DoubleSide,
-      blending: solid ? THREE.NoBlending : THREE.AdditiveBlending,
+      // Light is added; only what covers, which is a lamp, takes away from what is behind it
+      blending: solid ? THREE.NoBlending : THREE.CustomBlending,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
       uniforms: { time: this.time, noise: { value: noiseTexture() } },
       vertexShader: `
         attribute vec4 a0, a1, a2, a3, a4;
@@ -223,7 +233,9 @@ export class Particles {
             vec2 c = mat2(cos(r), sin(r), -sin(r), cos(r)) * position.xy * size;
             vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
             vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
-            w = p + right * c.x + up * c.y;
+            // A lamp never gets too small to see, and stands a little in front of what it is fixed to
+            if (shape == ${LAMP}) { c *= max(1., far * .009 / size); w = p + eye / far * min(.12, far * .2); } else w = p;
+            w += right * c.x + up * c.y;
           }
           gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.);
         }`,
