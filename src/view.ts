@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { SUITS, type SuitId } from './suits.ts';
 import { contact, rayWorld } from './world.ts';
 import { buildAvatar, disposeAvatar, setFlames, setGhost, makeShield, makeViewGun } from './models.ts';
+import { animateAvatar } from './animate.ts';
 import { me, S, settings } from './state.ts';
 import { scene, camera } from './scene.ts';
 
@@ -103,6 +104,7 @@ export function updateCamera() {
   myHolder.rotation.y = me.yaw;
   myHolder.visible = !fp && !me.dead && dist > 1.2;
   myShield.visible = me.fortT > 0;
+  animateAvatar(myAvatar, me, S.now);
   setFlames(myAvatar, me.thrusting, S.now);
   const cloaked = me.cloakT > 0;
   if (cloaked !== ghost) {

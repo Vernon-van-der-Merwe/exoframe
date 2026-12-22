@@ -98,6 +98,11 @@ export interface Remote {
   target: THREE.Vector3;
   yaw: number;
   targetYaw: number;
+  pitch: number;
+  thrusting: boolean;
+  grounded: boolean;
+  /** above 0 while sliding */
+  slideT: number;
   dead: boolean;
   seen: boolean;
   protected: boolean;

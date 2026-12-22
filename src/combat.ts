@@ -1,6 +1,7 @@
 /** Shooting, projectiles, damage, death and respawning. */
 import * as THREE from 'three';
-import { SUITS, HITBOX, PROJ, type Weapon } from './suits.ts';
+import { SUITS, HITBOX, SLIDE_HEIGHT, PROJ, type SuitId, type Weapon } from './suits.ts';
+import { blast, FIELD, heavyAt, pelletDir } from './rules.ts';
 import { rayWorld, rayBox, inCore, pickSpawn } from './world.ts';
 import { me, type Drone, remotes, rockets, nameOf, arr, S } from './state.ts';
 import { scene, fx } from './scene.ts';
@@ -10,7 +11,9 @@ import { send, share } from './net.ts';
 import { hosting, bots } from './session.ts';
 import { drones, dronesActive } from './fighters.ts';
 import { loseSuit } from './skills.ts';
-import { kick, fwd, right, flat, camPos, pivot, tmp, tmp2 } from './view.ts';
+import { pushMe } from './movement.ts';
+import { kick, fwd, right, flat, camPos, pivot, tmp, tmp2, myAvatar } from './view.ts';
+import { recoil } from './animate.ts';
 import { play } from './sound.ts';
 
 /** Flying suits cannot use weapons while their thrusters are firing; drifting or falling in the air is fine. */
@@ -27,6 +30,13 @@ export interface Hit {
   drone?: Drone;
 }
 
+/** Where a ray meets a fighter's hitbox, which drops while they slide. */
+function rayFighter(o: THREE.Vector3, d: THREE.Vector3, f: { pos: THREE.Vector3; suit: SuitId; slideT: number }) {
+  const p = f.pos;
+  const [w, h] = HITBOX[f.suit];
+  return rayBox(o, d, p.x - w, p.y, p.z - w, p.x + w, p.y + h * (f.slideT > 0 ? SLIDE_HEIGHT : 1), p.z + w);
+}
+
 /** Nearest thing along a ray: arena, other players, drones and (optionally) the local player. */
 export function castRay(o: THREE.Vector3, d: THREE.Vector3, max: number, skipId?: string, includeMe = false): Hit {
   const hit: Hit = { t: max, kind: 'none' };
@@ -37,9 +47,7 @@ export function castRay(o: THREE.Vector3, d: THREE.Vector3, max: number, skipId?
   }
   for (const [id, r] of remotes) {
     if (r.dead || !r.seen || id === skipId) continue;
-    const p = r.pos;
-    const [w2, h] = HITBOX[r.suit];
-    const t = rayBox(o, d, p.x - w2, p.y, p.z - w2, p.x + w2, p.y + h, p.z + w2);
+    const t = rayFighter(o, d, r);
     if (t < hit.t) {
       hit.t = t;
       hit.kind = 'player';
@@ -59,9 +67,7 @@ export function castRay(o: THREE.Vector3, d: THREE.Vector3, max: number, skipId?
     }
   }
   if (includeMe && !me.dead) {
-    const p = me.pos;
-    const [w2, h] = HITBOX[me.suit];
-    const t = rayBox(o, d, p.x - w2, p.y, p.z - w2, p.x + w2, p.y + h, p.z + w2);
+    const t = rayFighter(o, d, me);
     if (t < hit.t) {
       hit.t = t;
       hit.kind = 'me';
@@ -79,16 +85,16 @@ export function addCharge(amount: number) {
   if (me.suit === 'marine') me.charge = Math.min(100, me.charge + amount);
 }
 
-/** Delivers damage to whoever owns the target: this player, a bot run here, or another client. */
-export function hurt(id: string, dmg: number, from: string) {
-  if (id === me.id) applyDamage(dmg, from);
-  else if (hosting() && remotes.get(id)?.bot) bots.damage(id, dmg, from);
-  else send('hit', { t: id, d: dmg, by: from });
+/** Delivers damage, and any shove that comes with it, to whoever owns the target: this player, a bot run here, or another client. */
+export function hurt(id: string, dmg: number, from: string, push?: THREE.Vector3) {
+  if (id === me.id) applyDamage(dmg, from, push);
+  else if (hosting() && remotes.get(id)?.bot) bots.damage(id, dmg, from, push);
+  else send('hit', { t: id, d: dmg, by: from, ...(push && { v: arr(push) }) });
 }
 
-export function damagePlayer(id: string, dmg: number) {
+export function damagePlayer(id: string, dmg: number, push?: THREE.Vector3) {
   if (S.match.phase === 'end' || remotes.get(id)?.protected) return;
-  hurt(id, dmg, me.id);
+  hurt(id, dmg, me.id, push);
   hitmarker();
   addCharge(dmg * 0.15);
 }
@@ -134,15 +140,10 @@ export function takeAim(): THREE.Vector3 {
 export function fire(w: Weapon, spreadMul = 1) {
   me.protT = 0;
   const base = takeAim();
-  const spread = w.spread * spreadMul;
   const ends: THREE.Vector3[] = [];
   const dealt = new Map<string, number>();
   for (let i = 0; i < w.pellets; i++) {
-    const d = base.clone();
-    d.x += (Math.random() - 0.5) * 2 * spread;
-    d.y += (Math.random() - 0.5) * 2 * spread;
-    d.z += (Math.random() - 0.5) * 2 * spread;
-    d.normalize();
+    const d = pelletDir(base, w, i, spreadMul);
     const hit = castRay(muzzle, d, w.range);
     const end = muzzle.clone().addScaledVector(d, hit.t);
     ends.push(end);
@@ -152,6 +153,7 @@ export function fire(w: Weapon, spreadMul = 1) {
   for (const [id, dmg] of dealt) damagePlayer(id, dmg);
   fx.shot(muzzle, ends, w.color);
   send('shot', { o: arr(muzzle), e: ends.map(arr), c: w.color, w: w.name });
+  recoil(myAvatar);
   kick(0.08);
   play('shot', { kind: w.name });
 }
@@ -166,9 +168,11 @@ export function launch(kind: number, spread = 0) {
     d.z += (Math.random() - 0.5) * 2 * spread;
     d.normalize();
   }
-  if (kind === 2) d.setY(d.y + 0.18).normalize();
+  // Lobbed ones leave a little above the crosshair
+  if (kind >= 2) d.setY(d.y + (kind === 2 ? 0.18 : 0.08)).normalize();
   spawnRocket(muzzle.clone(), d, true, me.id, kind);
   send('rocket', { o: arr(muzzle), d: [+d.x.toFixed(3), +d.y.toFixed(3), +d.z.toFixed(3)], k: kind });
+  recoil(myAvatar, 1.6);
   kick(0.12);
   play('launch', { kind });
 }
@@ -179,7 +183,7 @@ export const rocketGeo = new THREE.CylinderGeometry(0.09, 0.14, 0.7, 8);
 
 export function spawnRocket(pos: THREE.Vector3, dir: THREE.Vector3, auth: boolean, ownerId: string, kind: number) {
   const P = PROJ[kind] ?? PROJ[0];
-  const mesh = new THREE.Mesh(rocketGeo, new THREE.MeshBasicMaterial({ color: 0xffc27a }));
+  const mesh = new THREE.Mesh(rocketGeo, new THREE.MeshBasicMaterial({ color: P.color }));
   mesh.scale.setScalar(P.size);
   mesh.quaternion.setFromUnitVectors(UPV, dir);
   mesh.position.copy(pos);
@@ -188,34 +192,32 @@ export function spawnRocket(pos: THREE.Vector3, dir: THREE.Vector3, auth: boolea
 }
 
 export function explode(p: THREE.Vector3, auth: boolean, kind: number, owner: string) {
-  const P = PROJ[kind] ?? PROJ[0];
-  const radius = P.splash;
+  const radius = (PROJ[kind] ?? PROJ[0]).splash;
   fx.explosion(p, radius, kind);
   play('explode', { kind, at: p });
   if (!auth) return;
   const byMe = owner === me.id;
-  const falloff = (dist: number) => Math.round(P.damage * (1 - 0.6 * (dist / radius)));
   for (const [id, r] of remotes) {
     if (r.dead || !r.seen) continue;
-    const dist = tmp.copy(r.pos).setY(r.pos.y + 0.9).distanceTo(p);
-    if (dist >= radius) continue;
-    if (byMe) damagePlayer(id, falloff(dist));
-    else hurt(id, Math.round(falloff(dist) * (id === owner ? 0.4 : 1)), owner);
+    const hit = blast(kind, p, r.pos, id === owner);
+    if (!hit) continue;
+    if (byMe) damagePlayer(id, hit.dmg, hit.push);
+    else hurt(id, hit.dmg, owner, hit.push);
   }
   if (dronesActive()) {
     for (const dr of drones) {
-      const dist = dr.pos.distanceTo(p);
-      if (dist < radius) damageDrone(dr, falloff(dist));
+      const hit = blast(kind, p, tmp.copy(dr.pos).setY(dr.pos.y - 0.9), false);
+      if (hit) damageDrone(dr, hit.dmg);
     }
   }
-  const self = tmp.copy(me.pos).setY(me.pos.y + 0.9).distanceTo(p);
-  if (self < radius) applyDamage(Math.round(falloff(self) * (byMe ? 0.4 : 1)), owner);
+  const self = blast(kind, p, me.pos, byMe);
+  if (self) applyDamage(self.dmg, owner, self.push);
 }
 
 export function updateRockets(dt: number) {
   for (let i = rockets.length - 1; i >= 0; i--) {
     const r = rockets[i];
-    r.vel.y -= PROJ[r.kind].gravity * dt;
+    r.vel.y -= (PROJ[r.kind].gravity + (heavyAt(r.pos, r.ownerId) ? FIELD.shellDrop : 0)) * dt;
     const speed = r.vel.length();
     r.dir.copy(r.vel).divideScalar(speed);
     const step = speed * dt;
@@ -235,7 +237,7 @@ export function updateRockets(dt: number) {
   }
 }
 
-export function applyDamage(dmg: number, from: string) {
+export function applyDamage(dmg: number, from: string, push?: THREE.Vector3) {
   if (me.dead || me.protT > 0 || S.match.phase === 'end') return;
   me.hurtAt = S.now;
   play('hurt');
@@ -247,6 +249,7 @@ export function applyDamage(dmg: number, from: string) {
     const side = Math.cos(me.yaw) * tmp.x - Math.sin(me.yaw) * tmp.z;
     el.hurtDir.style.transform = `rotate(${Math.atan2(side, ahead)}rad)`;
   }
+  if (push) pushMe(push, me.fortT > 0 ? 0.4 : 1);
   if (me.fortT > 0) dmg = Math.round(dmg * 0.4);
   if (me.suit !== 'marine') {
     me.armor -= dmg;

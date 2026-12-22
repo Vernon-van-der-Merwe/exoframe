@@ -8,8 +8,20 @@ import { input, keys } from './input.ts';
 import { coreContested, addCharge, respawn } from './combat.ts';
 import { fwd, right, flat } from './view.ts';
 import { play } from './sound.ts';
+import { FIELD, heavyAt } from './rules.ts';
 
 export const wish = new THREE.Vector3();
+
+/** Seconds left of being thrown, during which you can barely steer. */
+let thrown = 0;
+
+/** Throws the local player, for blasts that push. */
+export function pushMe(v: THREE.Vector3, mul: number) {
+  me.vel.set(me.vel.x + v.x * mul, Math.max(0, me.vel.y) + v.y * mul, me.vel.z + v.z * mul);
+  me.grounded = false;
+  me.slideT = me.dashT = 0;
+  thrown = 0.45;
+}
 
 export function updateMe(dt: number) {
   const def = SUITS[me.suit];
@@ -21,6 +33,9 @@ export function updateMe(dt: number) {
   right.set(cy, 0, -sy);
   me.thrusting = false;
   const isMarine = me.suit === 'marine';
+  const heavy = !!heavyAt(me.pos, me.id);
+  const gravity = GRAVITY * (heavy ? FIELD.gravity : 1);
+  let floating = false;
 
   if (me.dead) {
     if (S.now >= me.respawnAt) respawn();
@@ -28,6 +43,7 @@ export function updateMe(dt: number) {
   }
 
   me.protT -= dt;
+  thrown -= dt;
   if (S.now - me.hurtAt > 5) me.hp = Math.min(100, me.hp + 15 * dt);
 
   const f = S.locked ? (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0) : 0;
@@ -47,17 +63,17 @@ export function updateMe(dt: number) {
     const sp = 8 + 10 * Math.max(0, me.slideT / 0.75);
     me.vel.x = me.slideDir.x * sp;
     me.vel.z = me.slideDir.z * sp;
-    me.vel.y -= GRAVITY * dt;
+    me.vel.y -= gravity * dt;
     if (input.jumpPressed && me.grounded) {
       me.vel.y = def.jump;
       me.jumps = 1;
       me.slideT = 0;
     }
   } else {
-    let speed = def.speed * (me.overT > 0 ? 1.3 : 1);
+    let speed = def.speed * (me.overT > 0 ? 1.3 : 1) * (heavy ? FIELD.speed : 1);
     if (shift && def.sprint) {
       if (me.suit === 'kestrel' && !me.grounded) {
-        if (me.energy > 0) {
+        if (me.energy > 0 && !heavy) {
           speed *= def.sprint;
           me.energy -= 16 * dt;
           me.thrusting = true;
@@ -67,11 +83,11 @@ export function updateMe(dt: number) {
       }
     }
     const moving = wish.lengthSq() > 0;
-    const accel = me.grounded ? 70 : moving ? def.airAccel : def.airAccel * 0.25;
+    const accel = (me.grounded ? 70 : moving ? def.airAccel : def.airAccel * 0.25) * (thrown > 0 ? 0.2 : 1);
     me.vel.x = moveToward(me.vel.x, wish.x * speed, accel * dt);
     me.vel.z = moveToward(me.vel.z, wish.z * speed, accel * dt);
 
-    me.vel.y -= GRAVITY * dt;
+    me.vel.y -= gravity * dt;
     if (input.jumpPressed) {
       if (me.grounded) {
         me.vel.y = def.jump;
@@ -85,27 +101,33 @@ export function updateMe(dt: number) {
         me.jumps = 1;
         me.wallGrace = 0;
         play('wallKick');
-      } else if ((me.suit === 'wraith' || isMarine) && me.jumps < 2) {
+      } else if ((me.suit === 'wraith' || isMarine) && me.jumps < 2 && !heavy) {
         me.vel.y = def.jump;
         me.jumps = 2;
         fx.airJump(me.pos, def.color);
         play('airJump');
       }
     }
-    if (space && def.lift && !me.grounded && me.energy > 0) {
+    if (space && def.lift && !me.grounded && me.energy > 0 && !heavy) {
       if (me.vel.y < def.liftMax) me.vel.y = Math.min(def.liftMax, me.vel.y + def.lift * dt);
       me.energy -= def.liftCost * dt;
       me.thrusting = true;
     }
     // Shooting in mid-air hovers, paid for with flight energy so the Kestrel has to land eventually
-    if (me.suit === 'kestrel' && input.firing && !me.grounded && !me.thrusting && me.vel.y < -1.5 && me.energy > 0) {
+    if (me.suit === 'kestrel' && input.firing && !heavy && !me.grounded && !me.thrusting && me.vel.y < -1.5 && me.energy > 0) {
       me.vel.y = -1.5;
       me.energy -= 14 * dt;
     }
+    // The Gyre makes itself light: a slow way down that leaves its weapons free
+    if (me.suit === 'gyre' && space && !me.grounded && me.vel.y < -2 && me.energy > 0) {
+      me.vel.y = -2;
+      me.energy -= 18 * dt;
+      floating = true;
+    }
     // Suits with thrusters fall gently
-    if (def.lift && me.vel.y < -9) me.vel.y = -9;
+    if (def.lift && me.vel.y < -9 && !heavy) me.vel.y = -9;
 
-    if (input.dashPressed && me.suit === 'wraith' && me.energy >= 34) {
+    if (input.dashPressed && me.suit === 'wraith' && me.energy >= 34 && !heavy) {
       const dir = moving ? wish : flat;
       me.vel.set(dir.x * 30, 0, dir.z * 30);
       me.dashT = 0.18;
@@ -145,7 +167,7 @@ export function updateMe(dt: number) {
   }
 
   if (me.grounded) me.energy += me.thrusting ? 0 : def.regen * dt;
-  else if (!me.thrusting && !(def.lift && input.firing)) me.energy += def.regen * (def.lift ? 0.12 : 0.3) * dt;
+  else if (!me.thrusting && !floating && !(def.lift && input.firing)) me.energy += def.regen * (def.lift ? 0.12 : 0.3) * dt;
   me.energy = me.overT > 0 ? 100 : Math.max(0, Math.min(100, me.energy));
   if (isMarine) addCharge((inCore(me.pos) && !coreContested() ? 9 : 1) * dt);
 }

@@ -84,6 +84,16 @@ export const RECIPES: Record<string, Recipe> = {
       k.noise({ t: 0.03, d: 1.1, g: 0.4, type: 'bandpass', f: 1500, f2: 300, q: 1.2 });
     },
   },
+  'shot:Shear cutter': {
+    group: 'shot', length: 0.5, loud: -16.5, takes: 4, drive: 1.6,
+    make(k) {
+      // A wide blade: a pull inwards, then a hollow slice
+      k.tone({ d: 0.2, g: 0.9, wave: 'triangle', f: k.near(520), f2: 88, slide: 0.12, fm: [0.503, 1.6] });
+      k.noise({ a: 0.01, d: 0.19, g: 0.8, type: 'bandpass', f: k.near(3400, 0.1), f2: 760, q: 3 });
+      k.tone({ d: 0.13, g: 0.9, f: 120, f2: 48 });
+      k.noise({ t: 0.03, d: 0.42, g: 0.24, type: 'bandpass', f: 620, f2: 230, q: 1.4 });
+    },
+  },
   'shot:default': {
     group: 'shot', length: 0.4, loud: -18, takes: 4, drive: 2,
     make(k) {
@@ -120,6 +130,14 @@ export const RECIPES: Record<string, Recipe> = {
       k.noise({ d: 0.06, g: 0.6, type: 'bandpass', f: 720, q: 2.5 });
       k.noise({ t: 0.02, d: 0.22, g: 0.12, a: 0.03, type: 'bandpass', f: 1200, f2: 500, q: 0.9 });
       k.clank(0.09, 2600, 0.05, 0.05);
+    },
+  },
+  'launch:3': {
+    group: 'shot', length: 0.5, loud: -18.5, takes: 3, drive: 1.3,
+    make(k) {
+      k.tone({ d: 0.2, g: 1, f: k.near(130), f2: 360, slide: 0.16 });
+      k.tone({ a: 0.03, d: 0.36, g: 0.35, f: k.near(610), f2: 240, slide: 0.3, fm: [0.499, 1.2] });
+      k.noise({ d: 0.09, g: 0.5, type: 'bandpass', f: 900, q: 2 });
     },
   },
   'launch:default': {
@@ -160,6 +178,17 @@ export const RECIPES: Record<string, Recipe> = {
       // Shrapnel
       for (let i = 0; i < 6; i++) k.clank(0.05 + k.rnd() * 0.32, k.near(2700, 0.45), 0.16, 0.045);
       k.noise({ t: 0.03, d: 1.4, g: 0.8, f: 800, f2: 110 });
+    },
+  },
+  'explode:3': {
+    group: 'boom', length: 1.3, loud: -12.5, takes: 3, drive: 1.9,
+    make(k) {
+      // Air rushing in, then everything thrown upwards
+      k.noise({ a: 0.07, d: 0.05, g: 0.7, type: 'bandpass', f: 600, f2: 2600, q: 1.2 });
+      k.tone({ t: 0.08, d: 0.5, g: 1.2, f: k.near(52), f2: 150, slide: 0.36 });
+      k.tone({ t: 0.08, d: 0.6, g: 0.3, f: k.near(300), f2: 940, slide: 0.45, fm: [0.503, 1.4] });
+      k.noise({ t: 0.08, d: 0.24, g: 1.1, f: 4200, f2: 500 });
+      k.noise({ t: 0.12, d: 1.1, g: 0.5, type: 'bandpass', f: 380, f2: 1500, q: 0.8 });
     },
   },
   droneDown: {
@@ -286,6 +315,15 @@ export const RECIPES: Record<string, Recipe> = {
       k.noise({ a: 0.24, d: 0.7, g: 0.8, type: 'bandpass', f: 4800, f2: 420, q: 2.4 });
       [0, 3.2, 6.7].forEach((n) => k.tone({ a: 0.18, d: 0.85, g: 0.2, f: note(n + 17), f2: note(n - 7), fm: [0.502, 0.6] }));
       k.tone({ d: 0.35, g: 0.5, f: 210, f2: 70 });
+    },
+  },
+  'ability:gyre': {
+    group: 'body', length: 1.7, loud: -14, drive: 1.8,
+    make(k) {
+      // Sinks and stays down
+      k.tone({ d: 1.1, g: 1.1, f: 150, f2: 38, slide: 0.5 });
+      [0, 3, 7].forEach((n) => k.tone({ a: 0.03, d: 1.3, g: 0.26, wave: 'sawtooth', f: note(n - 12), f2: note(n - 24), slide: 0.5, lp: 2600, lp2: 260 }));
+      k.noise({ a: 0.03, d: 0.8, g: 0.5, f: 2600, f2: 140 });
     },
   },
   'ability:default': {
