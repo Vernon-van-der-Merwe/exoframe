@@ -164,6 +164,7 @@ export function render() {
     });
   }
   arena?.update(S.now);
+  arena?.sky.update(S.now);
   const other = stage.on;
   const view = other?.camera ?? camera;
   // The window can change shape while a paused replay stands still
