@@ -65,6 +65,8 @@ const GROUND = `
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55, .62, .76), smoothstep(.5 - w, .5 + w, p.r) * worn * .5);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .56, .12), smoothstep(.5 - v, .5 + v, p.g) * worn * .7);
     } else {
+      // Stone takes only some of the colour of what it covers, so a roof never outshines whoever stands on it
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .59, .11))) * vec3(1.08, 1., .96), STONE);
       vec2 e = min(vFace.xy, vFace.zw - vFace.xy);
       float d = min(e.x, e.y), px = max(fwidth(vSpot.x) + fwidth(vSpot.z), 1e-4) * .6, w = max(.014, px * .7);
       float seen = smoothstep(.12, .04, px);
@@ -79,7 +81,8 @@ const FINISH: Partial<Record<Kind, string>> = {
   facade: FRAME,
   brick: `
   {
-    // Stone at the foot and along the top
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .59, .11))), .12);
+    // Stone along the top
     float top = vFace.w - vFace.y, px = max(fwidth(vSpot.x) + fwidth(vSpot.y) + fwidth(vSpot.z), 1e-4) * .6;
     float seen = step(1.9, vFace.w) * step(1.2, vFace.z) * upright;
     float w = max(.012, px * .7);
@@ -157,7 +160,7 @@ function clad(kind: Kind, light: { lightMap: THREE.Texture; aoMap: THREE.Texture
         normal = normalize(tbn * mapN);`,
       )
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${kind === 'facade' ? WINDOWS : ''}`);
-    if (kind === 'deck' || kind === 'paving') s.fragmentShader = s.fragmentShader.replace('HALF', half.toFixed(1));
+    if (kind === 'deck' || kind === 'paving') s.fragmentShader = s.fragmentShader.replace('HALF', half.toFixed(1)).replace('STONE', kind === 'paving' ? '.38' : '0.');
   };
   mat.customProgramCacheKey = () => `clad ${kind} ${half}`;
   return mat;
@@ -169,7 +172,7 @@ function surfaces(look: Look, half: number) {
   const size = half * 2 + 4;
   out.push({
     o: new THREE.Vector3(-size / 2, 0, size / 2), u: X, v: neg(Z), n: Y, w: size, h: size,
-    light: [0, 0, 1, 1], kind: 'deck', color: lift(look.floor, 0.09, 0.8), whole: false, scale: 1,
+    light: [0, 0, 1, 1], kind: look.clad ? 'paving' : 'deck', color: lift(look.floor, 0.09, 0.8), whole: false, scale: 1,
   });
   for (const b of boxes) {
     const size = new THREE.Vector3().subVectors(b.max, b.min);
@@ -490,12 +493,12 @@ function dust(half: number, look: Look) {
   return { m, time };
 }
 
-export function buildArena(renderer: THREE.WebGLRenderer): Arena {
+export function buildArena(renderer: THREE.WebGLRenderer, detail = 1): Arena {
   const { half, look } = current;
   const group = new THREE.Group();
   const faces = surfaces(look, half);
   const strips = dress(half, look);
-  const light = bakeLight(faces, boxes, strips.lamps, half);
+  const light = bakeLight(faces, boxes, strips.lamps, half, detail);
   const paint = floorPaint(half);
   group.add(...meshes(faces, (kind) => clad(kind, light, paint, half)), strips.mesh(), ...wallNumbers(half, look));
   const ads = signs(half, inside);

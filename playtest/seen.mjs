@@ -94,7 +94,8 @@ try {
   await b.mouse.up();
   await wait(300);
   const left = await a.evaluate(() => exo.me.armor);
-  check(left < 100, `shots at the flyer as seen take ${Math.round(150 - left)} armour in 1.3 s`);
+  // A carbine takes 3 armour a shot and fires 10 times in that time: at least 8 must hit
+  check(left <= 126, `shots at the flyer as seen take ${Math.round(150 - left)} armour in 1.3 s`);
 } catch (e) {
   console.log('FAILED', e.message);
   process.exitCode = 1;

@@ -167,6 +167,40 @@ export function poseHands(gun: Gun, holder: THREE.Object3D, scale: number, visib
   gauntlets(gun, suiting);
 }
 
+/** What the hands need to know about whoever they belong to. */
+export type Owner = Pick<typeof me, 'suit' | 'suitT' | 'held' | 'reloadT' | 'move' | 'slideT' | 'ads' | 'nextShot'>;
+
+/**
+ * A second pair of hands, for the replay. The result runs `f` as if `who` were the player and the time were `now`, with
+ * a memory of its own, and then puts everything back.
+ */
+export function otherHands() {
+  let own = { last: 0, shown: -9, thrown: -9, hidden: true, held: 0, swapped: -9 };
+  const poses = Object.fromEntries(MOVED.map((n) => [n, 0]));
+  const trade = () => {
+    const mine = { last, shown, thrown, hidden, held, swapped };
+    ({ last, shown, thrown, hidden, held, swapped } = own);
+    own = mine;
+    const was = { ...w };
+    Object.assign(w, poses);
+    Object.assign(poses, was);
+  };
+  return (who: Owner, now: number, f: () => void) => {
+    const { suit, suitT, held, reloadT, move, slideT, ads, nextShot } = me;
+    const then = S.now;
+    trade();
+    Object.assign(me, who);
+    S.now = now;
+    try {
+      f();
+    } finally {
+      Object.assign(me, { suit, suitT, held, reloadT, move, slideT, ads, nextShot });
+      S.now = then;
+      trade();
+    }
+  };
+}
+
 /** Puts one hand on the weapon, or as far off it as `free` says. */
 function place(gun: Gun, i: 0 | 1, holder: THREE.Object3D, scale: number, free: number, roll: number, away: number) {
   const h = gun.hands[i];

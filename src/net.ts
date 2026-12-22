@@ -1,13 +1,13 @@
 /** Playroom connection and messages between players. */
-import { SUITS, SUIT_ORDER, weaponNamed } from './suits.ts';
+import { SUITS, SUIT_ORDER, weaponNamed, type SuitId } from './suits.ts';
 import { MOVES } from './moves.ts';
-import { insertCoin, onPlayerJoin, myPlayer, RPC, getRoomCode, getState, setState, type PlayerState } from 'playroomkit';
+import { insertCoin, onDisconnect, onPlayerJoin, myPlayer, RPC, getRoomCode, getState, setState, type PlayerState } from 'playroomkit';
 import { me, type Shared, myShared, arr, vec, remotes, S } from './state.ts';
 import { fx } from './scene.ts';
 import { el } from './dom.ts';
 import { hosting, bots } from './session.ts';
 import { removeFighter, addFighter } from './fighters.ts';
-import { spawnRocket, applyDamage, onKill, showSlam } from './combat.ts';
+import { spawnRocket, applyDamage, onBroke, onKill, showSlam } from './combat.ts';
 import { suitFx, dropField } from './skills.ts';
 import { shotBy } from './bodies.ts';
 import { showMySuit } from './view.ts';
@@ -89,18 +89,29 @@ export function connectSolo() {
   el.room.textContent = 'SOLO';
 }
 
-/** Opens a room, or joins the one with this code, and gives back its code. A code in the address (#r=RCODE) wins. */
+/** The game's id at Playroom, once it has one. Without it, Playroom counts players per web address and lets few in each day. */
+const GAME_ID = '';
+
+/**
+ * Opens a room, or joins the one with this code, and gives back its code. A code in the address (#r=RCODE) wins.
+ * Fails with 'timeout', or with Playroom's own reason: ROOM_LIMIT_EXCEEDED, or QUOTA_EXCEEDED when the day's players are used up.
+ */
 export async function connect(roomCode?: string) {
   // Playroom gives no answer at all when its server cannot be reached
   await Promise.race([
-    insertCoin({ maxPlayersPerRoom: 8, skipLobby: true, roomCode }),
-    new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 15000)),
+    insertCoin({ maxPlayersPerRoom: 8, skipLobby: true, roomCode, gameId: GAME_ID || undefined }),
+    new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 20000)),
   ]);
   joinedAt = Date.now();
   me.id = myPlayer().id;
   S.online = true;
   setWho(me.name, me.color);
   share();
+  // Thrown out for good. Playroom reloads for most reasons but only shows a notice for some; loading again rejoins, or says why not
+  onDisconnect(() => {
+    S.online = false;
+    location.reload();
+  });
 
   onPlayerJoin((p) => {
     people.set(p.id, p);
@@ -121,15 +132,16 @@ export async function connect(roomCode?: string) {
     spawnRocket(o, vec(d.d), false, d.by ?? sender.id, d.k ?? 0);
     play('launch', { kind: d.k ?? 0, at: o.clone() });
   });
-  RPC.register('hit', async (d: { t: string; d: number; by?: string; v?: number[] }, sender) => {
+  RPC.register('hit', async (d: { t: string; d: number; a: number; by?: string; b?: number; v?: number[] }, sender) => {
     const from = d.by ?? sender.id;
-    const push = d.v && vec(d.v);
-    if (d.t === me.id) applyDamage(d.d, from, push);
-    else if (hosting()) bots.damage(d.t, d.d, from, push);
+    const harm = { foot: d.d, suit: d.a, back: !!d.b, push: d.v && vec(d.v) };
+    if (d.t === me.id) applyDamage(harm, from);
+    else if (hosting()) bots.damage(d.t, harm, from);
   });
   RPC.register('slam', async (d: { p: number[]; by: string }) => showSlam(vec(d.p), d.by));
   RPC.register('field', async (d: { p: number[]; by: string }) => dropField(vec(d.p), d.by, vec(d.p)));
   RPC.register('kill', async (d: { k: string; v: string }) => onKill(d.k, d.v));
+  RPC.register('broke', async (d: { k: string; v: string; s: SuitId }) => onBroke(d.k, d.v, d.s));
   RPC.register('suitfx', async (d: { p: number[]; k: string; c: number }) => suitFx(vec(d.p), d.k, d.c));
 
   const code = getRoomCode() ?? '';
@@ -150,25 +162,26 @@ export async function connect(roomCode?: string) {
 
 export let lastSend = 0;
 
+/** What others need to draw this player. The record for replays keeps the same numbers, see tape.ts. */
+export const packet = () => [
+  ...arr(me.pos),
+  +me.yaw.toFixed(2),
+  +me.pitch.toFixed(2),
+  SUIT_ORDER.indexOf(me.suit),
+  (me.dead ? 1 : 0) | (me.thrusting ? 2 : 0) | (me.fortT > 0 || me.protT > 0 ? 4 : 0) | (me.cloakT > 0 ? 8 : 0) | (me.protT > 0 ? 16 : 0) | (me.grounded ? 32 : 0) | (me.slideT > 0 ? 64 : 0) | (me.overT > 0 ? 128 : 0),
+  // Changes every second, so someone standing still is sent again too
+  Math.floor(S.now),
+  MOVES.indexOf(me.move),
+  +me.suitT.toFixed(2),
+  +(me.armor / (SUITS[me.suit].armor || 1)).toFixed(2),
+  +me.reloadT.toFixed(2),
+  me.held,
+  // Only for replays
+  Math.round(me.hp),
+];
+
 export function sync() {
   if (!S.online || !me.deployed || S.now - lastSend < 0.05) return;
   lastSend = S.now;
-  myPlayer().setState(
-    's',
-    [
-      ...arr(me.pos),
-      +me.yaw.toFixed(2),
-      +me.pitch.toFixed(2),
-      SUIT_ORDER.indexOf(me.suit),
-      (me.dead ? 1 : 0) | (me.thrusting ? 2 : 0) | (me.fortT > 0 || me.protT > 0 ? 4 : 0) | (me.cloakT > 0 ? 8 : 0) | (me.protT > 0 ? 16 : 0) | (me.grounded ? 32 : 0) | (me.slideT > 0 ? 64 : 0) | (me.overT > 0 ? 128 : 0),
-      // Changes every second, so someone standing still is sent again too
-      Math.floor(S.now),
-      MOVES.indexOf(me.move),
-      +me.suitT.toFixed(2),
-      +(me.armor / (SUITS[me.suit].armor || 1)).toFixed(2),
-      +me.reloadT.toFixed(2),
-      me.held,
-    ],
-    false,
-  );
+  myPlayer().setState('s', packet(), false);
 }

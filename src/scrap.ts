@@ -19,9 +19,18 @@ interface Bit {
 const MOST = 64;
 /** Add this to the scene once. */
 export const scrap = new THREE.Group();
+/** Where loose plates go. A replay has a pile of its own, apart from the fight going on meanwhile. */
+export const newPile = (group = new THREE.Group()) => ({ group, bits: [] as Bit[] });
+let pile = newPile(scrap);
+/** Runs `f` with another pile in place of the usual one. */
+export function onPile(other: typeof pile, f: () => void) {
+  const usual = pile;
+  pile = other;
+  f();
+  pile = usual;
+}
 let mat: THREE.Material | undefined;
 const free: THREE.Mesh[] = [];
-const bits: Bit[] = [];
 const down = new THREE.Vector3(0, -1, 0);
 const q = new THREE.Quaternion();
 const o = new THREE.Vector3();
@@ -30,12 +39,13 @@ const o = new THREE.Vector3();
 export function shed(r: Rig, joint: string, at: THREE.Matrix4, v: THREE.Vector3) {
   const geo = scrapOf(r.body, r.baked, joint);
   if (!geo.attributes.position.count) return;
+  const { group, bits } = pile;
   if (bits.length >= MOST) drop(0);
   const mesh = free.pop() ?? new THREE.Mesh(geo, (mat ??= armour()));
   mesh.geometry = geo;
   at.decompose(mesh.position, mesh.quaternion, mesh.scale);
   mesh.scale.setScalar(1);
-  scrap.add(mesh);
+  group.add(mesh);
   o.copy(mesh.position).y += 0.2;
   bits.push({
     mesh,
@@ -50,13 +60,14 @@ export function shed(r: Rig, joint: string, at: THREE.Matrix4, v: THREE.Vector3)
 }
 
 function drop(i: number) {
-  const [b] = bits.splice(i, 1);
-  scrap.remove(b.mesh);
+  const [b] = pile.bits.splice(i, 1);
+  pile.group.remove(b.mesh);
   free.push(b.mesh);
 }
 
 /** `eye` is the camera: plates that would cover the view are not drawn. */
 export function updateScrap(dt: number, eye?: THREE.Vector3) {
+  const { bits } = pile;
   for (let i = bits.length - 1; i >= 0; i--) {
     const b = bits[i];
     b.age += dt;
@@ -79,5 +90,5 @@ export function updateScrap(dt: number, eye?: THREE.Vector3) {
 }
 
 export function clearScrap() {
-  while (bits.length) drop(0);
+  while (pile.bits.length) drop(0);
 }

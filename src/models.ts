@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { autocannon, cutter, repeater, scattergun } from './arms';
-import { CLOTH, DARK, fine, look, STEEL, WHITE } from './armour';
+import { CLOTH, DARK, look, STEEL, WHITE } from './armour';
 import { HITBOX, SUITS, type SuitId } from './suits';
-import { assemble, ball, barrel, block, Body, chip, hoop, plate, skin, tube, type Baked, type Dims, type Rig, type V3 } from './rig';
+import { assemble, ball, barrel, block, Body, chip, hoop, plate, tube, type Baked, type Dims, type Rig, type V3 } from './rig';
 import type { Reloading } from './reloads';
 
 // ---- characters. Everything is placed as they stand at rest, facing -Z with their feet at the origin.
@@ -28,20 +28,20 @@ function marine(tint: number): Body {
   b.pair('leg*', () => soft(tube(0.07, 0.098, 0.44, 10)), cloth, [0.11, 0.72, 0]);
   b.pair('leg*', () => soft(tube(0.081, 0.084, 0.05, 10)), strap, [0.11, 0.69, 0]);
   b.pair('leg*', () => block(0.045, 0.17, 0.12, { bevel: 0.012 }), plateCol, [0.195, 0.75, 0.01]);
-  b.pair('leg*', () => fine(block(0.05, 0.05, 0.125, { bevel: 0.01 })), strap, [0.197, 0.81, 0.01]);
+  b.pair('leg*', () => block(0.05, 0.05, 0.125, { bevel: 0.01 }), strap, [0.197, 0.81, 0.01]);
   b.pair('leg*', () => block(0.1, 0.19, 0.035, { top: [1.1, 1], bevel: 0.014 }), plateCol, [0.115, 0.76, -0.085], [0.05, 0, 0]);
   b.pair('shin*', () => soft(tube(0.055, 0.075, 0.36, 10)), cloth, [0.11, 0.32, 0.01]);
   b.pair('shin*', () => block(0.12, 0.14, 0.07, { top: [0.8, 0.7], bevel: 0.022 }), plateCol, [0.11, 0.5, -0.055]);
-  b.pair('shin*', () => fine(block(0.07, 0.02, 0.02, { bevel: 0.006 })), tint, [0.11, 0.545, -0.088]);
+  b.pair('shin*', () => block(0.07, 0.02, 0.02, { bevel: 0.006 }), tint, [0.11, 0.545, -0.088]);
   b.pair('shin*', () => block(0.09, 0.22, 0.03, { top: [1.15, 1], bevel: 0.012 }), plateCol, [0.11, 0.3, -0.062], [0.04, 0, 0]);
   b.pair('shin*', () => tube(0.07, 0.074, 0.17, 10), strap, [0.11, 0.17, 0.01]);
-  for (const y of [0.13, 0.19]) b.pair('shin*', () => fine(tube(0.077, 0.077, 0.022, 10)), DARK, [0.11, y, 0.01]);
+  for (const y of [0.13, 0.19]) b.pair('shin*', () => tube(0.077, 0.077, 0.022, 10), DARK, [0.11, y, 0.01]);
   b.pair('foot*', () => block(0.112, 0.1, 0.27, { top: [0.82, 0.66], shift: [0, 0.03], bevel: 0.026 }), strap, [0.11, 0.057, -0.035]);
   b.pair('foot*', () => block(0.108, 0.026, 0.262, { bevel: 0.008 }), DARK, [0.11, 0.013, -0.035]);
-  b.pair('foot*', () => fine(block(0.08, 0.035, 0.07, { top: [0.8, 0.6], bevel: 0.01 })), plateCol, [0.11, 0.075, -0.13], [0.2, 0, 0]);
+  b.pair('foot*', () => block(0.08, 0.035, 0.07, { top: [0.8, 0.6], bevel: 0.01 }), plateCol, [0.11, 0.075, -0.13], [0.2, 0, 0]);
   b.add('hips', soft(block(0.3, 0.17, 0.2, { top: [0.95, 0.95], bevel: 0.045 })), cloth, [0, 0.96, 0]);
   b.add('hips', block(0.32, 0.055, 0.22, { bevel: 0.02 }), strap, [0, 1.045, 0]);
-  b.add('hips', fine(block(0.06, 0.04, 0.02, { bevel: 0.006 })), STEEL, [0, 1.045, -0.115]);
+  b.add('hips', block(0.06, 0.04, 0.02, { bevel: 0.006 }), STEEL, [0, 1.045, -0.115]);
   for (const x of [-0.12, 0.12]) b.add('hips', block(0.075, 0.09, 0.055, { bevel: 0.014 }), strap, [x, 1.0, 0.125]);
   // Torso: jacket under a plate carrier
   b.add('chest', soft(block(0.31, 0.4, 0.2, { top: [1.18, 1.1] })), cloth, [0, 1.27, 0]);
@@ -51,17 +51,17 @@ function marine(tint: number): Body {
   b.pair('chest', () => block(0.05, 0.035, 0.24, { bevel: 0.012 }), strap, [0.115, 1.485, 0], [0, 0, -0.12]);
   b.add('chest', block(0.1, 0.055, 0.03, { bevel: 0.01, marks: { front: ['bars', 0.055] } }), tint, [0.085, 1.4, -0.177], [0.08, 0, 0]);
   b.add('chest', block(0.055, 0.12, 0.045, { bevel: 0.012 }), DARK, [-0.1, 1.375, -0.185], [0.08, 0, 0]);
-  b.add('chest', fine(tube(0.006, 0.004, 0.2, 5)), DARK, [-0.115, 1.5, -0.165], [0.2, 0, 0.1]);
+  b.add('chest', tube(0.006, 0.004, 0.2, 5), DARK, [-0.115, 1.5, -0.165], [0.2, 0, 0.1]);
   b.add('chest', chip(0.026, 0.012, 0.012), 0x7dffb0, [-0.1, 1.405, -0.208], [0, 0, 0], true);
   for (const x of [-0.1, 0, 0.1]) {
     b.add('chest', block(0.085, 0.11, 0.05, { bevel: 0.014 }), strap, [x, 1.18, -0.182]);
-    b.add('chest', fine(block(0.088, 0.035, 0.056, { bevel: 0.008 })), plateCol, [x, 1.218, -0.184]);
+    b.add('chest', block(0.088, 0.035, 0.056, { bevel: 0.008 }), plateCol, [x, 1.218, -0.184]);
   }
   // Jump kit: two small jets low on the back, for the second jump and for slides
   b.add('chest', block(0.31, 0.32, 0.08, { bevel: 0.03 }), plateCol, [0, 1.31, 0.13]);
   b.add('chest', block(0.2, 0.22, 0.1, { top: [0.8, 0.8], bevel: 0.026, marks: { back: ['arrow', 0.09, 0, -0.03] } }), strap, [0, 1.27, 0.2]);
   b.pair('chest', () => tube(0.05, 0.04, 0.17, 8), STEEL, [0.12, 1.13, 0.2], [-0.35, 0, 0]);
-  b.pair('chest', () => fine(tube(0.056, 0.053, 0.035, 10)), DARK, [0.12, 1.075, 0.22], [-0.35, 0, 0]);
+  b.pair('chest', () => tube(0.056, 0.053, 0.035, 10), DARK, [0.12, 1.075, 0.22], [-0.35, 0, 0]);
   b.pair('chest', () => block(0.05, 0.02, 0.02, { bevel: 0.005 }), 0xffc46b, [0.05, 1.36, 0.245], [0, 0, 0], true);
   // Arms
   b.pair('arm*', () => soft(tube(0.048, 0.062, 0.3, 10)), cloth, [0.21, 1.29, 0]);
@@ -70,9 +70,9 @@ function marine(tint: number): Body {
   b.pair('arm*', () => ball(0.05, 1), strap, [0.21, 1.15, 0.006]);
   b.pair('fore*', () => soft(tube(0.036, 0.046, 0.25, 10)), cloth, [0.21, 1.02, 0]);
   b.pair('fore*', () => block(0.08, 0.14, 0.085, { top: [1.15, 1.1], bevel: 0.018 }), plateCol, [0.21, 1.0, 0]);
-  b.pair('fore*', () => fine(tube(0.042, 0.042, 0.025, 10)), strap, [0.21, 0.905, 0]);
+  b.pair('fore*', () => tube(0.042, 0.042, 0.025, 10), strap, [0.21, 0.905, 0]);
   b.pair('hand*', () => block(0.06, 0.1, 0.075), strap, [0.21, 0.85, 0]);
-  b.pair('hand*', () => fine(block(0.03, 0.045, 0.06, { bevel: 0.01 })), plateCol, [0.232, 0.87, 0]);
+  b.pair('hand*', () => block(0.03, 0.045, 0.06, { bevel: 0.01 }), plateCol, [0.232, 0.87, 0]);
   // Head: face, helmet with goggles, a stripe in the player's colour
   b.add('head', soft(block(0.18, 0.2, 0.2, { top: [0.95, 0.95], bevel: 0.05 })), 0xb98a68, [0, 1.62, -0.005]);
   b.add('head', block(0.21, 0.075, 0.06, { bevel: 0.022 }), DARK, [0, 1.638, -0.1]);
@@ -83,7 +83,7 @@ function marine(tint: number): Body {
   b.add('head', block(0.25, 0.035, 0.12, { bevel: 0.015 }), plateCol, [0, 1.693, -0.145], [-0.12, 0, 0]);
   b.pair('head', () => block(0.035, 0.09, 0.15, { top: [0.8, 0.8], bevel: 0.012 }), plateCol, [0.143, 1.665, 0.03], [0, 0, 0.1]);
   b.pair('head', () => tube(0.045, 0.045, 0.05, 10), strap, [0.14, 1.62, 0.02], [0, 0, Math.PI / 2]);
-  b.pair('head', () => fine(tube(0.024, 0.024, 0.06, 9)), tint, [0.142, 1.62, 0.02], [0, 0, Math.PI / 2]);
+  b.pair('head', () => tube(0.024, 0.024, 0.06, 9), tint, [0.142, 1.62, 0.02], [0, 0, Math.PI / 2]);
   // Follows the curve of the helmet from brow to neck
   b.add('head', hoop(0.142, 0.017, 20, Math.PI * 0.78).scale(1.16, 0.93, 1.5).rotateY(Math.PI / 2), tint, [0, 1.7, 0.01], [0.12, 0, 0]);
   // Carbine
@@ -96,7 +96,7 @@ function marine(tint: number): Body {
   b.add('carbine', block(0.036, 0.1, 0.045, { bevel: 0.01 }), DARK, [0.13, 1.24, -0.15], [-0.3, 0, 0]);
   b.add('carbine', barrel(0.014, 0.018, 0.24, 7), STEEL, [0.13, 1.335, -0.69]);
   b.add('carbine', barrel(0.026, 0.026, 0.085, 8), DARK, [0.13, 1.335, -0.82]);
-  b.add('carbine', fine(block(0.058, 0.02, 0.07, { bevel: 0.006 })), tint, [0.13, 1.345, -0.16]);
+  b.add('carbine', block(0.058, 0.02, 0.07, { bevel: 0.006 }), tint, [0.13, 1.345, -0.16]);
   b.joint('muzzle', 'carbine', [0.13, 1.335, -0.88]);
   b.joint('mag', 'carbine', [0.13, 1.2, -0.29]);
   b.add('mag', block(0.04, 0.17, 0.075), DARK, [0.13, 1.2, -0.29], [0.2, 0, 0]);
@@ -162,7 +162,7 @@ function frame(b: Body, d: Dims, w: number, seam: number, fire: number, power: n
   b.add('cage', block(0.32, 0.05, 0.2, { bevel: 0.015 }), DARK, [0, 1.07, 0.01]);
   // Rams at the back of the waist
   b.pair('cage', () => tube(0.017 * w, 0.017 * w, 0.2, 7), STEEL, [0.1, 1.05, 0.105 * w], [0, 0, 0.2]);
-  b.pair('cage', () => fine(tube(0.026 * w, 0.026 * w, 0.09, 8)), DARK, [0.11, 1.1, 0.105 * w], [0, 0, 0.2]);
+  b.pair('cage', () => tube(0.026 * w, 0.026 * w, 0.09, 8), DARK, [0.11, 1.1, 0.105 * w], [0, 0, 0.2]);
   b.add('cage', block(sx * 2 - 0.08, 0.07, 0.13, { bevel: 0.025 }), DARK, [0, 1.47, 0.06]);
   b.pair('cage', () => block(0.028, 0.4, 0.06, { bevel: 0.01 }), STEEL, [0.17, 1.26, -0.05], [0.12, 0, 0]);
   b.pair('cage', () => block(0.012, 0.32, 0.02, { bevel: 0.004 }), seam, [0.152, 1.27, -0.03], [0.12, 0, 0], true);
@@ -202,7 +202,7 @@ function kestrel(tint: number): Body {
   b.piece('greave*', 'shin*', [hx, 0.3, 0], 0.42, 0.76);
   b.pair('greave*', () => block(0.115, 0.32, 0.135, { top: [1.25, 1.2], shift: [0, -0.01], bevel: 0.03 }), c, [hx, 0.28, -0.005]);
   b.pair('greave*', () => block(0.1, 0.15, 0.06, { top: [0.65, 0.5], shift: [0, 0.025], bevel: 0.018 }), WHITE, [hx, 0.5, -0.08]);
-  b.pair('greave*', () => fine(block(0.06, 0.018, 0.012, { bevel: 0.004 })), tint, [hx, 0.415, -0.092]);
+  b.pair('greave*', () => block(0.06, 0.018, 0.012, { bevel: 0.004 }), tint, [hx, 0.415, -0.092]);
   b.pair('greave*', () => block(0.05, 0.22, 0.02, { top: [1.3, 1], bevel: 0.006 }), WHITE, [hx, 0.3, -0.08], [0.05, 0, 0]);
   b.pair('greave*', () => block(0.014, 0.2, 0.02, { bevel: 0.004 }), seam, [hx + 0.066, 0.29, -0.035], [0, 0, -0.05], true);
   for (const s of [1, -1]) b.joint(s > 0 ? 'calfR' : 'calfL', s > 0 ? 'greaveR' : 'greaveL', [s * hx, 0.42, 0.075], { loose: true });
@@ -336,14 +336,14 @@ function bastion(tint: number): Body {
   b.pair('chestplate', () => barrel(0.036, 0.032, 0.04, 12), STEEL, [0.215, 1.43, -0.25], [0, -0.1, 0]);
   b.pair('chestplate', () => barrel(0.026, 0.026, 0.044, 10), 0xffe6b0, [0.215, 1.43, -0.251], [0, -0.1, 0], true);
   for (const y of [1.15, 1.1, 1.05]) b.add('chestplate', block(0.3, 0.036, 0.05, { bevel: 0.012 }), STEEL, [0, y, -0.18 + (1.15 - y) * 0.25]);
-  b.pair('chestplate', () => fine(block(0.09, 0.05, 0.02, { bevel: 0.006, marks: { front: ['B4', 0.075] } })), c, [0.115, 1.235, -0.272], [0.25, 0, 0]);
+  b.pair('chestplate', () => block(0.09, 0.05, 0.02, { bevel: 0.006, marks: { front: ['B4', 0.075] } }), c, [0.115, 1.235, -0.272], [0.25, 0, 0]);
   b.piece('unit', 'chest', [0, 1.4, 0.3], 0.64, 0, [0, 0.7, 1]);
   b.add('unit', block(0.42, 0.4, 0.14, { top: [0.9, 0.8], bevel: 0.038, marks: { back: ['wall', 0.13, 0, -0.1] } }), deep, [0, 1.36, 0.3]);
   // Cooling slats on both sides of the lights, and a whip aerial
   b.pair('unit', () => block(0.05, 0.2, 0.03, { bevel: 0.01 }), DARK, [0.155, 1.41, 0.365]);
   for (const y of [1.35, 1.385, 1.42, 1.455, 1.49]) b.pair('unit', () => chip(0.044, 0.014, 0.02), STEEL, [0.155, y, 0.376], [0.5, 0, 0]);
-  b.add('unit', fine(tube(0.007, 0.004, 0.55, 5)), DARK, [0.2, 1.8, 0.28], [0.12, 0, -0.06]);
-  b.add('unit', fine(ball(0.014, 1)), tint, [0.217, 2.07, 0.313]);
+  b.add('unit', tube(0.007, 0.004, 0.55, 5), DARK, [0.2, 1.8, 0.28], [0.12, 0, -0.06]);
+  b.add('unit', ball(0.014, 1), tint, [0.217, 2.07, 0.313]);
   b.pair('unit', () => tube(0.045, 0.055, 0.2, 8), STEEL, [0.15, 1.58, 0.31], [0.25, 0, 0]);
   b.pair('unit', () => tube(0.085, 0.066, 0.1, 9), DARK, [0.13, 1.14, 0.33], [-0.2, 0, 0]);
   for (const y of [1.47, 1.41]) b.add('unit', block(0.2, 0.026, 0.016, { bevel: 0.005 }), 0xffa040, [0, y, 0.374], [0, 0, 0], true);
@@ -581,25 +581,6 @@ export function buildAvatar(suit: SuitId, tint: number): THREE.Group {
   const avatar = assemble(body, baked);
   avatar.userData.tint = tint;
   return avatar;
-}
-
-/** Adds a bright edge around the whole character so it stands out against the dark arena. Walls still hide it. */
-export function addOutline(avatar: THREE.Group, tint: number) {
-  const rig = avatar.userData.rig as Rig;
-  const mat = new THREE.MeshBasicMaterial({ color: tint, side: THREE.BackSide, fog: false, toneMapped: false });
-  // Sits a little further back than it looks, so the body covers it everywhere but around the edge.
-  // Not at the feet, where the floor would swallow it
-  mat.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace(
-      '#include <project_vertex>',
-      `#include <project_vertex>
-      vec4 behind = projectionMatrix * (mvPosition - vec4(0.0, 0.0, mix(0.02, 0.35, smoothstep(0.05, 0.6, transformed.y)), 0.0));
-      gl_Position.z = behind.z / behind.w * gl_Position.w;`,
-    );
-  };
-  const edge = skin(rig.hull, mat, rig.skeleton);
-  avatar.userData.edge = edge;
-  avatar.add(edge);
 }
 
 export function disposeAvatar(avatar: THREE.Object3D) {

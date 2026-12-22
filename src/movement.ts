@@ -5,7 +5,8 @@ import { inCore } from './world.ts';
 import { me, S } from './state.ts';
 import { fx } from './scene.ts';
 import { input, keys } from './input.ts';
-import { coreContested, addCharge, respawn, slam } from './combat.ts';
+import { coreContested, addCharge, enemySuits, respawn, slam } from './combat.ts';
+import { chargeRate } from './rules.ts';
 import { fwd, right, flat } from './view.ts';
 import { play } from './sound.ts';
 import { controls, shove, stepBody, type Moment } from './body.ts';
@@ -59,10 +60,11 @@ export function updateMe(dt: number) {
   const held = (code: string) => (S.locked && keys.has(code) ? 1 : 0);
   c.wish.set(0, 0, 0).addScaledVector(flat, held('KeyW') - held('KeyS')).addScaledVector(right, held('KeyD') - held('KeyA'));
   if (c.wish.lengthSq() > 0) c.wish.normalize();
+  c.wish.addScaledVector(flat, input.moveY).addScaledVector(right, input.moveX);
   c.look.copy(fwd);
   c.up = !!held('Space');
   c.fast = !!held('ShiftLeft');
   stepBody(me, c, dt);
   for (const m of me.moments) HEARD[m]?.();
-  if (me.suit === 'marine') addCharge((inCore(me.pos) && !coreContested() ? 9 : 1) * dt);
+  if (me.suit === 'marine') addCharge(chargeRate(inCore(me.pos) && !coreContested(), ...enemySuits()) * dt);
 }

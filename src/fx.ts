@@ -53,6 +53,9 @@ export class Fx {
   /** Where the first-person magazine sits, while it shows. Set by view.ts. */
   well: () => THREE.Vector3 | undefined = () => undefined;
 
+  /** What trails smoke behind it. The replay has its own. */
+  flying: { pos: THREE.Vector3; kind: number }[] = rockets;
+
   /** The barrel that a shot from `from` really comes out of, as drawn on whoever fired. Set by bodies.ts. */
   gun: (from: THREE.Vector3, single: boolean) => { p: THREE.Vector3; suit: string } | undefined = () => undefined;
 
@@ -69,7 +72,7 @@ export class Fx {
   private smoked = new WeakMap<object, THREE.Vector3>();
   private camera: THREE.Camera;
 
-  constructor(scene: THREE.Scene, camera: THREE.Camera) {
+  constructor(scene: THREE.Object3D, camera: THREE.Camera) {
     this.camera = camera;
     scene.add(this.solid.mesh, this.glowing.mesh, this.marks.mesh);
     this.words = new Words(scene);
@@ -231,6 +234,14 @@ export class Fx {
     if (p.distanceToSquared(this.camera.position) > 1600) return;
     const size = gun ? 0.05 : height * 0.075;
     this.toss(p, ahead.multiplyScalar(0.4).setY(gun ? -0.6 : 0), new THREE.Vector3(0.45, 1.4, 0.75).multiplyScalar(size), new THREE.Color(color), !!gun);
+  }
+
+  /** The light on a suit's back, where hits do more. Drawn anew every frame, so it lasts for just this one. */
+  weakSpot(feet: THREE.Vector3, yaw: number, { half, height }: { half: number; height: number }, dt: number) {
+    const p = feet.clone().setY(feet.y + height * 0.64);
+    p.x += Math.sin(yaw) * (half + 0.3);
+    p.z += Math.cos(yaw) * (half + 0.3);
+    for (const [size, power] of [[0.36, 3], [0.17, 9]] as const) this.add({ shape: PUFF, light: true, p, color: hot(0xff3b1f, power), life: dt * 3, size: [size, size] });
   }
 
   /** One small solid thing thrown from a gun. */
@@ -485,7 +496,7 @@ export class Fx {
 
   /** Smoke and glow behind everything in flight. */
   private trails() {
-    for (const r of rockets) {
+    for (const r of this.flying) {
       let last = this.smoked.get(r);
       if (!last) this.smoked.set(r, (last = r.pos.clone()));
       // Lobbed ones have no engine to glow

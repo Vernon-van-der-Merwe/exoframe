@@ -282,6 +282,7 @@ function move(p: THREE.Vector3, v: THREE.Vector3, dt: number, size: Size): boole
       p.y = ground;
     }
   }
+  const from = p.y;
   p.y += v.y * dt;
   for (const b of boxes) {
     if (overlaps(p, b, size)) {
@@ -289,7 +290,8 @@ function move(p: THREE.Vector3, v: THREE.Vector3, dt: number, size: Size): boole
         p.y = b.max.y;
         grounded = true;
       } else {
-        p.y = b.min.y - size.height - EPS;
+        // Never lower than it was, or a head already at the ceiling would push the feet into the floor
+        p.y = Math.max(from, b.min.y - size.height - EPS);
       }
       v.y = 0;
     }
