@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>EXOFRAME sounds</title>
+    <style>
+      :root { color-scheme: dark; }
+      body { margin: 0; background: #0a0d14; color: #d7e0ee; font: 15px/1.45 system-ui, sans-serif; }
+      main { max-width: 1080px; margin: 0 auto; padding: 24px 16px 60px; display: grid; grid-template-columns: 300px 1fr; gap: 32px; }
+      header { grid-column: 1 / -1; }
+      h1 { margin: 0; font-size: 26px; letter-spacing: 0.04em; }
+      h2 { margin: 22px 0 8px; font-size: 14px; color: #8fa3bf; }
+      p { margin: 4px 0; color: #8fa3bf; }
+      aside { position: sticky; top: 16px; align-self: start; }
+      button { background: #1a2233; color: inherit; border: 1px solid #2c3a55; border-radius: 6px; padding: 7px 12px; margin: 0 6px 6px 0; font: inherit; cursor: pointer; }
+      button:hover { background: #24304a; }
+      button:focus-visible { outline: 2px solid #4cc9f0; }
+      button.on { background: #35b8ff; color: #04101a; border-color: #35b8ff; }
+      label { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 8px 0; }
+      canvas { width: 100%; border: 1px solid #2c3a55; border-radius: 6px; cursor: crosshair; display: block; }
+      #meter { font-variant-numeric: tabular-nums; }
+      @media (max-width: 760px) { main { grid-template-columns: 1fr; } aside { position: static; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>EXOFRAME sounds</h1>
+        <p>Click anything to hear it. Situations and music keep going until you click them again.</p>
+      </header>
+      <aside>
+        <canvas id="map" width="300" height="300"></canvas>
+        <p id="where"></p>
+        <label>Put a wall in front of you <input id="wall" type="checkbox" /></label>
+        <label>You wear
+          <select id="suit"></select>
+        </label>
+        <label>Volume <input id="vol" type="range" min="0" max="2" step="0.05" value="1" /></label>
+        <label>Music <input id="music" type="range" min="0" max="2" step="0.05" value="0.6" /></label>
+        <p id="meter"></p>
+      </aside>
+      <div id="buttons"></div>
+    </main>
+    <script type="module">
+      import { inspect } from '/src/sound.ts';
+      import { SUIT_ORDER, SUITS } from '/src/suits.ts';
+      import { me, MOMENTS, play, reset, S, SCENES, settings, updateSound, v3, wall } from '/playtest/stage.js';
+
+      const $ = (id) => document.getElementById(id);
+      settings.vol = 1;
+      settings.music = 0.6;
+      reset();
+
+      // ---- Where the sound comes from ----
+      const SPAN = 80; // metres across the map
+      let spot = null;
+      const map = $('map').getContext('2d');
+      const drawMap = () => {
+        map.fillStyle = '#111827';
+        map.fillRect(0, 0, 300, 300);
+        map.strokeStyle = '#22304a';
+        for (const m of [10, 20, 30, 40]) (map.beginPath(), map.arc(150, 150, (m / SPAN) * 300, 0, 7), map.stroke());
+        if ($('wall').checked) ((map.fillStyle = '#8fa3bf'), map.fillRect(0, 150 - (5 / SPAN) * 300, 300, 4));
+        map.fillStyle = '#4cc9f0';
+        map.beginPath();
+        map.moveTo(150, 141);
+        map.lineTo(156, 156);
+        map.lineTo(144, 156);
+        map.fill();
+        if (spot) ((map.fillStyle = '#ff8a3d'), map.beginPath(), map.arc(150 + (spot.x / SPAN) * 300, 150 + (spot.z / SPAN) * 300, 5, 0, 7), map.fill());
+        $('where').textContent = spot
+          ? `Sounds come from ${Math.round(Math.hypot(spot.x, spot.z))} m away. Click the arrow to make them your own.`
+          : 'Sounds are your own. Click the map to place them around you; you face up. Rings are 10 m apart.';
+      };
+      $('map').onclick = (e) => {
+        const at = (n, size) => (n / size - 0.5) * SPAN;
+        const p = v3(at(e.offsetX, e.target.clientWidth), 1, at(e.offsetY, e.target.clientHeight));
+        spot = Math.hypot(p.x, p.z) < 3 ? null : p;
+        drawMap();
+        if (spot) play('shot', { kind: 'Carbine', at: spot });
+      };
+      $('wall').onchange = () => (wall($('wall').checked), drawMap());
+      for (const id of SUIT_ORDER) $('suit').add(new Option(SUITS[id].name, id));
+      $('suit').onchange = () => (me.suit = $('suit').value);
+      for (const key of ['vol', 'music']) $(key).oninput = () => (settings[key] = Number($(key).value));
+      drawMap();
+
+      // ---- Buttons ----
+      const section = (title, note) => {
+        const h = document.createElement('h2');
+        h.textContent = title;
+        const box = document.createElement('div');
+        $('buttons').append(h);
+        if (note) $('buttons').append(Object.assign(document.createElement('p'), { textContent: note }));
+        $('buttons').append(box);
+        return (text, onclick) => {
+          const b = Object.assign(document.createElement('button'), { textContent: text, onclick: () => onclick(b) });
+          box.append(b);
+          return b;
+        };
+      };
+
+      const music = section('Music', 'Made up as it plays. In a game it moves between these by itself.');
+      let on = 0;
+      const levels = ['Menu', 'Quiet', 'Skirmish', 'Heavy fighting', 'Final stretch'].map((name, i) =>
+        music(name, (b) => {
+          on = b.classList.contains('on') ? -1 : i;
+          levels.forEach((x, j) => x.classList.toggle('on', j === on));
+          inspect.forceMusic(Math.max(0, on));
+        }),
+      );
+      levels[0].classList.add('on');
+      inspect.forceMusic(0);
+      music('New theme', () => inspect.music?.compose());
+
+      let queue = [];
+      for (const [title, list] of Object.entries(MOMENTS)) {
+        const add = section(title, title === 'Weapons' ? 'Hold a button for rapid fire.' : '');
+        for (const [text, name, kind, other] of list) {
+          const go = () => play(name, { kind, at: spot ?? (other ? v3(3, 1, -4) : undefined) });
+          const b = add(text, () => {});
+          if (name === 'shot') {
+            const rate = Object.values(SUITS).find((s) => s.weapon.name === kind)?.weapon.rate ?? (kind === 'Slug' ? 1 : 6);
+            b.onpointerdown = () => (queue = [{ go, every: 1 / rate, next: 0 }]);
+            b.onclick = (e) => e.detail === 0 && go();
+          } else b.onclick = go;
+        }
+      }
+      addEventListener('pointerup', () => (queue = queue.filter((q) => !q.next)));
+      addEventListener('pointercancel', () => (queue = []));
+
+      const scenes = section('Situations', 'Steps, thrusters, heartbeat and the core, worked out from movement as in the game.');
+      let scene;
+      let began = 0;
+      const sceneButtons = Object.entries(SCENES).map(([name, make]) =>
+        scenes(name, (b) => {
+          const stop = b.classList.contains('on');
+          sceneButtons.forEach((x) => x.classList.remove('on'));
+          reset();
+          wall($('wall').checked);
+          me.suit = $('suit').value;
+          scene = undefined;
+          if (stop) return;
+          b.classList.add('on');
+          began = performance.now() / 1000;
+          scene = make();
+        }),
+      );
+
+      // ---- Every frame ----
+      let last = performance.now();
+      let peak = 0;
+      let probe;
+      let data;
+      const frame = (t) => {
+        const dt = Math.min((t - last) / 1000, 1 / 30);
+        last = t;
+        S.now = t / 1000;
+        for (const q of queue) if (S.now >= q.next) ((q.next = S.now + q.every), q.go());
+        scene?.(S.now - began, dt);
+        settings.music = on < 0 ? 0 : Number($('music').value);
+        updateSound(dt);
+        const m = inspect.mixer;
+        if (m) {
+          if (!probe) ((probe = m.ctx.createAnalyser()), (data = new Float32Array(probe.fftSize)), m.out.connect(probe));
+          probe.getFloatTimeDomainData(data);
+          peak *= 0.97;
+          for (const x of data) peak = Math.max(peak, Math.abs(x));
+          $('meter').textContent = `Peak ${peak > 0.001 ? (20 * Math.log10(peak)).toFixed(1) : '−∞'} dB · ${m.voices.length} sounds · ${m.loopCount} continuous`;
+        }
+        requestAnimationFrame(frame);
+      };
+      // sound.mjs measures on this page and drives the sound itself
+      if (location.search !== '?measure') requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>
