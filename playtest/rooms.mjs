@@ -7,11 +7,11 @@ import { REFUSED, Room } from '../server/room.ts';
 
 /**
  * What the server does. Tests change `mode`: 'up', 'down' (turns everyone away), 'silent' (never answers) or 'spent' (the
- * day's allowance is used up). `net` is the way to the server and `direct` the one between two players, each one way:
+ * day's allowance is used up). `messages` counts what the server heard, and `by` the same for each player. `net` is the way to the server and `direct` the one between two players, each one way:
  * milliseconds, how much more at worst, and the share that gets lost. Without `direct` nothing is in between, and with
  * 'none' players cannot reach each other. `apart` says so for two players by their ids.
  */
-export const service = { mode: 'up', opened: 0, messages: 0, bytes: 0, net: { delay: 20, jitter: 0, loss: 0 }, direct: undefined, apart: () => false };
+export const service = { mode: 'up', opened: 0, messages: 0, bytes: 0, by: {}, net: { delay: 20, jitter: 0, loss: 0 }, direct: undefined, apart: () => false };
 
 const rooms = new Map();
 /** open connections by the player's id */
@@ -86,6 +86,7 @@ function connect(ws) {
   const up = line(async (text) => visit.hear(text));
   ws.onMessage((text) => {
     service.messages++;
+    service.by[id] = (service.by[id] ?? 0) + 1;
     service.bytes += text.length;
     up(text.includes('candidate') ? JSON.stringify(detour(id, JSON.parse(text))) : text);
   });

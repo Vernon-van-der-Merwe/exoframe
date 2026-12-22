@@ -6,11 +6,14 @@
  * An item is `[kind, count, name, value]`, where count grows with everything a player sends:
  * 'say' a message, 'mine' a value of the sender's own, 'room' a value for the whole room, from the host,
  * 'link' what two browsers need to find each other, 'pass' something to pass on to others, 'by' something passed on.
+ *
+ * The server counts every message and has only so many a day. So what goes through it is collected for a moment and sent
+ * together, each item with its time, and the page that gets it plays it back at the pace it happened: late, but smooth.
  */
 import { ROOMS } from './address.ts';
 
 type Kind = 'say' | 'mine' | 'room' | 'link' | 'pass' | 'by';
-type Item = [kind: Kind, count: number, name: string, value: unknown];
+type Item = [kind: Kind, count: number, name: string, value: unknown, at?: number];
 type Values = Map<string, { from: string; count: number; value: unknown }>;
 
 /** The server's close code for "do not come back by yourself", see server/room.ts. */
@@ -24,8 +27,17 @@ const ANSWER = 8000;
 const GIVE_UP = 30000;
 /** How long a message is worth sending again another way. */
 const FRESH = 4000;
-/** At most one message to the server in this time: it counts them. */
-const PACE = 100;
+/**
+ * At most one message to the server in this time. Three hours with a friend whom nobody reaches directly have to fit into
+ * the day's allowance (server/allowance.ts): that is one message from them and one to them each time.
+ */
+const BUNDLE = 480;
+/** The same for finding each other and for letting someone in, which are soon over. */
+const HURRY = 100;
+/** Of positions, one in this time is enough. */
+const STEP = 90;
+/** How much later than usual a bundle may come without anyone noticing. */
+const SPARE = 80;
 
 const word = (n: number, letters = 'abcdefghijklmnopqrstuvwxyz0123456789') => Array.from(crypto.getRandomValues(new Uint32Array(n)), (r) => letters[r % letters.length]).join('');
 /** This page, to the others, and the proof to the server that it is this page. Neither outlives it. */
@@ -67,6 +79,9 @@ export class Person {
   nextTry = 0;
   /** counts of the messages that came lately, since each can come twice */
   seen = new Set<number>();
+  /** the shortest time anything took from them through the server, going by their clock and this one, and when that was worked out */
+  lag = Infinity;
+  laggedAt = 0;
   /** when the server lost them, though they may still be there and come back */
   missing = 0;
 
@@ -91,6 +106,20 @@ export class Person {
       else passOn(this, value as Pass);
     } else if (kind === 'link') signal(this, name, value as Signal);
     else if (kind === 'by' && ['say', 'mine', 'room'].includes((value as Item)[0])) people.get(name)?.take(value as Item);
+  }
+}
+
+/** Takes what someone sent through the server. What has a time waits until as long after it as everything else of theirs. */
+function unpack(p: Person, items: Item[]) {
+  const now = performance.now();
+  // It may have become slower for good, so the shortest time does not count forever
+  p.lag += (now - p.laggedAt) / 100;
+  p.laggedAt = now;
+  for (const [, , , , at] of items) if (at !== undefined) p.lag = Math.min(p.lag, now - at);
+  for (const item of items) {
+    const wait = item[4] === undefined ? 0 : item[4] + p.lag + BUNDLE + SPARE - now;
+    if (wait > 0) setTimeout(() => p.take(item), wait);
+    else p.take(item);
   }
 }
 
@@ -141,7 +170,7 @@ class Link {
   }
 
   tell(p: Person, s: Signal) {
-    viaServer([p.id], ['link', ++count, this.name, s]);
+    viaServer([p.id], ['link', ++count, this.name, s], false, true);
   }
 
   /** The next step of setting up. One that fails only means that this link never comes up, and another is tried later. */
@@ -160,7 +189,7 @@ function link(p: Person, name: string) {
 
 /** Of any two people, the one whose id comes first sets up the connection, again and again with longer waits until it works. */
 function callUp(p: Person) {
-  p.nextTry = performance.now() + Math.min(60000, 10000 * 2 ** p.tries++);
+  p.nextTry = performance.now() + Math.min(300000, 10000 * 2 ** p.tries++);
   if (myId > p.id || typeof RTCPeerConnection === 'undefined') return;
   const l = link(p, word(6));
   l.then(async () => {
@@ -242,16 +271,28 @@ let retryAt = 0;
 let outbox: { at: number; to: string[]; item: Item; fast: boolean }[] = [];
 let flushedAt = 0;
 let flushing = 0;
+let flushAt = 0;
 
 const online = () => !!ws && ws.readyState === WebSocket.OPEN && !lostAt;
 
 const label = ([kind, , name, value]: Item) => (kind === 'by' ? `by ${name} ${(value as Item)[2]}` : `${kind} ${name}`);
 
-function viaServer(to: string[], item: Item, fast = false) {
-  // Only the latest of a fast value is worth sending
-  if (fast) outbox = outbox.filter((o) => !(o.fast && label(o.item) === label(item)));
-  outbox.push({ at: performance.now(), to, item, fast });
-  flushing ||= window.setTimeout(flush, Math.max(0, flushedAt + PACE - performance.now()));
+function viaServer(to: string[], item: Item, fast = false, hurry = false) {
+  const now = performance.now();
+  const [kind] = item[0] === 'by' ? (item[3] as Item) : item;
+  // Only a few steps of a fast value are worth sending, the latest always
+  const [last, before] = fast ? outbox.filter((o) => o.fast && label(o.item) === label(item)).reverse() : [];
+  if (before && last.at - before.at < STEP) outbox.splice(outbox.indexOf(last), 1);
+  // Lasting values count at once. Moves and events belong together, so they keep their time
+  outbox.push({ at: now, to, item: fast || kind === 'say' ? ([...item.slice(0, 4), Math.round(now)] as unknown as Item) : item, fast });
+  sendBy(Math.max(now, flushedAt + (hurry ? HURRY : BUNDLE)));
+}
+
+function sendBy(at: number) {
+  if (flushing && flushAt <= at) return;
+  clearTimeout(flushing);
+  flushAt = at;
+  flushing = window.setTimeout(flush, at - performance.now());
 }
 
 function flush() {
@@ -260,7 +301,7 @@ function flush() {
   outbox = outbox.filter((o) => now - o.at < FRESH);
   if (!outbox.length || !online()) return;
   if (ws!.bufferedAmount > 20000) {
-    flushing = window.setTimeout(flush, PACE);
+    sendBy(now + BUNDLE);
     return;
   }
   flushedAt = now;
@@ -268,7 +309,7 @@ function flush() {
   let size = 0;
   const part = outbox.splice(0, Math.max(1, outbox.findIndex((o) => (size += JSON.stringify(o.item).length + o.to.length * 15) > 25000) >>> 0));
   ws!.send(JSON.stringify({ say: part.map((o) => [o.to, o.item]) }));
-  if (outbox.length) flushing = window.setTimeout(flush, PACE);
+  if (outbox.length) sendBy(now + HURRY);
 }
 
 function dial(fresh: boolean) {
@@ -322,8 +363,10 @@ interface FromServer {
 
 function hear(m: FromServer) {
   heardServer = performance.now();
-  if (m.from) for (const item of m.say!) people.get(m.from)?.take(item);
-  else if (m.hi) {
+  if (m.from) {
+    const p = people.get(m.from);
+    if (p) unpack(p, m.say!);
+  } else if (m.hi) {
     ice = m.ice ?? STUN;
     lostAt = attempts = retryAt = 0;
     refusal = '';
@@ -384,9 +427,9 @@ function part(id: string) {
 
 /** Everything someone who just came in, or came back, has to know from this page. */
 function tellAll(p: Person) {
-  for (const [name, v] of mine) viaServer([p.id], ['mine', v.count, name, v.value]);
+  for (const [name, v] of mine) viaServer([p.id], ['mine', v.count, name, v.value], false, true);
   // With a new count: a new host goes on with what the last one counted
-  if (host === myId) for (const [name, v] of shared) viaServer([p.id], ['room', ++count, name, v.value]);
+  if (host === myId) for (const [name, v] of shared) viaServer([p.id], ['room', ++count, name, v.value], false, true);
 }
 
 let timer = 0;

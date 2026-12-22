@@ -15,12 +15,26 @@ const id = (p) => p.evaluate(() => exo.me.id);
 const routes = (p) => p.evaluate(async () => Object.values((await import('/src/online.ts')).routes()).join());
 const people = (p) => p.evaluate(() => [...exo.remotes.values()].filter((r) => !r.bot).length);
 const hosts = async (...of) => (await Promise.all(of.map((p) => p.evaluate(async () => (await import('/src/online.ts')).isHost())))).map(Number).join('');
-/** Whether every screen follows a jump of the first player. */
+/** Whether every screen follows someone to the other end of the arena. They stand there safely, so only the connection can spoil it. */
 const seen = async (from, ...by) => {
   const who = await id(from);
-  const x = await from.evaluate(() => ((exo.me.pos.y += 3), (exo.me.pos.x += exo.me.pos.x > 0 ? -25 : 25), Object.assign(exo.me, { hp: 100 }), exo.me.pos.x));
-  for (const p of by) if (!(await until(() => p.evaluate(([who, x]) => Math.abs((exo.remotes.get(who)?.pos.x ?? 1e9) - x) < 8, [who, x]), 3000))) return false;
-  return true;
+  const spot = await from.evaluate(async () => {
+    const { current } = await import('/src/world.ts');
+    const far = (p) => Math.hypot(p[0] - exo.me.pos.x, p[2] - exo.me.pos.z);
+    const spot = current.places.filter((p) => p[1] === 0).sort((p, q) => far(q) - far(p))[0];
+    clearInterval(window.standing);
+    window.standing = setInterval(() => {
+      if (exo.me.dead) return;
+      Object.assign(exo.me, { hp: 100, protT: 1 });
+      exo.me.pos.set(...spot);
+      exo.me.vel.set(0, 0, 0);
+    }, 30);
+    return spot;
+  });
+  // Longer than it takes to be back after dying a moment ago
+  const there = await Promise.all(by.map((p) => until(() => p.evaluate(([who, x, z]) => Math.hypot((exo.remotes.get(who)?.pos.x ?? 1e9) - x, exo.remotes.get(who)?.pos.z - z) < 3, [who, spot[0], spot[2]]), 7000)));
+  await from.evaluate(() => clearInterval(standing));
+  return there.every(Boolean);
 };
 /** A message by each to the others: how often it comes. */
 const word = async (from, ...to) => {
@@ -66,7 +80,8 @@ try {
   service.mode = 'down';
   dropAll();
   await wait(9000);
-  check((await Promise.all(pages.map(people))).join() === '2,2,2' && (await seen(a, b, c)), 'the match goes on without a server');
+  const still = [(await Promise.all(pages.map(people))).join(), await seen(a, b, c), (await Promise.all(pages.map(routes))).join(' ')].join(' ');
+  check(still === '2,2,2 true straight,straight straight,straight straight,straight', `the match goes on without a server: ${still}`);
   const left = pages.find((p) => p !== a && p !== b);
   await left.quit();
   check(await until(async () => (await people(a)) === 1 && (await people(b)) === 1, 12000), 'someone leaves meanwhile, and the others notice');
