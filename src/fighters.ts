@@ -77,6 +77,8 @@ export function addFighter(id: string, name: string, color: number, bot: boolean
     move: 'none',
     suitT: 1,
     armor01: 0,
+    reloadT: 1,
+    held: 0,
     overT: 0,
     dead: true,
     seen: false,
@@ -138,6 +140,8 @@ export function updateRemotes(dt: number) {
     r.move = MOVES[s[8]] ?? 'none';
     r.suitT = s[9] ?? 1;
     r.armor01 = s[10] ?? 1;
+    r.reloadT = s[11] ?? 1;
+    r.held = s[12] ?? 0;
     r.overT = s[6] & 128 ? 1 : 0;
     if (!wasDead && r.dead) {
       fx.death(r.pos);

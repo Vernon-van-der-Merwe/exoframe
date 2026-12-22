@@ -16,6 +16,10 @@ export const input = {
   altPressed: false,
   abilityPressed: false,
   firing: false,
+  /** the trigger being pulled; `firing` lasts while it is held */
+  firePressed: false,
+  reloadPressed: false,
+  swapPressed: false,
 };
 
 /** Held keys, by their usual code: with jump moved to F, holding F puts 'Space' in here. */
@@ -30,6 +34,8 @@ export const ACTIONS: [code: string, label: string][] = [
   ['Space', 'Jump, take off, rise'],
   ['ShiftLeft', 'Sprint, fly fast'],
   ['KeyC', 'Slide, dash'],
+  ['KeyR', 'Reload'],
+  ['KeyQ', 'Swap gun on foot'],
   ['KeyE', 'Ability'],
   ['KeyX', 'Scrap suit (hold)'],
   ['F1', 'Suit info (hold)'],
@@ -46,7 +52,7 @@ export function keyName(code: string) {
 /** Gives an action a new key. A key already in use swaps over. Returns what is wrong with the key, if anything. */
 export function rebind(action: string, code: string) {
   if (/^(Control|Alt|Meta|F([2-9]|1\d))/.test(code)) return 'The browser needs that key. Try another.';
-  if (/^(Digit|KeyR$)/.test(code)) return 'That key is taken: 1 to 9 call suits, R asks for a rematch.';
+  if (/^Digit/.test(code)) return 'That key is taken: 1 to 9 call suits.';
   const other = ACTIONS.find(([a]) => a !== action && keyFor(a) === code)?.[0];
   const old = keyFor(action);
   if (other) settings.keys[other] = old;
@@ -73,7 +79,9 @@ addEventListener('keydown', (e) => {
   if (code === 'Space') input.jumpPressed = true;
   if (code === 'KeyC') input.burstPressed = true;
   if (code === 'KeyE') input.abilityPressed = true;
-  if (code === 'KeyR' && S.match.phase === 'end') {
+  if (code === 'KeyQ') input.swapPressed = true;
+  if (code === 'KeyR' && S.match.phase !== 'end') input.reloadPressed = true;
+  else if (code === 'KeyR') {
     me.ready = S.match.n;
     share();
   }
@@ -94,7 +102,7 @@ addEventListener('blur', () => {
 });
 
 addEventListener('mousedown', (e) => {
-  if (e.button === 0 && S.locked) input.firing = true;
+  if (e.button === 0 && S.locked) input.firing = input.firePressed = true;
   if (e.button === 2 && S.locked) {
     input.altHeld = true;
     input.altPressed = true;

@@ -94,6 +94,18 @@ export const RECIPES: Record<string, Recipe> = {
       k.noise({ t: 0.03, d: 0.42, g: 0.24, type: 'bandpass', f: 620, f2: 230, q: 1.4 });
     },
   },
+  'shot:Piercer': {
+    group: 'shot', length: 1.1, loud: -13.5, takes: 3, drive: 2.4,
+    make(k) {
+      // A hard crack, a steel dart leaving, and its ring dying away
+      k.noise({ d: 0.018, g: 1.3, type: 'highpass', f: 3200 });
+      k.tone({ d: 0.3, g: 1.2, f: k.near(210), f2: 36, slide: 0.15 });
+      k.noise({ d: 0.12, g: 1, type: 'bandpass', f: 1500, f2: 420, q: 0.7 });
+      k.clank(0.006, k.near(1240), 0.5, 0.2);
+      k.tone({ t: 0.01, d: 0.5, g: 0.16, wave: 'triangle', f: k.near(2500), f2: 1500, fm: [1.41, 0.5] });
+      k.noise({ t: 0.03, d: 0.95, g: 0.5, f: 900, f2: 150 });
+    },
+  },
   'shot:default': {
     group: 'shot', length: 0.4, loud: -18, takes: 4, drive: 2,
     make(k) {
@@ -102,6 +114,59 @@ export const RECIPES: Record<string, Recipe> = {
       k.tone({ d: 0.14, g: 1, f: k.near(180), f2: 52, slide: 0.09 });
       k.noise({ d: 0.09, g: 0.7, type: 'bandpass', f: 1500, f2: 500, q: 0.8 });
       k.noise({ t: 0.02, d: 0.34, g: 0.34, f: 900, f2: 220 });
+    },
+  },
+
+  // ---- Magazines ----
+  lastRounds: {
+    group: 'body', length: 0.16, loud: -23, takes: 2,
+    make(k) {
+      // The hollow ring of an emptying magazine, over the shot itself
+      k.tone({ d: 0.12, g: 0.7, f: k.near(1180, 0.02), fm: [2.76, 0.4] });
+      k.tone({ d: 0.05, g: 0.5, wave: 'triangle', f: 1770 });
+    },
+  },
+  dry: {
+    group: 'body', length: 0.12, loud: -22, takes: 3,
+    make(k) {
+      k.noise({ d: 0.014, g: 1, type: 'bandpass', f: k.near(2900), q: 1.4 });
+      k.clank(0.002, k.near(1500), 0.03, 0.2);
+      k.noise({ t: 0.045, d: 0.012, g: 0.4, type: 'bandpass', f: 1700, q: 1.5 });
+    },
+  },
+  'reload:out': {
+    group: 'body', length: 0.4, loud: -23, takes: 3, drive: 1.3,
+    make(k) {
+      k.noise({ d: 0.016, g: 0.8, type: 'bandpass', f: k.near(2300), q: 1.4 });
+      k.noise({ t: 0.03, a: 0.02, d: 0.1, g: 0.5, type: 'bandpass', f: 1500, f2: 3000, q: 1.2 });
+      k.clank(0.004, k.near(900), 0.05, 0.2);
+      // It lands
+      k.clank(0.29 + k.rnd() * 0.03, k.near(560), 0.06, 0.16);
+    },
+  },
+  'reload:in': {
+    group: 'body', length: 0.26, loud: -20, takes: 3, drive: 1.5,
+    make(k) {
+      k.noise({ a: 0.03, d: 0.03, g: 0.4, type: 'bandpass', f: 1200, f2: 2100, q: 1.2 });
+      k.tone({ t: 0.06, d: 0.07, g: 1, f: k.near(230), f2: 90 });
+      k.clank(0.06, k.near(760), 0.06, 0.32);
+      k.noise({ t: 0.06, d: 0.02, g: 0.9, type: 'bandpass', f: 2600, q: 1 });
+    },
+  },
+  'reload:ready': {
+    group: 'body', length: 0.26, loud: -21, takes: 3, drive: 1.4,
+    make(k) {
+      k.noise({ d: 0.04, g: 0.6, type: 'bandpass', f: 2100, f2: 1300, q: 1.4 });
+      k.clank(0.002, k.near(1150), 0.04, 0.2);
+      k.clank(0.1, k.near(1420), 0.06, 0.3);
+      k.noise({ t: 0.1, d: 0.018, g: 0.9, type: 'highpass', f: 2600 });
+    },
+  },
+  swap: {
+    group: 'body', length: 0.3, loud: -25, takes: 2,
+    make(k) {
+      k.noise({ a: 0.03, d: 0.14, g: 0.7, type: 'bandpass', f: 900, f2: 2100, q: 0.9 });
+      k.clank(0.15, k.near(700), 0.06, 0.2);
     },
   },
 

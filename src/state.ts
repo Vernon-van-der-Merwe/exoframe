@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { type SuitId } from './suits.ts';
 import { type Move } from './moves.ts';
 import { newBody } from './body.ts';
+import { newArms } from './ammo.ts';
 import { DEFAULT_RULES, newMatch, type Rules } from './match.ts';
 
 export const DEFAULTS = {
@@ -45,6 +46,7 @@ for (const [action, code] of Object.entries(settings.keys)) if (typeof code !== 
 
 export const me = {
   ...newBody(),
+  ...newArms(),
   id: 'solo',
   name: 'You',
   color: 0x4cc9f0,
@@ -103,6 +105,9 @@ export interface Remote {
   /** how much of the suit is on, 0 to 1, and how much armour is left, 0 to 1 */
   suitT: number;
   armor01: number;
+  /** how far along a reload is, 0 to 1, where it stays; and on foot, 1 while the piercer is in hand */
+  reloadT: number;
+  held: number;
   /** above 0 while Overdrive is on */
   overT: number;
   dead: boolean;

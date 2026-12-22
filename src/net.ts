@@ -1,5 +1,5 @@
 /** Playroom connection and messages between players. */
-import { SUITS, SUIT_ORDER } from './suits.ts';
+import { SUITS, SUIT_ORDER, weaponNamed } from './suits.ts';
 import { MOVES } from './moves.ts';
 import { insertCoin, onPlayerJoin, myPlayer, RPC, getRoomCode, getState, setState, type PlayerState } from 'playroomkit';
 import { me, type Shared, myShared, arr, vec, remotes, S } from './state.ts';
@@ -111,7 +111,7 @@ export async function connect(roomCode?: string) {
 
   RPC.register('shot', async (d: { o: number[]; e: number[][]; c: number; w?: string; by?: string }, sender) => {
     const o = vec(d.o);
-    fx.shot(o, d.e.map(vec), d.c);
+    fx.shot(o, d.e.map(vec), d.c, weaponNamed(d.w)?.casing);
     play('shot', { kind: d.w, at: o });
     shotBy(d.by ?? sender.id, o, d.e.map(vec), d.w);
   });
@@ -165,6 +165,8 @@ export function sync() {
       MOVES.indexOf(me.move),
       +me.suitT.toFixed(2),
       +(me.armor / (SUITS[me.suit].armor || 1)).toFixed(2),
+      +me.reloadT.toFixed(2),
+      me.held,
     ],
     false,
   );

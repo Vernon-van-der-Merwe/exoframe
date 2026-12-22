@@ -1,6 +1,6 @@
 /** Short-lived visual effects. Game code names the moment; this file decides what it looks like. */
 import * as THREE from 'three';
-import { rockets } from './state.ts';
+import { me, rockets } from './state.ts';
 import { PROJ } from './suits.ts';
 import { boxes, rayWorld } from './world.ts';
 import { FIRE, FLASH, HALO, Marks, type Particle, Particles, PUFF, RING, STREAK } from './particles.ts';
@@ -32,6 +32,8 @@ interface Chunk {
   age: number;
   life: number;
   floor: number;
+  /** part of the player's own gun, so it may be close to the camera */
+  near?: boolean;
 }
 
 interface Beam {
@@ -39,7 +41,7 @@ interface Beam {
   age: number;
 }
 
-const CHUNKS = 90;
+const CHUNKS = 170;
 const BEAM_LIFE = 0.75;
 
 export class Fx {
@@ -101,7 +103,7 @@ export class Fx {
   // ---- moments in the game
 
   /** A weapon firing: one end point per pellet. */
-  shot(from: THREE.Vector3, ends: THREE.Vector3[], color: number) {
+  shot(from: THREE.Vector3, ends: THREE.Vector3[], color: number, casing = 0) {
     const mine = from.distanceToSquared(this.camera.position) < 0.8 ? this.barrel() : undefined;
     const start = mine?.p ?? from;
     const scale = mine?.scale ?? 1;
@@ -116,6 +118,13 @@ export class Fx {
     this.add({ shape: STREAK, p: start.clone(), v: dir.clone().multiplyScalar(14 * scale), color: hot(tint, 7), life: 0.05, size: [0.07 * big, 0.02 * big], length: 0.8 * big });
     if (!mine && away < 40) this.add({ shape: PUFF, p: at, v: dir.clone().multiplyScalar(2.5), color: new THREE.Color(0.55, 0.55, 0.68), life: 0.25, size: [0.06, 0.16], drag: 4 });
     if (away < 30) this.flash(at, tint, mine ? 9 : 16, 0.07);
+
+    if (casing && away < 28) {
+      // The empty case, out of the right side of the gun
+      const side = new THREE.Vector3().crossVectors(dir, UP).normalize();
+      const p = start.clone().addScaledVector(dir, mine ? -0.23 : -0.3).addScaledVector(side, 0.05 * scale);
+      this.toss(p, side.multiplyScalar(rand(1.6, 2.6)).setY(rand(1.6, 2.6)).multiplyScalar(mine ? 0.7 : 1), new THREE.Vector3(1, 0.36, 0.36).multiplyScalar(casing * (mine ? 0.32 : 1.3)), new THREE.Color(0xd9a441), !!mine);
+    }
 
     const many = ends.length > 3;
     for (const end of ends) {
@@ -155,6 +164,23 @@ export class Fx {
       if (s) this.marks.add(s.p, s.n, r * 0.36, hot(color, 1.2));
     }
     if (kind === 'drone') this.scrap(p, 9, new THREE.Color(0x3a4250), 7, 0.26);
+  }
+
+  /** An empty magazine falls out of the gun of someone `height` tall. */
+  magazine(feet: THREE.Vector3, yaw: number, height: number, color: number, own: boolean) {
+    const gun = own ? this.barrel() : undefined;
+    const ahead = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+    const p = gun ? gun.p.clone().addScaledVector(ahead, -0.2) : feet.clone().setY(feet.y + height * 0.62).addScaledVector(ahead, height * 0.24);
+    if (p.distanceToSquared(this.camera.position) > 1600) return;
+    const size = gun ? 0.05 : height * 0.075;
+    this.toss(p, ahead.multiplyScalar(0.4).setY(gun ? -0.6 : 0), new THREE.Vector3(0.45, 1.4, 0.75).multiplyScalar(size), new THREE.Color(color), !!gun);
+  }
+
+  /** One small solid thing thrown from a gun. */
+  private toss(p: THREE.Vector3, v: THREE.Vector3, size: THREE.Vector3, color: THREE.Color, near: boolean) {
+    if (this.chunks.length >= CHUNKS) this.chunks.shift();
+    if (near) v.add(me.vel);
+    this.chunks.push({ p, v, axis: sphere(), angle: rand(0, 6), spin: rand(-16, 16), size, color, age: 0, life: rand(1.3, 2), floor: p.y - this.drop(p), near });
   }
 
   death(feet: THREE.Vector3) {
@@ -438,7 +464,7 @@ export class Fx {
         c.spin *= 0.6;
       }
       // Bits that fly into the camera would block the view
-      const clear = c.p.distanceToSquared(this.camera.position) > 2.5 ? 1 : 0;
+      const clear = c.near || c.p.distanceToSquared(this.camera.position) > 2.5 ? 1 : 0;
       s.copy(c.size).multiplyScalar(Math.min(1, (c.life - c.age) * 4) * clear);
       this.chunkMesh.setMatrixAt(i, m.compose(c.p, q.setFromAxisAngle(c.axis, c.angle), s));
       this.chunkMesh.setColorAt(i, c.color);
