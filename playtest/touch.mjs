@@ -427,8 +427,14 @@ async function sleeps(cut) {
   const wire = await p.context().newCDPSession(p);
   await wire.send('Debugger.enable');
   await test(`the phone sleeps for 12 seconds${cut ? ' and loses its connection' : ''}, then plays on with its score`, async () => {
+    // Scores are only sent when something happens, so the last of these kills is a real one
+    await p.evaluate(() => (exo.me.kills = 2));
+    await pc.evaluate((id) => {
+      exo.me.protT = 0;
+      exo.applyDamage({ foot: 999, suit: 999 }, id);
+    }, id);
+    await until(p, () => exo.me.kills === 3);
     await p.evaluate(() => {
-      exo.me.kills = 3;
       Object.defineProperty(document, 'hidden', { configurable: true, value: true });
       document.dispatchEvent(new Event('visibilitychange'));
     });
