@@ -50,7 +50,8 @@ try {
           look();
         }),
     );
-    await wait(350);
+    // Walk until it throws, however slow this computer is
+    await p.waitForFunction(() => exo.me.vel.y > 8, null, { timeout: 1500 }).catch(() => {});
     await p.keyboard.up('KeyW');
     await wait(500);
     if (i < 4) await shot(`pad-${i / 2}`);
