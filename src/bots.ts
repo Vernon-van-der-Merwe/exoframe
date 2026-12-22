@@ -4,7 +4,7 @@ import { GRAVITY, current, fitNear, groundWithin, inCore, pickSpawn, rayWorld, r
 import { controls, newBody, settle, shove, stepBody, suitUp, type Body, type Controls } from './body.ts';
 import { MOVES } from './moves.ts';
 import { canFire, gunOf, newArms, PAUSE, rearm, roundsIn, spend, startReload, stopReload, SWAP, swap, tickReload, type Arms } from './ammo.ts';
-import { findPath, mechFits, mechOutside } from './nav.ts';
+import { findPath, mechFits, mechOutside, pathToSky } from './nav.ts';
 import { CHARGE, chargeRate, FIELD, fields, groundBelow, heavyAt, isBehind, pelletDir, reward, shotHarm, soak, worth, type Harm } from './rules.ts';
 import type { MapDef } from './maps/kit.ts';
 
@@ -131,6 +131,8 @@ interface Bot extends Body, Arms {
   /** where it goes first to get out from under something */
   via: THREE.Vector3;
   viaUntil: number;
+  /** in a suit: its goal cannot be reached on foot */
+  shut: boolean;
   /** when it next slides or dashes, and when it jumps out of that slide */
   burstAt: number;
   hopAt: number;
@@ -155,7 +157,7 @@ function goals() {
   const all = spots(current.places);
   return (sorted = {
     map: current, all, core: spots(current.core.spots),
-    indoors: all.filter((p) => !mechFits(p)), outdoors: all.filter(mechFits), perches: spots(current.perches).filter(mechFits),
+    indoors: all.filter((p) => !mechFits(p) && !mechOutside(p)), outdoors: all.filter(mechFits), perches: spots(current.perches).filter(mechFits),
   });
 }
 /** Where bots look for someone: the middle, the head and the legs, as shares of the height. */
@@ -277,7 +279,7 @@ export class Bots {
         b.repathAt = 0;
       }
     }
-    if (b.suit === 'bastion' && b.cdE <= 0 && b.armor < SUITS.bastion.armor * 0.75) {
+    if (b.suit === 'bastion' && b.suitT >= 1 && b.cdE <= 0 && b.armor < SUITS.bastion.armor * 0.75) {
       b.fortT = 4;
       b.cdE = SUITS.bastion.ability.cd;
     }
@@ -314,7 +316,7 @@ export class Bots {
       ...newBody(),
       ...newArms(),
       id, name, color, keys: controls(),
-      goal: v(), lastSeen: v(), via: v(), viaUntil: 0, stuckPos: v(),
+      goal: v(), lastSeen: v(), via: v(), viaUntil: 0, shut: false, stuckPos: v(),
       yaw: 0, pitch: 0, hp: 100, charge: 0, k: 0, d: 0,
       dead: false, respawnAt: 0, protT: 0, hurtAt: -99, attacker: '',
       path: [], repathAt: 0, goalUntil: 0, target: '', foe: '', sawAt: -9, aimPart: 0.6, thinkAt: 0, reactAt: 0, huntUntil: 0,
@@ -459,6 +461,9 @@ export class Bots {
       if (now >= b.repathAt && b.ride <= 0 && b.flight !== 'travel') {
         b.repathAt = now + rand(0.9, 1.5);
         b.path = findPath(b.pos, b.goal, b.suit);
+        // A way that ends short of the goal, under a roof: out to where it can take off
+        b.shut = b.suit !== 'marine' && !!b.path.length && b.path.at(-1)!.distanceTo(b.goal) > 4;
+        if (b.shut && rayWorld(b.pos.clone().setY(b.pos.y + size.height), UP) < 8) b.path = pathToSky(b.pos);
         // The first point is where the bot already stands
         if (b.path.length > 1) b.path.shift();
       }
@@ -696,7 +701,7 @@ export class Bots {
       b.flight = 'down';
       if (b.flying) return this.drop(b, wish);
       if (heavy || b.ride > 0 || !b.grounded || now < b.flyAt || b.energy < 90) return;
-      if (far < 25 && b.goal.y - b.pos.y < 4) return;
+      if (!b.shut && far < 25 && b.goal.y - b.pos.y < 4) return;
       if (rayWorld(b.pos.clone().setY(b.pos.y + tall), UP) < 8) {
         b.flyAt = now + 0.3;
         return;
@@ -852,7 +857,8 @@ export class Bots {
       return;
     }
     // On the way to the core or holding it: keep at it while shooting, or nobody would ever get there
-    if (b.suit === 'marine' && b.charge < 100 && this.now < b.goalUntil && inCore(b.goal)) return;
+    // Nor would a full charge be used by someone chasing people through a building
+    if (b.suit === 'marine' && this.now < b.goalUntil && (b.charge < 100 ? inCore(b.goal) : mechFits(b.goal))) return;
     if (target || this.now < b.huntUntil) {
       b.goal.copy(target && target.suit !== 'marine' ? this.behind(target, RANGE[b.suit] * 0.6) : target ? target.pos : b.lastSeen);
       b.goalUntil = 0;
