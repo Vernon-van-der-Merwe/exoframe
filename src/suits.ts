@@ -300,16 +300,16 @@ const dash = (text: string): KitEntry => ({ key: 'C', name: 'Dash', desc: `${tex
 /** What the info panel (hold F1) shows for each character. */
 export const KIT_INFO: Record<SuitId, KitEntry[]> = {
   marine: [
-    { key: 'Left click', name: 'Carbine', desc: 'Light automatic rifle, for people. Weak against suits. Works while you run on walls, slide and climb.' },
-    { key: 'Q', name: 'Piercer', desc: 'Swap to a one-shot gun that breaks suits. Three to six hits do it, fewer from behind, where the red light is.' },
-    { key: 'R', name: 'Reload', desc: 'Empty guns reload by themselves. You can move and sprint meanwhile, but swapping starts it over.' },
+    { key: 'Left click', name: 'Carbine', desc: 'Light automatic rifle. Good against people, weak against suits.' },
+    { key: 'Q', name: 'Piercer', desc: 'One-shot gun that breaks suits in three to six hits. Fewer from behind, where the red light is.' },
+    { key: 'R', name: 'Reload', desc: 'Works on the move. Swapping guns or throwing a grenade stops it.' },
     { key: 'Right click', name: 'Aim', desc: 'Hold to zoom in and tighten your spread.' },
     { key: 'E', name: 'Frag grenade', desc: 'Lobbed explosive that goes off on impact. 8s cooldown.' },
     { key: 'Space', name: 'Wall run', desc: 'Jump along a wall and hold forward to run on it. Jump again to kick off, faster than before. You also jump twice in the air.' },
     { key: 'Shift / C', name: 'Sprint and slide', desc: 'Slide for a push, then jump out of it to keep the speed. Stairs and drops make slides faster.' },
     { key: 'Forward', name: 'Climb', desc: 'Jump at a ledge and hold forward to pull yourself over.' },
-    { key: 'Indoors', name: 'Shelter', desc: 'Suits are too big for doors, and their explosives do little inside. Health comes back after 5 seconds without being hit.' },
-    { key: '1 to 4', name: 'Call a suit', desc: 'When the charge bar is full, and there is room for it. Kills, breaking suits and holding the power core fill the bar. It fills much faster while an enemy wears a suit.' },
+    { key: 'Indoors', name: 'Shelter', desc: 'Suits do not fit in, and their explosives do little inside. Health comes back after 5 seconds without being hit.' },
+    { key: '1 to 4', name: 'Call a suit', desc: 'Kills, broken suits and the core fill the charge bar. So does time, much faster while an enemy wears a suit.' },
   ],
   kestrel: [
     { key: 'Left click', name: 'Pulse repeater', desc: 'Fast, accurate energy rifle.' },
