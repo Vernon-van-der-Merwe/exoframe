@@ -56,6 +56,10 @@ try {
     let own = 'none';
     Object.defineProperty(me, 'move', { get: () => move ?? own, set: (v) => (own = v) });
     window.pretend = (v) => (move = v);
+    // Someone standing still stops sliding at once
+    let left = 0;
+    window.sliding = false;
+    Object.defineProperty(me, 'slideT', { get: () => (sliding ? 0.6 : left), set: (v) => (left = v) });
   });
   for (const item of list) {
     const [what, moment] = item.split('@');
@@ -64,6 +68,7 @@ try {
     // The same open ground every time, with room for a suit
     await p.evaluate(() => {
       pretend(undefined);
+      window.sliding = false;
       Object.assign(exo.me, { held: 0, ammo: { Carbine: 32, Piercer: 1 }, reloadT: 1, yaw: 0.6, pitch: 0, slideT: 0, charge: 100, protT: 0, cdE: 0, hp: 100 });
       exo.me.pos.set(40, 0, 34);
       exo.me.vel.set(0, 0, 0);
@@ -80,10 +85,10 @@ try {
     else if (what === 'swap') await p.keyboard.press('KeyQ');
     else if (/reload|piercer/.test(what)) await p.evaluate(() => ((exo.me.ammo = { Carbine: 3, Piercer: 0 }), (exo.me.reloadT = 0)));
     else if (what !== 'slide') await p.evaluate((m) => pretend(m), what);
+    if (what.endsWith('slide')) await p.evaluate(() => (window.sliding = true));
     const times = moment ? [+moment] : (TIMES[what] ?? (suit >= 0 ? TIMES.suit : what === 'throw' || what === 'draw' ? TIMES.once : TIMES.held));
     let at = 0;
     for (const t of times) {
-      if (what.endsWith('slide')) await p.evaluate(() => (exo.me.slideT = 0.6));
       await run((t - at) * 1000);
       at = t;
       rows.push([`${what} ${+t.toFixed(2)}`, await shot()]);
