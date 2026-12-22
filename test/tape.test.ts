@@ -120,12 +120,13 @@ test('a killing shot is found, and the crosshair is on the victim when it lands'
     assert.equal(m.weapon, RIFLE);
     assert.ok(Math.abs(m.t - 2.1) < 0.02);
     const clip = new Clip(tape, m, 1.5, 0.5);
-    const seen = off(clip, m.t, m.p);
-    assert.equal(seen.view, 'killer');
-    assert.ok(seen.angle < 0.004, `${seen.angle} rad off`);
     const w = newLook();
     assert.ok(clip.look('v', m.t - 1e-4, w));
     const [half] = HITBOX[w.suit];
+    // Well inside the box, as the body fills only its middle
+    const seen = off(clip, m.t, V(w.pos.x, m.p.y, w.pos.z));
+    assert.equal(seen.view, 'killer');
+    assert.ok(seen.angle < Math.atan((half * 0.55) / 20) + 0.002, `${seen.angle} rad off`);
     assert.ok(Math.abs(m.p.x - w.pos.x) <= half + 0.02 && Math.abs(m.p.z - w.pos.z) <= half + 0.02, 'the body is where the shot went');
     clip.look('v', m.t, w);
     assert.ok(w.dead);
@@ -137,6 +138,13 @@ test('a killing shot is found, and the crosshair is on the victim when it lands'
       last = at;
     }
   }
+});
+
+test('the view stays on the victim when the killer turns away at once', () => {
+  const tape = record({ k: (t) => ({ yaw: t < 2 ? 0 : (t - 2) * 6 }), v: () => ({ z: -20 }) }, 4, once(2, (tp, t) => tp.event('shot', t, 'k', [V(0, Y + 1.5, 0), V(0, Y + 1, -20)], RIFLE)));
+  const clip = new Clip(tape, pickMoment(tape, 'k', 'v', 2), 1.5, 0.5);
+  assert.ok(off(clip, 2.5, V(0, Y + 1, -20)).angle < 0.65);
+  assert.ok(off(clip, 2.2, V(0, Y + 1, -20)).angle < 0.3);
 });
 
 test('someone else shooting at the same time is not blamed', () => {

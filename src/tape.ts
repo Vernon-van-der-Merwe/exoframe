@@ -489,6 +489,10 @@ export class Clip {
   killer = newLook();
   private fixes: { t: number; yaw: number; pitch: number }[] = [];
   private exact: Aim = { yaw: 0, pitch: 0 };
+  /** where the view was at the hit: afterwards it stays about there, so that the fall is seen */
+  private held?: Aim;
+  /** the spot under the crosshair at the hit: a body is narrower than the box around it, so further in than the shot */
+  private inside = new THREE.Vector3();
   private shift = new THREE.Vector3();
   private spot = new THREE.Vector3();
   private middle = new THREE.Vector3();
@@ -511,10 +515,15 @@ export class Clip {
     }
 
     const v = newLook();
+    this.inside.copy(m.p);
     if (tape.look(m.victim, m.t - m.late, v)) {
       // The spot that was hit lies on the body, a little inside its edge
       if (m.how === 'shot') offBody(m.p, v, this.shift);
-      this.middle.copy(v.pos).add(this.shift).y += SIZES[v.suit].height * 0.55;
+      const [half, tall] = HITBOX[v.suit];
+      const top = tall * (v.slideT > 0 ? SLIDE_HEIGHT : 1);
+      v.pos.add(this.shift);
+      this.inside.set(clamp(m.p.x, v.pos.x - half * 0.35, v.pos.x + half * 0.35), clamp(m.p.y, v.pos.y + top * 0.2, v.pos.y + top * 0.9), clamp(m.p.z, v.pos.z - half * 0.35, v.pos.z + half * 0.35));
+      this.middle.copy(v.pos).y += SIZES[v.suit].height * 0.55;
     } else this.middle.copy(m.p);
 
     const w = this.w;
@@ -530,13 +539,14 @@ export class Clip {
       }
       if (m.how === 'shot') {
         this.aim(m.t, w);
-        const a = aimAt(w, this.eye(m.t), m.p);
+        const a = aimAt(w, this.eye(m.t), this.inside);
         this.exact = { yaw: turn(w.yaw, a.yaw), pitch: a.pitch - w.pitch };
       } else if (this.killer.dead || !this.inView(m.t)) {
         this.last = m.flight ? 'chase' : 'outside';
         this.cut = m.flight ? m.flight.t0 + 0.1 : m.t - 0.55;
       }
     }
+    if (known && this.aim(m.t, w)) this.held = { yaw: w.yaw, pitch: w.pitch };
     if (this.last === 'outside') this.spot.copy(this.vantage());
   }
 
@@ -600,6 +610,10 @@ export class Clip {
     const k = t < this.m.t ? ease(1 - (this.m.t - t) / 0.3) : 1 - ease((t - this.m.t) / 0.8);
     out.yaw += yaw / all + this.exact.yaw * k;
     out.pitch = clamp(out.pitch + pitch / all + this.exact.pitch * k, -1.5, 1.5);
+    if (this.held && t > this.m.t) {
+      out.yaw = this.held.yaw + turn(this.held.yaw, out.yaw) * 0.2;
+      out.pitch = lerp(this.held.pitch, out.pitch, 0.2);
+    }
     return true;
   }
 
