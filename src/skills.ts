@@ -10,6 +10,7 @@ import { weaponsLocked, fire, launch } from './combat.ts';
 import { showMySuit } from './view.ts';
 import { play } from './sound.ts';
 import { settle, suitUp } from './body.ts';
+import { rearm, stopReload } from './ammo.ts';
 import { fitNear } from './world.ts';
 import { mechOutside } from './nav.ts';
 import { addField, groundBelow, heavyAt, tickFields } from './rules.ts';
@@ -40,6 +41,7 @@ export function updateSkills(dt: number) {
 
   if (active && input.altPressed && me.cd2 <= 0 && me.suitT >= 1 && def.secondary.cd > 0 && !weaponsLocked()) {
     me.cd2 = def.secondary.cd;
+    stopReload(me);
     if (me.suit === 'kestrel') {
       me.salvo = 4;
       me.salvoNext = S.now;
@@ -56,6 +58,8 @@ export function updateSkills(dt: number) {
     me.cdE = def.ability.cd;
     if (me.suit !== 'marine') play('ability', { kind: me.suit });
     if (me.suit === 'marine') {
+      stopReload(me);
+      me.nextShot = Math.max(me.nextShot, S.now + 0.35);
       launch(2);
     } else if (me.suit === 'kestrel') {
       me.overT = 4;
@@ -117,6 +121,7 @@ export function callSuit(id: SuitId) {
   me.slideT = me.climbT = 0;
   me.suit = id;
   me.suitT = me.armor = 0;
+  stopReload(me);
   me.energy = 100;
   me.charge = 0;
   me.cd2 = 0;
@@ -133,6 +138,7 @@ export function loseSuit(announce: boolean) {
   me.suitT = 1;
   me.armor = 0;
   settle(me);
+  rearm(me);
   me.charge = 0;
   me.fortT = me.cloakT = me.overT = me.salvo = 0;
   me.cd2 = 0;

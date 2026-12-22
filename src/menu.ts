@@ -515,6 +515,8 @@ function drawHelp() {
     [['KeyW', 'KeyA', 'KeyS', 'KeyD'].map(k).join(' '), 'Move'],
     ['Left click', 'Fire'],
     ['Right click', 'Aim, or second weapon'],
+    [k('KeyR'), 'Reload'],
+    [k('KeyQ'), 'Swap to the Piercer and back, on foot'],
     [k('KeyE'), 'Ability'],
     [k('Space'), 'Jump twice, kick off walls. In a suit: take off, rise'],
     [k('ShiftLeft'), 'Sprint. In the air, fly fast where you look'],

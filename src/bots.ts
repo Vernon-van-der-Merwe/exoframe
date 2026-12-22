@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { CALLABLE, GAUNTLETS, PROJ, SIZES, SLUG, SUITS, SUIT_ORDER, type SuitId, type Weapon } from './suits.ts';
+import { CALLABLE, PROJ, SIZES, SLUG, SUITS, SUIT_ORDER, type SuitId, type Weapon } from './suits.ts';
 import { GRAVITY, current, fitNear, inCore, pickSpawn, rayWorld } from './world.ts';
 import { controls, newBody, settle, shove, stepBody, suitUp, type Body, type Controls } from './body.ts';
 import { MOVES } from './moves.ts';
+import { canFire, gunOf, newArms, PAUSE, rearm, roundsIn, spend, startReload, stopReload, tickReload, type Arms } from './ammo.ts';
 import { findPath, mechFits, mechOutside } from './nav.ts';
 import { FIELD, fields, groundBelow, heavyAt, pelletDir } from './rules.ts';
 import type { MapDef } from './maps/kit.ts';
@@ -68,7 +69,7 @@ export interface BotState {
   charge: number;
 }
 
-interface Bot extends Body {
+interface Bot extends Body, Arms {
   id: string;
   name: string;
   color: number;
@@ -178,6 +179,7 @@ export class Bots {
       b.dead = (st.s[6] & 1) === 1;
       b.respawnAt = this.now + 2;
       b.suitT = st.s[9] ?? 1;
+      b.held = st.s[12] ?? 0;
       Object.assign(b, { k: st.k, d: st.d, hp: st.hp, armor: st.armor, charge: st.charge });
       return b;
     });
@@ -209,6 +211,8 @@ export class Bots {
         MOVES.indexOf(b.move),
         r(b.suitT),
         r(b.armor / (SUITS[b.suit].armor || 1)),
+        r(b.reloadT),
+        b.held,
       ],
       k: b.k,
       d: b.d,
@@ -293,6 +297,7 @@ export class Bots {
     const v = () => new THREE.Vector3();
     return {
       ...newBody(),
+      ...newArms(),
       id, name, color, keys: controls(),
       goal: v(), lastSeen: v(), via: v(), viaUntil: 0, stuckPos: v(),
       yaw: 0, pitch: 0, hp: 100, charge: 0, k: 0, d: 0,
@@ -322,6 +327,7 @@ export class Bots {
     b.suit = 'marine';
     b.suitT = 1;
     settle(b);
+    rearm(b);
     b.armor = b.fortT = b.cloakT = b.overT = b.salvo = b.cd2 = 0;
     b.flight = 'down';
     b.cdE = rand(1, 5);
@@ -350,6 +356,7 @@ export class Bots {
     }
 
     suitUp(b, dt);
+    tickReload(b, dt);
     const size = SIZES[b.suit];
     const heavy = heavyAt(b.pos, b.id);
     const eye = b.pos.clone().setY(b.pos.y + size.height * 0.83);
@@ -358,6 +365,9 @@ export class Bots {
       this.look(b, eye, actors);
     }
     const target = actors.find((a) => a.id === b.target);
+    // An empty gun, or one worth filling up while nobody is about
+    const rounds = roundsIn(b) / gunOf(b).mag;
+    if (now >= b.nextShot && (rounds <= 0 || (!target && rounds < 0.6))) startReload(b);
 
     // ---- aim
     let aimed = false;
@@ -472,7 +482,7 @@ export class Bots {
       this.world.launch(muzzle, this.scatter(aim(b.grounded ? 0 : atFeet), 0.035), 1, b.id);
     }
     if (!target || !aimed || now < b.reactAt) return;
-    if (b.suitT < 1) return this.burst(b, muzzle, aim(), b.suitT < GAUNTLETS ? SUITS.marine.weapon : def.weapon, dist, skill.rest);
+    if (b.suitT < 1) return this.burst(b, muzzle, aim(), gunOf(b), dist, skill.rest);
 
     if (b.suit === 'wraith' && b.cdE <= 0 && dist > 14) {
       b.cloakT = 5;
@@ -491,6 +501,7 @@ export class Bots {
     }
     if (b.suit === 'marine' && b.cdE <= 0 && dist > 7 && dist < 24) {
       b.cdE = def.ability.cd + rand(0, 6);
+      stopReload(b);
       b.protT = 0;
       // Lob: aim high enough for the grenade to drop onto the target
       const lift = 0.5 * Math.asin(Math.min(1, (PROJ[2].gravity * dist) / PROJ[2].speed ** 2));
@@ -499,13 +510,14 @@ export class Bots {
     }
     if (b.cd2 <= 0 && b.suit !== 'marine' && dist > 6 && !(b.suit === 'gyre' && dist > 26)) {
       b.cd2 = def.secondary.cd + rand(0, 3);
+      stopReload(b);
       if (b.suit === 'kestrel') b.salvo = 4;
       else if (b.suit === 'bastion') this.world.launch(muzzle, aim(), 0, b.id);
       else if (b.suit === 'wraith') this.shoot(b, muzzle, aim(), SLUG);
       else this.world.launch(muzzle, aim(atFeet + 0.5 * Math.asin((PROJ[3].gravity * dist) / PROJ[3].speed ** 2)), 3, b.id);
       return;
     }
-    this.burst(b, muzzle, aim(), def.weapon, dist, skill.rest);
+    this.burst(b, muzzle, aim(), gunOf(b), dist, skill.rest);
   }
 
   /** Fires the weapon in bursts, with a rest after each. */
@@ -517,8 +529,8 @@ export class Bots {
       b.burstEnd = now + rand(0.5, 1.2);
       b.restEnd = b.burstEnd + rest * rand(0.6, 1.4);
     }
-    if (now < b.nextShot) return;
-    b.nextShot = now + 1 / w.rate;
+    if (now < b.nextShot || !canFire(b)) return;
+    b.nextShot = now + 1 / w.rate + (spend(b) ? 0 : PAUSE);
     this.shoot(b, muzzle, dir, w);
   }
 
@@ -749,6 +761,7 @@ export class Bots {
     b.pos.copy(spot);
     b.suit = id;
     b.suitT = b.armor = 0;
+    stopReload(b);
     b.charge = 0;
     b.suitAt = 0;
     b.energy = 100;

@@ -10,7 +10,7 @@ import { RECIPES } from './sound/recipes.ts';
 
 /** Every moment in the game that can make a sound. */
 export type SoundName =
-  | 'shot' | 'launch' | 'explode' | 'hit' | 'hurt' | 'kill' | 'death' | 'droneDown'
+  | 'shot' | 'lastRounds' | 'dry' | 'reload' | 'swap' | 'launch' | 'explode' | 'hit' | 'hurt' | 'kill' | 'death' | 'droneDown'
   | 'suitDrop' | 'suitBreak' | 'ability' | 'jump' | 'airJump' | 'wallKick' | 'land' | 'slide' | 'dash' | 'pad' | 'wallRun' | 'climb' | 'takeoff' | 'cut' | 'spent' | 'slam' | 'refused'
   | 'round' | 'win' | 'lose' | 'click' | 'hover';
 
@@ -90,6 +90,11 @@ function repeated(name: SoundName, kind: SoundOptions['kind'], at?: THREE.Vector
 export function choose(name: SoundName, kind?: string | number, mine = true): [id: string, rate: number] {
   const size = bulk(me.suit);
   switch (name) {
+    case 'lastRounds':
+      // Higher as they run out
+      return [name, 1.5 - 0.08 * Number(kind)];
+    case 'reload':
+      return [`reload:${kind}`, mine && size === 2 ? 0.72 : mine && size === 1 ? 0.86 : 1];
     case 'jump':
       return [`jump:${Math.min(1, size)}`, size === 2 ? 0.75 : 1];
     case 'land':

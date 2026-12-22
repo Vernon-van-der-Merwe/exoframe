@@ -1,9 +1,11 @@
 /** Shooting, projectiles, damage, death and respawning. */
 import * as THREE from 'three';
-import { GAUNTLETS, SIZES, SUITS, HITBOX, SLIDE_HEIGHT, PROJ, type SuitId, type Weapon } from './suits.ts';
+import { SIZES, SUITS, HITBOX, SLIDE_HEIGHT, PROJ, type SuitId, type Weapon } from './suits.ts';
 import { blast, FIELD, heavyAt, pelletDir, slamAt } from './rules.ts';
 import { rayWorld, rayBox, inCore, pickSpawn } from './world.ts';
-import { me, type Drone, remotes, rockets, nameOf, arr, S } from './state.ts';
+import { me, type Drone, type Remote, remotes, rockets, nameOf, arr, S } from './state.ts';
+import { beats, canFire, gunOf, lastRounds, PAUSE, rearm, roundsIn, spend, startReload, SWAP, swap, tickReload, type Beat } from './ammo.ts';
+import { input } from './input.ts';
 import { scene, fx } from './scene.ts';
 import { toast, hitmarker, feed } from './hud.ts';
 import { el } from './dom.ts';
@@ -16,9 +18,6 @@ import { settle } from './body.ts';
 import { firstPerson, kick, fwd, right, flat, camPos, pivot, tmp, tmp2, myAvatar } from './view.ts';
 import { recoil } from './animate.ts';
 import { play } from './sound.ts';
-
-/** The gun in this player's hands. While a suit locks on, the carbine works until the gauntlets close. */
-export const gun = () => SUITS[me.suitT < GAUNTLETS ? 'marine' : me.suit].weapon;
 
 /** Flying flat out takes both hands. Hovering, gliding, rising and dashing leave them free. */
 export function weaponsLocked() {
@@ -142,6 +141,47 @@ export function takeAim(): THREE.Vector3 {
   return tmp2.subVectors(aim, muzzle).normalize().clone();
 }
 
+/** Once a frame: swapping, reloading and shooting. */
+export function updateGun(dt: number) {
+  const free = S.locked && !me.dead;
+  if (free && input.swapPressed && swap(me)) {
+    me.nextShot = S.now + SWAP;
+    play('swap');
+  }
+  if (free && input.reloadPressed) startReload(me);
+  if (!me.dead) for (const b of tickReload(me, dt)) reloadBeat(b, gunOf(me));
+  const ready = S.now >= me.nextShot;
+  if (free && input.firePressed && roundsIn(me) <= 0) play('dry');
+  if (free && ready && input.firing && !weaponsLocked() && canFire(me)) {
+    const w = gunOf(me);
+    const left = spend(me);
+    me.nextShot = S.now + 1 / w.rate + (left ? 0 : PAUSE);
+    me.cloakT = 0;
+    fire(w, me.ads ? 0.3 : 1);
+    const last = lastRounds(left, w);
+    if (last) play('lastRounds', { kind: last });
+  } else if (!me.dead && ready && roundsIn(me) <= 0 && startReload(me) && input.firing) play('dry');
+  input.swapPressed = input.reloadPressed = input.firePressed = false;
+  watchReloads();
+}
+
+/** What is seen and heard of a reload at each of its beats. `by` is left out for this player. */
+function reloadBeat(b: Beat, w: Weapon, by?: Remote) {
+  const { pos, yaw, suit } = by ?? me;
+  if (b === 'out') fx.magazine(pos, yaw, SIZES[suit].height, w.casing ? 0x3a414c : w.color, !by);
+  play('reload', { kind: b, at: by && pos });
+}
+
+const reloading = new WeakMap<Remote, number>();
+/** Everyone else's reloads, from what they share. */
+function watchReloads() {
+  for (const r of remotes.values()) {
+    const from = reloading.get(r) ?? 1;
+    reloading.set(r, r.reloadT);
+    if (r.reloadT < 1 && r.holder.visible) for (const b of beats(from, r.reloadT)) reloadBeat(b, gunOf(r), r);
+  }
+}
+
 export function fire(w: Weapon, spreadMul = 1) {
   me.protT = 0;
   const base = takeAim();
@@ -156,7 +196,7 @@ export function fire(w: Weapon, spreadMul = 1) {
     else if (hit.kind === 'drone') damageDrone(hit.drone!, w.damage);
   }
   for (const [id, dmg] of dealt) damagePlayer(id, dmg);
-  fx.shot(muzzle, ends, w.color);
+  fx.shot(muzzle, ends, w.color, w.casing);
   send('shot', { o: arr(muzzle), e: ends.map(arr), c: w.color, w: w.name });
   recoil(myAvatar);
   kick(0.08);
@@ -327,6 +367,7 @@ export function respawn() {
   me.pos.set(x, 0, z);
   me.vel.set(0, 0, 0);
   settle(me);
+  rearm(me);
   me.yaw = Math.atan2(x, z);
   me.pitch = 0;
   me.hp = 100;

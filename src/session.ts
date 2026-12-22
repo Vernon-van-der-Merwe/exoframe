@@ -44,7 +44,7 @@ export const bots = new Bots({
   },
   hurt: (id, dmg, from) => hurt(id, dmg, from),
   shot: (o, ends, w, by) => {
-    fx.shot(o, ends, w.color);
+    fx.shot(o, ends, w.color, w.casing);
     play('shot', { kind: w.name, at: o });
     send('shot', { o: arr(o), e: ends.map(arr), c: w.color, w: w.name, by });
     const shooter = remotes.get(by);

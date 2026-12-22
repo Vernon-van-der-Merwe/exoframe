@@ -1,6 +1,6 @@
 /** Sounds worked out from what fighters are doing: footsteps, landings, thrusters, cloaks, the core and a failing heartbeat. */
 import * as THREE from 'three';
-import { SUITS, SLUG, type SuitId } from '../suits.ts';
+import { SUITS, weaponNamed, type SuitId } from '../suits.ts';
 import { current, inCore, rayWorld } from '../world.ts';
 import { me, remotes, rockets, S } from '../state.ts';
 import type { Mixer } from './mixer.ts';
@@ -163,7 +163,7 @@ const probeCore = new THREE.Vector3();
 
 /** Picks the sound for a weapon, by name. Weapons without their own voice share one, pitched by how hard they hit. */
 export function weaponPitch(name: string) {
-  const w = [...Object.values(SUITS).map((s) => s.weapon), SLUG].find((x) => x.name === name);
+  const w = weaponNamed(name);
   const punch = w ? w.damage * w.pellets : 10;
   return Math.min(1.35, Math.max(0.65, (12 / punch) ** 0.28));
 }
