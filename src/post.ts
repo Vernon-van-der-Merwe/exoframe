@@ -45,27 +45,35 @@ const COMIC = `
     float away = near / (d(vec2(0.)) + near * .0014);
     float edge = dot(q, q);
 
-    // Misprint: grows with distance, towards the edges, and when something hits
-    float slip = (.35 + .35 * smoothstep(18., 60., away) + 1.1 * smoothstep(.2, .5, edge) + shake * 7.) * scale;
+    // Misprint: grows towards the edges and when something hits. Far away it would only blur small shapes
+    float slip = (.42 - .27 * smoothstep(18., 60., away) + .7 * smoothstep(.2, .5, edge) + shake * 7.) * scale;
     vec2 off = vec2(slip, slip * .35) * px;
-    vec3 c = vec3(scene(vUv + off).r, scene(vUv).g, scene(vUv - off).b);
-    c += texture2D(glow, vUv).rgb * bloom;
+    vec3 here = scene(vUv);
+    vec4 halo = texture2D(glow, vUv);
+    vec3 c = vec3(scene(vUv + off).r, here.g, scene(vUv - off).b);
+    c += halo.rgb * bloom;
     c *= 1. - edge * .5;
     c = ACESFilmicToneMapping(c);
     c = pow(c, vec3(1. / 2.2));
 
     // Flat bands of light. Between two bands the lighter one arrives as growing dots, or as strokes in the dark
     float l = dot(c, vec3(.299, .587, .114));
+    // Judged by the light around a pixel, not by the pixel: small marks and thin lines keep their own shape
+    float even = l * clamp(halo.a / max(sqrt(dot(here, vec3(.299, .587, .114))), .02), .4, 2.5);
+    // Far walls get calmer; the sky, with nothing in front, keeps its print
+    float open = step(600., away), calm = smoothstep(15., 85., away) * (1. - open);
     vec2 at = gl_FragCoord.xy / scale + turn;
     vec2 g = mat2(.707, .707, -.707, .707) * at * (6.2832 / 5.2);
     float dots = .5 + .25 * (cos(g.x) + cos(g.y));
     float strokes = .5 + .5 * cos(g.x * .85 + (texture2D(noise, at * .004).r - .5) * 5.);
-    float screen = mix(strokes, dots, smoothstep(.2, .3, l));
-    float bands = 6., x = l * bands, base = floor(x);
+    float screen = mix(strokes, dots, max(open, smoothstep(.2, .3, even)));
+    float bands = 6., x = even * bands, base = floor(x);
     float next = smoothstep(.38, 1., x - base);
-    float level = base + smoothstep(screen - .16, screen + .16, next * 1.3 - .15);
+    float soft = .2 + .25 * calm;
+    float level = base + smoothstep(screen - soft, screen + soft, next * (1. + soft * 2.) - soft);
     float flatL = (level + .42) / bands;
-    c *= mix(1., flatL / max(l, .02), .8);
+    // Lamps stay whole
+    c *= mix(1., flatL / max(even, .02), (.8 - .3 * calm) * smoothstep(1., .7, l));
     // Bold ink colours
     float grey = dot(c, vec3(.299, .587, .114));
     c = mix(vec3(grey), c, 1.38);
@@ -73,10 +81,10 @@ const COMIC = `
     c = max(c, vec3(.055, .05, .12));
 
     // Hand-drawn outline: slightly wandering, thinner far away
-    vec2 wander = (texture2D(noise, vUv * vec2(5., 3.) + floor(time * 8.) * .137).rg - .5) * 1.8 * scale;
+    vec2 wander = (texture2D(noise, vUv * vec2(5., 3.) + floor(time * 8.) * .137).rg - .5) * mix(1.8, .9, smoothstep(20., 70., away)) * scale;
     float ink = inkAt(wander, away, max(1., floor((away < 16. ? 1.5 : 1.) * scale + .5)));
     ink *= 1. - .75 * smoothstep(.72, .95, l);
-    c = mix(c, vec3(.03, .02, .07), clamp(ink, 0., 1.) * mix(1., .55, smoothstep(60., 160., away)));
+    c = mix(c, vec3(.03, .02, .07), clamp(ink, 0., 1.) * mix(1., .38, smoothstep(60., 220., away)));
 
     // Fighters stand out like stickers: cleaner colours inside, a pale rim, then ink around that
     float self = who(vec2(0.));
@@ -112,36 +120,41 @@ export class Post {
   private levels = Array.from({ length: LEVELS }, () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }));
   private quad = new FullScreenQuad();
 
-  /** Halves the image. The first step keeps only bright parts and tames single hot pixels. */
+  /**
+   * Halves the image. The first step keeps only bright parts and tames single hot pixels. Its alpha holds how light
+   * the picture is around each spot, which the page uses for its bands.
+   */
   private down = (first: boolean) =>
     pass(
       `varying vec2 vUv; uniform sampler2D src; uniform vec2 px;
-      vec3 s(float x, float y){
-        vec3 c = min(texture2D(src, vUv + vec2(x, y) * px).rgb, vec3(24.));
-        ${first ? 'float l = max(c.r, max(c.g, c.b)); c *= smoothstep(1., 2.2, l); c /= 1. + max(c.r, max(c.g, c.b)) * .25;' : ''}
-        return c;
+      vec4 s(float x, float y){
+        vec4 t = texture2D(src, vUv + vec2(x, y) * px);
+        vec3 c = min(t.rgb, vec3(24.));
+        float around = t.a;
+        ${first ? 'around = sqrt(min(dot(c, vec3(.299, .587, .114)), 4.)); float l = max(c.r, max(c.g, c.b)); c *= smoothstep(1., 2.2, l); c /= 1. + max(c.r, max(c.g, c.b)) * .25;' : ''}
+        return vec4(c, around);
       }
       void main(){
-        vec3 c = s(0., 0.) * .125;
+        vec4 c = s(0., 0.) * .125;
         c += (s(-1., -1.) + s(1., -1.) + s(-1., 1.) + s(1., 1.)) * .125;
         c += (s(-2., 0.) + s(2., 0.) + s(0., -2.) + s(0., 2.)) * .0625;
         c += (s(-2., -2.) + s(2., -2.) + s(-2., 2.) + s(2., 2.)) * .03125;
-        gl_FragColor = vec4(c, 1.);
+        gl_FragColor = c;
       }`,
       { src: { value: null }, px: { value: new THREE.Vector2() } },
     );
   private firstDown = this.down(true);
   private nextDown = this.down(false);
-  /** Doubles the image and adds it to the sharper one. */
+  /** Doubles the image and adds its glow to the sharper one. `blendAlpha` is how much of its lightness goes along. */
   private up = pass(
     `varying vec2 vUv; uniform sampler2D src; uniform vec2 px;
-    vec3 s(float x, float y){ return texture2D(src, vUv + vec2(x, y) * px).rgb; }
+    vec4 s(float x, float y){ return texture2D(src, vUv + vec2(x, y) * px); }
     void main(){
-      vec3 c = s(0., 0.) * 4. + (s(-1., 0.) + s(1., 0.) + s(0., -1.) + s(0., 1.)) * 2. + s(-1., -1.) + s(1., -1.) + s(-1., 1.) + s(1., 1.);
-      gl_FragColor = vec4(c / 16., 1.);
+      vec4 c = s(0., 0.) * 4. + (s(-1., 0.) + s(1., 0.) + s(0., -1.) + s(0., 1.)) * 2. + s(-1., -1.) + s(1., -1.) + s(-1., 1.) + s(1., 1.);
+      gl_FragColor = c / 16.;
     }`,
     { src: { value: null }, px: { value: new THREE.Vector2() } },
-    { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, transparent: true },
+    { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, blendSrcAlpha: THREE.ConstantAlphaFactor, blendDstAlpha: THREE.OneMinusConstantAlphaFactor, transparent: true },
   );
   private comic = pass(COMIC, {
     src: { value: null },
@@ -235,7 +248,10 @@ export class Post {
     for (let i = 1; i < LEVELS; i++) this.draw(this.nextDown, this.levels[i - 1], this.levels[i]);
     const auto = r.autoClear;
     r.autoClear = false;
-    for (let i = LEVELS - 1; i > 0; i--) this.draw(this.up, this.levels[i], this.levels[i - 1]);
+    for (let i = LEVELS - 1; i > 0; i--) {
+      this.up.blendAlpha = i > 2 ? 0 : 0.6;
+      this.draw(this.up, this.levels[i], this.levels[i - 1]);
+    }
     r.autoClear = auto;
     const u = this.comic.uniforms;
     // Pixels per radian at the middle of the picture, in dot units
