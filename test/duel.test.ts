@@ -143,6 +143,20 @@ function meet(enemy: Partial<Actor>, seconds: number, each: (bots: Bots) => void
   for (let i = 0; i < seconds * 60; i++) (bots.update(1 / 60), each(bots));
 }
 
+test('a bot on its way to the core keeps going while it reloads, and only hides when it is hurt', () => {
+  for (const hp of [100, 50]) {
+    let hid = 0;
+    let t = 0;
+    meet({ suit: 'bastion' }, 3, ({ list: [b] }) => {
+      b.goal.set(...current.core.spots[0]);
+      b.goalUntil = 1e9;
+      Object.assign(b, { hp, hurtAt: 1e9, held: 1, ammo: { Piercer: 0 } });
+      if (t++ > 60 && b.hiding) hid++;
+    });
+    assert.equal(hid > 0, hp < 60, `${hp} health: hid for ${hid} frames`);
+  }
+});
+
 test('a Bastion bot keeps Fortify for when its suit is on', () => {
   for (const suitT of [0.5, 1])
     meet({ dead: true }, 1 / 60, (bots) => {
