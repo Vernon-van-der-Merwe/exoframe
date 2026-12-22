@@ -64,7 +64,7 @@ try {
   check(gained > 8 && gained < 20, `charge comes faster while an enemy wears a suit: ${(gained / 2).toFixed(1)} a second`);
   /** Stands B in the open with full armour and A `side` metres behind it, with A's crosshair on it. */
   const place = async (side) => {
-    await b.evaluate(() => (exo.me.pos.set(42, 0, 0), exo.me.vel.set(0, 0, 0), Object.assign(exo.me, { yaw: 0, pitch: 0, armor: 600, protT: 0, cdE: 9 })));
+    await b.evaluate(() => (exo.me.pos.set(42, 0, 0), exo.me.vel.set(0, 0, 0), Object.assign(exo.me, { yaw: 0, pitch: 0, armor: 560, protT: 0, cdE: 9 })));
     await a.evaluate((side) => (exo.me.pos.set(42, 0, side), exo.me.vel.set(0, 0, 0), Object.assign(exo.me, { yaw: side > 0 ? 0 : Math.PI, pitch: 0, protT: 0, hp: 100 })), side);
     await until(async () => (await mine(a)).reloadT === 1 && (await mine(a)).ammo.Piercer === undefined, 5000);
     await wait(400);
@@ -79,16 +79,16 @@ try {
     await wait(140);
     await shot(b, name + '-wearer');
     await wait(200);
-    const [real, seen] = [(await mine(b)).armor, (await other(a)).armor01 * 600];
+    const [real, seen] = [(await mine(b)).armor, (await other(a)).armor01 * 560];
     check(Math.abs(real - seen) < 5, `both screens show the same armour: ${Math.round(real)} and ${Math.round(seen)}`);
-    return 600 - real;
+    return 560 - real;
   };
   await place(8);
   await shot(a, 'weak-spot');
   const behind = await hit('behind');
   await place(-8);
   const front = await hit('front');
-  check(front === 90 && behind === 135, `the piercer does ${front} from in front and ${behind} from behind`);
+  check(front === 125 && behind === 188, `the piercer does ${front} from in front and ${behind} from behind`);
 
   // ---- breaking it
   await place(8);

@@ -3,21 +3,9 @@
 // A number to try without editing files: PIERCER.vsSuit=80 SUITS.kestrel.armor=300 CHARGE.answer=6 PROJ.0.vsSuit=100 SKILL.1.err=0.05
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { simulate } from './simulate.ts';
-import * as numbers from '../src/suits.ts';
-import * as rules from '../src/rules.ts';
-import { SKILL } from '../src/bots.ts';
+import { SUIT_ORDER } from '../src/suits.ts';
+import { change } from './change.mjs';
 import { loadMap } from '../src/world.ts';
-
-const { SUIT_ORDER } = numbers;
-const change = (text) => {
-  const [where, value] = text.split('=');
-  const path = where.split('.');
-  const last = path.pop();
-  const at = path.reduce((o, k) => o?.[k], { ...numbers, ...rules, SKILL });
-  if (typeof at?.[last] !== 'number' || !Number.isFinite(+value)) throw new Error(`no number called ${where}`);
-  at[last] = +value;
-};
-
 /** Adds one match, or one thread's matches, to a total: numbers are summed and lists joined, at any depth. */
 const add = (to, from) => {
   for (const k in from) {

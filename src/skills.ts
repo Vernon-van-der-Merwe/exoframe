@@ -12,7 +12,7 @@ import { weighed } from './bodies.ts';
 import { play } from './sound.ts';
 import { note } from './replay.ts';
 import { settle, suitUp } from './body.ts';
-import { rearm, stopReload } from './ammo.ts';
+import { rearm, refill, stopReload } from './ammo.ts';
 import { fitNear } from './world.ts';
 import { mechOutside } from './nav.ts';
 import { addField, groundBelow, heavyAt, scrapped, tickFields } from './rules.ts';
@@ -68,6 +68,7 @@ export function updateSkills(dt: number) {
     } else if (me.suit === 'kestrel') {
       me.overT = 4;
       me.energy = 100;
+      refill(me);
     } else if (me.suit === 'bastion') {
       me.fortT = 4;
     } else if (me.suit === 'wraith') {

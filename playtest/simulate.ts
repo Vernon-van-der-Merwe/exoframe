@@ -41,7 +41,8 @@ export interface Log {
 
 const BLASTS = ['Siege rocket', 'Micro missile', 'Frag grenade', 'Lift charge'];
 
-export function simulate(count: number, seconds: number, level = 1) {
+/** `each` is called after every step and ends it by returning true. */
+export function simulate(count: number, seconds: number, level = 1, each?: (bots: Bots, now: number) => boolean) {
   const bySuit = Object.fromEntries(SUIT_ORDER.map((s) => [s, { kills: 0, damage: 0, seconds: 0, taken: 0, called: 0 }])) as Record<
     SuitId,
     { kills: number; damage: number; seconds: number; taken: number; called: number }
@@ -226,6 +227,7 @@ export function simulate(count: number, seconds: number, level = 1) {
         if (b.suit !== 'marine') stats.suited += dt;
       }
     }
+    if (each?.(bots, now)) break;
     if (i % 180 === 179) {
       for (const b of bots.list) {
         if (!b.dead && !b.target && b.path.length) {

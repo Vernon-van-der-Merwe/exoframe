@@ -1,7 +1,7 @@
 /** Shooting, projectiles, damage, death and respawning. */
 import * as THREE from 'three';
 import { SIZES, SUITS, HITBOX, SLIDE_HEIGHT, PROJ, type SuitId, type Weapon } from './suits.ts';
-import { blast, CHARGE, FIELD, heavyAt, isBehind, isHead, pelletDir, reward, shotHarm, slamAt, soak, worth, type Harm } from './rules.ts';
+import { blast, CHARGE, FIELD, FORTIFY, heavyAt, isBehind, isHead, pelletDir, reward, shotHarm, slamAt, soak, worth, type Harm } from './rules.ts';
 import { rayWorld, rayBox, inCore, pickSpawn } from './world.ts';
 import { me, type Drone, type Remote, remotes, rockets, nameOf, arr, S } from './state.ts';
 import { beats, canFire, gunOf, lastRounds, PAUSE, rearm, roundsIn, spend, startReload, SWAP, swap, tickReload, type Beat } from './ammo.ts';
@@ -343,10 +343,10 @@ export function applyDamage(harm: Harm, from: string) {
     const side = Math.cos(me.yaw) * tmp.x - Math.sin(me.yaw) * tmp.z;
     el.hurtDir.style.transform = `rotate(${Math.atan2(side, ahead)}rad)`;
   }
-  if (harm.push) pushMe(harm.push, me.fortT > 0 ? 0.4 : 1);
+  if (harm.push) pushMe(harm.push, me.fortT > 0 ? FORTIFY.push : 1);
   if (harm.back && me.suit !== 'marine') warnBack();
   const suit = me.suit;
-  const end = soak(me, harm, me.fortT > 0 ? 0.4 : 1);
+  const end = soak(me, harm, me.fortT > 0 ? FORTIFY.damage : 1);
   if (end === 'died') die(from);
   if (end !== 'broke') return;
   loseSuit(true);

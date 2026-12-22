@@ -147,7 +147,7 @@ export const SUITS: Record<SuitId, SuitDef> = {
     name: 'Kestrel',
     role: 'Flight suit',
     color: 0x35b8ff,
-    armor: 480,
+    armor: 500,
     speed: 9,
     sprint: 1.35,
     jump: 9,
@@ -167,7 +167,7 @@ export const SUITS: Record<SuitId, SuitDef> = {
     name: 'Bastion',
     role: 'Heavy armor',
     color: 0xff8a3d,
-    armor: 600,
+    armor: 560,
     speed: 5.8,
     sprint: 1.6,
     jump: 7,
@@ -217,7 +217,7 @@ export const SUITS: Record<SuitId, SuitDef> = {
       cruise: 18, dive: 27, thrust: 12, turn: 19, pull: 9, scrub: 0.5, hover: 9, rise: 7, brake: 8, steady: 18, glide: 1.2, catch: 10,
       burn: 10, idle: 4.5, dash: { speed: 22, seconds: 0.24, cost: 22, rest: 0.9 }, weight: 0.38, fall: 4.5,
     },
-    weapon: { name: 'Shear cutter', damage: 8, vsSuit: 9, rate: 2.4, spread: 0.006, pellets: 5, range: 70, color: 0xd4ff6a, fan: 0.07, mag: 10, reload: 1.6 },
+    weapon: { name: 'Shear cutter', damage: 8, vsSuit: 10, rate: 2.4, spread: 0.006, pellets: 5, range: 70, color: 0xd4ff6a, fan: 0.07, mag: 10, reload: 1.6 },
     secondary: { name: 'Lift charge', cd: 6 },
     ability: { name: 'Dead weight', cd: 16 },
     camera: [2, 6.9, 1],
@@ -239,7 +239,7 @@ export const FOOT = {
 };
 
 /** The Bastion's landing: how fast a fall has to be, and what it does at that speed and at twice it. */
-export const SLAM = { from: 13, damage: [12, 34], radius: [4, 6.5], push: [6, 11] } as const;
+export const SLAM = { from: 13, damage: [18, 50], vsSuit: [35, 110], radius: [4, 6.5], push: [6, 11] } as const;
 
 /** Seconds a called suit takes to fly in and lock on. Its wearer moves as on foot until then, and armour arrives with the pieces. */
 export const SUIT_UP = 1.2;
@@ -247,10 +247,10 @@ export const SUIT_UP = 1.2;
 export const GAUNTLETS = 0.5;
 
 /** The other gun carried on foot, against suits: one heavy dart, then a long reload. */
-export const PIERCER: Weapon = { name: 'Piercer', damage: 15, vsSuit: 90, rate: 3, spread: 0.002, pellets: 1, range: 200, color: 0xff5ad1, mag: 1, reload: 1.9, casing: 0.12 };
+export const PIERCER: Weapon = { name: 'Piercer', damage: 15, vsSuit: 125, rate: 3, spread: 0.002, pellets: 1, range: 200, color: 0xff5ad1, mag: 1, reload: 1.9, casing: 0.12 };
 
 /** Wraith's secondary. */
-export const SLUG: Weapon = { name: 'Slug', damage: 32, vsSuit: 90, rate: 1, spread: 0, pellets: 1, range: 220, color: 0xffffff, mag: 1, reload: 0, head: 1.5 };
+export const SLUG: Weapon = { name: 'Slug', damage: 32, vsSuit: 75, rate: 1, spread: 0, pellets: 1, range: 220, color: 0xffffff, mag: 1, reload: 0, head: 1.5 };
 
 export const weaponNamed = (name?: string) => [...Object.values(SUITS).map((s) => s.weapon), PIERCER, SLUG].find((w) => w.name === name);
 
@@ -271,7 +271,7 @@ export interface Projectile {
 
 /** Explosive projectiles, by kind: 0 siege rocket, 1 micro missile, 2 frag grenade, 3 lift charge. */
 export const PROJ: Projectile[] = [
-  { speed: 60, gravity: 0, damage: 42, vsSuit: 130, heavy: true, splash: 5.5, size: 1, color: 0xffc27a },
+  { speed: 60, gravity: 0, damage: 55, vsSuit: 130, heavy: true, splash: 5.5, size: 1, color: 0xffc27a },
   { speed: 75, gravity: 0, damage: 17, vsSuit: 50, heavy: true, splash: 2.8, size: 0.55, color: 0xffc27a },
   { speed: 27, gravity: 20, damage: 45, vsSuit: 50, splash: 4.5, size: 0.7, color: 0xffc27a },
   { speed: 36, gravity: 14, damage: 20, vsSuit: 60, heavy: true, splash: 6, size: 0.9, color: 0xd4ff6a, push: 12 },
@@ -303,7 +303,7 @@ const dash = (text: string): KitEntry => ({ key: 'C', name: 'Dash', desc: `${tex
 export const KIT_INFO: Record<SuitId, KitEntry[]> = {
   marine: [
     { key: 'Left click', name: 'Carbine', desc: 'Light automatic rifle for people. Hits to the head do over half as much again. Weak against suits.' },
-    { key: 'Q', name: 'Piercer', desc: 'One-shot gun that breaks suits in five to seven hits. Three to five from behind, where the red light is.' },
+    { key: 'Q', name: 'Piercer', desc: 'One-shot gun that breaks a suit in four or five hits, or in three from behind, where the red light is.' },
     { key: 'R', name: 'Reload', desc: 'Works on the move. Swapping guns or throwing a grenade stops it.' },
     { key: 'Right click', name: 'Aim', desc: 'Hold to zoom in and tighten your spread.' },
     { key: 'E', name: 'Frag grenade', desc: 'Lobbed explosive that goes off on impact. 8s cooldown.' },
@@ -316,7 +316,7 @@ export const KIT_INFO: Record<SuitId, KitEntry[]> = {
   kestrel: [
     { key: 'Left click', name: 'Pulse repeater', desc: 'Fast, accurate energy rifle.' },
     { key: 'Right click', name: 'Missile salvo', desc: 'Four unguided missiles with splash damage. 7s cooldown.' },
-    { key: 'E', name: 'Overdrive', desc: 'Unlimited energy and extra speed for 4s. 14s cooldown.' },
+    { key: 'E', name: 'Overdrive', desc: 'A full magazine at once, then unlimited energy and extra speed for 4s. 14s cooldown.' },
     ...FLIGHT,
     dash('A quick burst any way.'),
     { key: 'Passive', name: 'Long wings', desc: 'The fastest and longest flyer, best in dives and turns.' },
@@ -326,7 +326,7 @@ export const KIT_INFO: Record<SuitId, KitEntry[]> = {
   bastion: [
     { key: 'Left click', name: 'Autocannon', desc: 'Heavy automatic cannon. Hits hard, slightly inaccurate.' },
     { key: 'Right click', name: 'Siege rocket', desc: 'Big rocket with a wide blast. Hurts you too if you are close. 5s cooldown.' },
-    { key: 'E', name: 'Fortify', desc: 'Energy bubble that cuts all damage you take by 60% for 4s. 12s cooldown.' },
+    { key: 'E', name: 'Fortify', desc: 'Energy bubble that halves all damage you take for 4s. 12s cooldown.' },
     ...FLIGHT,
     dash('A heavy shove any way.'),
     { key: 'Passive', name: 'Ground slam', desc: 'Dive or drop from high up to hurt and throw everyone near your landing. Short flights, slow turns.' },

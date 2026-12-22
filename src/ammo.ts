@@ -44,6 +44,12 @@ export function startReload(a: Arms) {
   return true;
 }
 
+/** Fills the gun in hand at once and ends its reload. */
+export function refill(a: Arms) {
+  delete a.ammo[gunOf(a).name];
+  a.reloadT = 1;
+}
+
 /** Whatever takes the hands off the gun loses the reload: a grenade, a second weapon, the other gun, a suit. */
 export function stopReload(a: Arms) {
   a.reloadT = 1;

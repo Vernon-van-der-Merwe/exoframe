@@ -3,9 +3,9 @@ import { CALLABLE, PIERCER, PROJ, SIZES, SLUG, SUITS, SUIT_ORDER, type SuitId, t
 import { GRAVITY, current, fitNear, groundWithin, inCore, pickSpawn, rayWorld, roomAt } from './world.ts';
 import { controls, newBody, settle, shove, stepBody, suitUp, type Body, type Controls } from './body.ts';
 import { MOVES } from './moves.ts';
-import { canFire, gunOf, newArms, PAUSE, rearm, roundsIn, spend, startReload, stopReload, SWAP, swap, tickReload, type Arms } from './ammo.ts';
+import { canFire, gunOf, newArms, PAUSE, rearm, refill, roundsIn, spend, startReload, stopReload, SWAP, swap, tickReload, type Arms } from './ammo.ts';
 import { findPath, mechFits, mechOutside, pathToSky } from './nav.ts';
-import { CHARGE, chargeRate, FIELD, fields, groundBelow, heavyAt, isBehind, isHead, pelletDir, reward, shotHarm, soak, worth, type Harm } from './rules.ts';
+import { CHARGE, chargeRate, FIELD, fields, FORTIFY, groundBelow, heavyAt, isBehind, isHead, pelletDir, reward, shotHarm, soak, worth, type Harm } from './rules.ts';
 import type { MapDef } from './maps/kit.ts';
 
 /** Computer-controlled fighters. They run on the room host only and play by the same rules as people. */
@@ -272,8 +272,8 @@ export class Bots {
   damage(id: string, harm: Harm, from: string) {
     const b = this.list.find((x) => x.id === id);
     if (!b || b.dead || b.protT > 0 || !this.fighting) return;
-    if (harm.push) shove(b, harm.push, b.fortT > 0 ? 0.4 : 1);
-    const cut = b.fortT > 0 ? 0.4 : 1;
+    if (harm.push) shove(b, harm.push, b.fortT > 0 ? FORTIFY.push : 1);
+    const cut = b.fortT > 0 ? FORTIFY.damage : 1;
     b.hurtAt = this.now;
     if (from !== id) {
       b.attacker = from;
@@ -696,6 +696,7 @@ export class Bots {
       c.jump = true;
       if (b.suit === 'kestrel' && b.cdE <= 0) {
         b.overT = 4;
+        refill(b);
         b.cdE = SUITS.kestrel.ability.cd;
       }
     }

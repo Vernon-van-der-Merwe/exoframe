@@ -82,6 +82,9 @@ export function soak(who: Tough, harm: Harm, cut = 1): 'held' | 'broke' | 'died'
   return who.hp <= 0 ? 'died' : 'held';
 }
 
+/** Fortify: the share of damage and of shoves that still gets through. */
+export const FORTIFY = { damage: 0.5, push: 0.4 };
+
 /** What a hit takes off someone, as well as others can tell. */
 export const worth = (harm: Harm, suit: SuitId, suitT: number) => (suit !== 'marine' && suitT >= 1 ? harm.suit : harm.foot);
 
@@ -162,8 +165,7 @@ export function slamAt(fell: number, p: THREE.Vector3, feet: THREE.Vector3): Har
   const near = 1 - 0.5 * (away.setY(0).length() / at(SLAM.radius));
   if (near <= 0.5) return;
   const push = away.lengthSq() > 0.01 ? away.normalize() : away.set(0, 0, 0);
-  const dmg = Math.round(at(SLAM.damage) * near);
-  return { foot: dmg, suit: dmg, push: push.multiplyScalar(at(SLAM.push) * near).setY(at(SLAM.push) * 0.7) };
+  return { foot: Math.round(at(SLAM.damage) * near), suit: Math.round(at(SLAM.vsSuit) * near), push: push.multiplyScalar(at(SLAM.push) * near).setY(at(SLAM.push) * 0.7) };
 }
 
 // ---- heavy ground: the Gyre's ability
