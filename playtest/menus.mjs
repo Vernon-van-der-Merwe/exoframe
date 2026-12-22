@@ -59,7 +59,7 @@ try {
     await p.keyboard.press('Escape');
     await at('main');
     await press('help');
-    assert.match(await text('#keylist'), /Q\s*Ability/);
+    assert.match(await text('#keylist'), /G\s*Ability/);
     await shot('help');
     await p.keyboard.press('Escape');
   });
