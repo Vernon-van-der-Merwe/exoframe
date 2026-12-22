@@ -4,9 +4,19 @@ import { service } from './rooms.mjs';
 
 Object.assign(service, { net: { delay: 105, jitter: 20, loss: 0 }, direct: { delay: 40, jitter: 20, loss: 0.01 } });
 const site = await serve();
+/** Timers as in a tab that was hidden for five minutes: once a minute. */
+const drowsy = () => {
+  const { setInterval, setTimeout } = window;
+  window.setInterval = (f, ms) => {
+    let last = 0;
+    return setInterval(() => (!window.slow || Date.now() - last > 60000) && ((last = Date.now()), f()), ms);
+  };
+  window.setTimeout = (f, ms) => setTimeout(f, window.slow ? 60000 : ms);
+};
 const small = { width: 480, height: 270 };
 const pages = await Promise.all([open({ width: 844, height: 390, touch: true }), open(small), open(small)]);
 const [phone, b, c] = pages;
+for (const p of [b, c]) await p.addInitScript(drowsy);
 const check = (ok, what) => (console.log(ok ? 'ok    ' : 'FAILED', what), ok || (process.exitCode = 1));
 const until = async (what, ms = 10000) => {
   for (const end = Date.now() + ms; Date.now() < end; await wait(50)) if (await what()) return true;
@@ -87,14 +97,14 @@ try {
   check(await until(() => next.evaluate(() => [...exo.remotes.values()].filter((r) => !r.bot && r.seen).length === 2)), 'and everyone sees everyone');
 
   // A computer's hidden page draws nothing but goes on
-  await next.evaluate(() => (window.draw = requestAnimationFrame, window.requestAnimationFrame = (f) => ((window.waiting = f), 0)));
+  await next.evaluate(() => (window.slow = true, window.draw = requestAnimationFrame, window.requestAnimationFrame = (f) => ((window.waiting = f), 0)));
   await hide(next);
   await Promise.all([other].map(watch));
   await wait(6000);
   gap = await still(other);
-  check((await hosts(phone, next, other)) === '010' && gap.bots < 1000, `a computer hosts on in a hidden tab: bots stood still for ${gap.bots} ms at most, the clock for ${gap.clock}`);
+  check((await hosts(phone, next, other)) === '010' && gap.bots < 1000 && gap.clock < 2500, `a computer hosts on in a tab hidden for long: bots stood still for ${gap.bots} ms at most, the clock for ${gap.clock}`);
   await hide(next, false);
-  await next.evaluate(() => ((window.requestAnimationFrame = draw), requestAnimationFrame(waiting)));
+  await next.evaluate(() => ((window.slow = false), (window.requestAnimationFrame = draw), requestAnimationFrame(waiting)));
   await wait(1000);
 
   await watch(other);
@@ -109,7 +119,7 @@ try {
   await until(async () => {
     const now = await hosts(phone, next, other);
     if (!seen.at(-1)?.startsWith(now)) seen.push(`${now} after ${Date.now() - woke} ms`);
-    return Date.now() - woke > 6000;
+    return Date.now() - woke > 4000;
   });
   check(/^(100|001)/.test(seen.at(-1)) && Number(/\d+(?= ms)/.exec(seen.at(-1))) < 1500, `back again, there is one host: ${seen.join(', ')}`);
 
@@ -133,6 +143,11 @@ try {
   await until(async () => (await row(stays, name)) !== '');
   await wait(1000);
   check((await row(stays, name)) === before && (await row(goes, name)) === before, `back by the link with it: ${await row(stays, name)} and ${await row(goes, name)}`);
+  await goes.reload();
+  await ready(goes);
+  await goes.click('#go');
+  await wait(3000);
+  check((await row(stays, name)) === before && (await row(goes, name)) === before, `and after reloading the page: ${await row(stays, name)} and ${await row(goes, name)}`);
   await stays.evaluate(async () => {
     const { S } = exo;
     S.match = { ...S.match, phase: 'warmup' };

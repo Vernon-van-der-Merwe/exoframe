@@ -71,12 +71,15 @@ export const bots = new Bots({
     onBroke(by, victim, suit);
   },
   killed: (killer, victim) => {
+    died = true;
     send('kill', { k: killer, v: victim });
     onKill(killer, victim);
   },
 });
 
 export let ranBots = false;
+/** A bot just died. The next host must know that as surely as the kill, or someone could kill it again. */
+let died = false;
 
 /** Seconds a round waits for someone to come back when only one player is left in it, and how long it has. */
 const PATIENCE = 10;
@@ -135,9 +138,10 @@ export function updateBots(dt: number) {
     bots.fighting = S.match.phase !== 'end';
     bots.update(dt);
     botStates = bots.states();
-    if (S.online && S.now - lastBotSend >= 0.05) {
+    if (S.online && (died || S.now - lastBotSend >= 0.05)) {
       lastBotSend = S.now;
-      setState('bots', botStates, false);
+      setState('bots', botStates, died);
+      died = false;
     }
   } else {
     ranBots = false;

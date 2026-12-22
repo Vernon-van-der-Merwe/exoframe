@@ -154,7 +154,10 @@ class Link {
       this.heard = performance.now();
       if (e.data[0] === '[') return p.take(JSON.parse(e.data));
       this.both = e.data[0] === '1';
-      this.reach = e.data.slice(1).split(',');
+      const [reach, hosting] = e.data.slice(1).split(' ');
+      this.reach = reach.split(',');
+      // The server may have made someone else the host while this page cannot hear it
+      if (hosting && lostAt && !entering && hosting !== host && (hosting === myId || people.has(hosting))) setHost(hosting);
     };
   }
 
@@ -162,9 +165,9 @@ class Link {
     return this.both && this.sure.readyState === 'open' && performance.now() - this.heard < LINK_SILENCE;
   }
 
-  /** A sign of life: whether this page hears them, and whom else it reaches. */
+  /** A sign of life: whether this page hears them, whom else it reaches, and who hosts if the server says so. */
   beat(reach: string) {
-    if (this.fast.readyState === 'open') this.fast.send((performance.now() - this.heard < LINK_SILENCE ? '1' : '0') + reach);
+    if (this.fast.readyState === 'open') this.fast.send(`${performance.now() - this.heard < LINK_SILENCE ? 1 : 0}${reach} ${online() ? host : ''}`);
   }
 
   send(text: string, fast: boolean) {
@@ -477,6 +480,16 @@ function tick() {
 }
 
 // ---- what the game uses
+
+/** For a hidden page, whose own timers may come once a minute: does what is due. */
+export function pulse() {
+  const now = performance.now();
+  if (flushing && now >= flushAt) {
+    clearTimeout(flushing);
+    flush();
+  }
+  if (timer && now - tickedAt >= 500) tick();
+}
 
 /**
  * Opens a room, or joins the one with this code, and gives back its code. Fails with the server's reason (see Refusal in

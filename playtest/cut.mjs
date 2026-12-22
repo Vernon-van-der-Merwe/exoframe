@@ -1,6 +1,7 @@
-// Cuts people off during a match, from the server and from each other:  node playtest/cut.mjs
+// Cuts people off during a match, from the server and from each other:  node playtest/cut.mjs [arena]
+// With `arena` the host is cut off just before and just after picking another one.
 import { createRoom, open, ready, serve, wait } from './lib.mjs';
-import { drop, dropAll, service } from './rooms.mjs';
+import { connected, drop, dropAll, service } from './rooms.mjs';
 
 service.direct = { delay: 5, jitter: 0, loss: 0 };
 const site = await serve();
@@ -48,7 +49,56 @@ const word = async (from, ...to) => {
   await wait(4500);
   return (await Promise.all(to.map((p) => p.evaluate(() => got)))).join();
 };
+/** The host is cut off around the moment they pick an arena. In the end both screens have the same one, and one host. */
+async function arenas() {
+  await a.goto(`${site.url}?dev&kills=50&seconds=600`);
+  await createRoom(a);
+  await b.goto(a.url());
+  await ready(b);
+  for (const p of [a, b]) await p.click('#go');
+  await until(async () => (await people(a)) === 1 && (await people(b)) === 1);
+  const arena = (p) => p.evaluate(async () => `${(await import('/src/world.ts')).current.id} round ${exo.match().n}`);
+  const pick = (p) => p.evaluate(async () => {
+    const { current } = await import('/src/world.ts');
+    const map = document.getElementById('map');
+    map.value = [...map.options].map((o) => o.value).find((v) => v !== current.id);
+    map.dispatchEvent(new Event('change'));
+    return map.value;
+  });
+  for (const [what, long, before, all] of [
+    ['just before a short cut', 1500, true, true],
+    ['just after a short cut began', 1500, false, true],
+    ['just before a long cut', 7000, true, true],
+    ['just after a long cut began', 7000, false, true],
+    ['while only the host loses the server', 7000, false, false],
+  ]) {
+    await until(async () => connected(await id(a)) && connected(await id(b)) && (await routes(a)) === 'straight' && (await routes(b)) === 'straight', 45000);
+    await wait(1000);
+    const [host, guest] = (await hosts(a, b)) === '10' ? [a, b] : [b, a];
+    let picked = before && (await pick(host));
+    service.mode = 'down';
+    if (all) service.direct = 'none';
+    drop(await id(host));
+    if (all) drop(await id(guest));
+    await wait(100);
+    picked ||= await pick(host);
+    await wait(long);
+    if (!all) check((await hosts(host, guest)) === '01' && (await arena(host)) === (await arena(guest)), `the server names the other one, and the old host hears it from them: ${await arena(host)}, ${await arena(guest)}`);
+    service.mode = 'up';
+    service.direct = { delay: 5, jitter: 0, loss: 0 };
+    await until(async () => (await people(a)) === 1 && (await people(b)) === 1, 20000);
+    await until(async () => (await arena(a)) === (await arena(b)) && /^(10|01)$/.test(await hosts(a, b)), 15000);
+    await wait(2500);
+    const [x, y, who] = [await arena(a), await arena(b), await hosts(a, b)];
+    check(x === y && /^(10|01)$/.test(who), `${picked} picked ${what}: ${x} and ${y}, hosts ${who}`);
+  }
+}
+
 try {
+  if (process.argv[2] === 'arena') {
+    await arenas();
+    throw 'done';
+  }
   await a.goto(`${site.url}?dev&kills=50&seconds=600`);
   await createRoom(a);
   await b.goto(a.url());
@@ -100,7 +150,7 @@ try {
   check((await word(a, b)) === '1' && (await seen(b, a)), 'even with one packet in ten lost');
   check((await a.evaluate(() => exo.match().n)) === round && (await b.evaluate(() => exo.match().n)) === round, 'all in one and the same round');
 } catch (e) {
-  check(false, e.stack);
+  if (e !== 'done') check(false, e.stack);
 }
 for (const p of pages) if (p.errors.length) check(false, `PAGE ERRORS ${[...new Set(p.errors)]}`);
 await Promise.all(pages.map((p) => p.quit()));

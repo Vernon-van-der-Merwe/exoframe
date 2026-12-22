@@ -92,7 +92,7 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `node playtest/online.mjs [players] [seconds] [clear|rough|server]` measures how late and how much players hear from each other
 - `node playtest/far.mjs [seconds] [people]` has a player whom nobody reaches directly: how many messages that costs in three hours, and how late and evenly they move
 - `node playtest/host.mjs` lets a phone that hosts fall asleep and a computer that hosts stop, and has someone leave and come back with their score
-- `node playtest/cut.mjs` cuts players off from the server and from each other during a match
+- `node playtest/cut.mjs [arena]` cuts players off from the server and from each other during a match, with `arena` just as the host picks another arena
 
 ## Test links
 

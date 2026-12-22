@@ -28,6 +28,9 @@ export function dropAll() {
   for (const c of [...open.values()]) cut(c);
 }
 
+/** Whether the server has a connection to this person. */
+export const connected = (id) => open.has(id);
+
 /** Cuts one person off from the server, by their id in the game. */
 export function drop(id) {
   const c = open.get(id);
