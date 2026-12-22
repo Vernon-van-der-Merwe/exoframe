@@ -4,7 +4,7 @@ import { loadMap, current } from './world.ts';
 import { MAPS } from './maps/index.ts';
 import { stepMatch, type Match } from './match.ts';
 import { Bots, LEVELS, type Actor, type BotState } from './bots.ts';
-import { isHost, getState, setState } from 'playroomkit';
+import { isHost, getState, setState } from './online.ts';
 import { DEFAULTS, settings, me, remotes, rockets, standings, saveSettings, dev, rules, arr, S } from './state.ts';
 import { scene, showArena, fx } from './scene.ts';
 import { toast } from './hud.ts';

@@ -64,7 +64,7 @@ export class Person {
   nextTry = 0;
   /** counts of the messages that came lately, since each can come twice */
   seen = new Set<number>();
-  /** when the server left them out, after it had lost everyone */
+  /** when the server lost them, though they may still be there and come back */
   missing = 0;
 
   constructor(id: string) {
@@ -184,6 +184,8 @@ let ws: WebSocket | undefined;
 let heardServer = 0;
 /** since when there is no server, or 0 */
 let lostAt = 0;
+/** why the server does not want this page, while friends can still be reached without it */
+let refusal = '';
 let attempts = 0;
 let retryAt = 0;
 let outbox: { at: number; to: string[]; item: Item; fast: boolean }[] = [];
@@ -232,10 +234,11 @@ function cut(why: string) {
   const now = performance.now();
   lostAt ||= now;
   const alone = ![...people.values()].some((p) => p.link?.up);
+  refusal = why;
   if (why === 'flood' || why === 'denied' || why === 'idle' || (why && alone)) return leave(why);
   // The first time at once: a page out of sight has slow timers
   if (!attempts++) return dial(false);
-  retryAt = now + Math.min(10000, 500 * 2 ** attempts);
+  retryAt = now + (why ? 60000 : Math.min(10000, 500 * 2 ** attempts));
 }
 
 function hangUp() {
@@ -258,6 +261,8 @@ interface FromServer {
   ice?: RTCIceServer[];
   in?: string;
   out?: string;
+  /** they said goodbye, so they are not coming back */
+  left?: boolean;
   from?: string;
   say?: Item[];
 }
@@ -268,6 +273,7 @@ function hear(m: FromServer) {
   else if (m.hi) {
     ice = m.ice ?? STUN;
     lostAt = attempts = retryAt = 0;
+    refusal = '';
     order = m.people!;
     // After the server lost everyone, the others need a moment to come back too
     for (const p of people.values()) p.missing = order.includes(p.id) ? 0 : heardServer;
@@ -282,7 +288,12 @@ function hear(m: FromServer) {
     p.missing = 0;
     tellAll(p);
   } else if (m.out) {
-    part(m.out);
+    const p = people.get(m.out);
+    // Only their way to the server broke
+    if (p?.link?.up && !m.left) {
+      p.missing = heardServer;
+      order = order.filter((id) => id !== m.out);
+    } else part(m.out);
     setHost(m.host!);
   } else if (heardServer - flushedAt > 1500) {
     flushedAt = heardServer;
@@ -346,12 +357,12 @@ function tick() {
     p.linked = up;
     if (!up && now > p.nextTry && online()) callUp(p);
     // Without the server, someone who can no longer be reached has left as far as anyone can tell
-    if ((p.missing && now - p.missing > 6000) || (lostAt && p.link && !up && now - Math.max(lostAt, p.linkedAt) > 6000)) {
+    if ((p.missing && !up && now - p.missing > 6000) || (lostAt && p.link && !up && now - Math.max(lostAt, p.linkedAt) > 6000)) {
       part(p.id);
       if (!online() && host === p.id) setHost(order.find((id) => id === myId || people.has(id)) ?? myId);
     }
   }
-  if (lostAt && now - lostAt > GIVE_UP && ![...people.values()].some((p) => p.link?.up)) leave('timeout');
+  if (lostAt && (refusal ? !people.size : now - lostAt > GIVE_UP && ![...people.values()].some((p) => p.link?.up))) leave(refusal || 'timeout');
 }
 
 // ---- what the game uses
@@ -365,18 +376,19 @@ export async function joinRoom(code: string | undefined, onJoin: (p: Person) => 
   gone = onGone;
   for (;;) {
     // No vowels, so no words, and nothing that looks like something else
+    order = [];
     room = code ?? word(4, 'BCDFGHJKMNPQRSTVWXYZ23456789');
     let wait = 0;
     try {
       await new Promise<void>((ok, no) => {
         entering = { ok, no: (why) => no(new Error(why)) };
         dial(!code);
-        // The host tells what is going on in the room. One who cannot answer must not keep anyone out
+        let waited = 0;
         wait = window.setInterval(() => {
-          if (people.size && performance.now() - heardServer < 3000 && order.length && ++waited > 15) ok();
+          // In, and the host is about to tell what is going on in the room. One who cannot must not keep anyone out
+          if (order.length && ++waited > 15) ok();
           else if (!order.length && performance.now() - heardServer > SERVER_SILENCE) no(new Error('timeout'));
         }, 100);
-        let waited = 0;
       });
       break;
     } catch (e) {

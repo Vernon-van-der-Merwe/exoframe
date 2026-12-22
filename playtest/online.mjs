@@ -1,12 +1,25 @@
 // Measures online play: how late one screen shows what happened on another, and how much is sent.
-//   node C:/Users/USERPC/dev/turn.mjs --alone playtest/online.mjs [players] [seconds]
+//   node playtest/online.mjs [players] [seconds] [clear|rough|server]
+// clear: nothing in the way. rough: 80 ms there and back between players, uneven by up to 20 ms each way, and 2% lost.
+// server: just as bad, 160 ms, and no direct connections, as when a network forbids them and the server is on another continent.
 import { createRoom, open, ready, serve, wait } from './lib.mjs';
 import { service } from './rooms.mjs';
 
-const [players = 2, seconds = 20] = process.argv.slice(2).map(Number);
+const [players = 2, seconds = 20] = process.argv.slice(2, 4).map(Number);
+const way = process.argv[4] ?? 'clear';
+if (way !== 'clear') Object.assign(service, { net: { delay: 80, jitter: 20, loss: 0.02 }, direct: way === 'server' ? 'none' : { delay: 40, jitter: 20, loss: 0.02 } });
 const site = await serve();
 const pages = await Promise.all(Array.from({ length: players }, () => open({ width: 480, height: 270 })));
 const [a, b] = pages;
+for (const p of pages) await p.addInitScript(() => {
+  window.links = [];
+  window.RTCPeerConnection = class extends RTCPeerConnection {
+    constructor(...args) {
+      super(...args);
+      links.push(this);
+    }
+  };
+});
 const spread = (list) => {
   const s = [...list].sort((p, q) => p - q);
   const at = (q) => Math.round(s[Math.min(s.length - 1, Math.floor(s.length * q))]);
@@ -21,6 +34,7 @@ try {
   await wait(4000);
 
   // Each move is a jump far enough to be shown at once, not smoothed
+  console.log(`${players} players, ${way}:`, JSON.stringify(await a.evaluate(async () => Object.values((await import('/src/online.ts')).routes()))));
   const here = await a.evaluate(() => exo.me.id);
   await b.evaluate(async (id) => {
     const { fields } = await import('/src/rules.ts');

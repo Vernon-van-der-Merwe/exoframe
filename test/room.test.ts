@@ -1,0 +1,101 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Room, SIZE } from '../server/room.ts';
+
+/** A room with a clock of its own, and people whose mail is kept. */
+function setUp() {
+  let t = 0;
+  const room = new Room(() => t);
+  const come = (id: string, { key = id, fresh = false } = {}) => {
+    const mail: Record<string, unknown>[] = [];
+    const p = { id, mail, closed: '', visit: undefined as ReturnType<Room['enter']>, say: (to: string[], item: unknown) => p.visit!.hear(JSON.stringify({ say: [[to, item]] })) };
+    p.visit = room.enter({ send: (text) => mail.push(JSON.parse(text)), close: (_, why) => (p.closed = why) }, id, key, fresh);
+    return p;
+  };
+  /** Time goes by while these people answer the server. */
+  const pass = (seconds: number, ...awake: ReturnType<typeof come>[]) => {
+    for (let i = 0; i < seconds; i++) {
+      t += 1000;
+      for (const p of awake) p.visit!.hear('{}');
+      room.tick();
+    }
+  };
+  return { room, come, pass };
+}
+const [ANN, BEN, CAT] = ['ann_12345678', 'ben_12345678', 'cat_12345678'];
+
+test('everyone learns who is there, who comes, who leaves and who hosts then', () => {
+  const { come } = setUp();
+  const a = come(ANN);
+  const b = come(BEN);
+  assert.deepEqual([a.mail[0].host, a.mail[0].people], [ANN, [ANN]]);
+  assert.deepEqual([b.mail[0].host, b.mail[0].people], [ANN, [ANN, BEN]]);
+  assert.deepEqual(a.mail[1], { in: BEN });
+  a.visit!.lost(true);
+  assert.deepEqual(b.mail.at(-1), { out: ANN, host: BEN, left: true });
+});
+
+test('messages go only to those named', () => {
+  const { come } = setUp();
+  const [a, b, c] = [come(ANN), come(BEN), come(CAT)];
+  a.say([BEN, 'nobody_here'], ['say', 1, 'hit', 5]);
+  assert.deepEqual(b.mail.at(-1), { from: ANN, say: [['say', 1, 'hit', 5]] });
+  assert.ok(!c.mail.some((m) => m.from));
+});
+
+test('someone cut off keeps their place for a moment, and nobody else can take it', () => {
+  const { come, pass, room } = setUp();
+  const [a, b] = [come(ANN), come(BEN)];
+  a.visit!.lost(false);
+  pass(3, b);
+  assert.equal(come(ANN, { key: 'someone_else' }).closed, 'denied');
+  const back = come(ANN);
+  assert.equal(back.mail[0].host, ANN);
+  assert.ok(!b.mail.some((m) => m.out));
+  back.visit!.lost(false);
+  pass(5, b);
+  assert.ok(b.mail.some((m) => m.out === ANN && m.host === BEN));
+  assert.equal(room.people.size, 1);
+});
+
+test('someone who falls silent is taken out', () => {
+  const { come, pass } = setUp();
+  const [a, b] = [come(ANN), come(BEN)];
+  pass(9, b);
+  assert.equal(a.closed, 'silent');
+  assert.ok(b.mail.some((m) => m.out === ANN && m.host === BEN));
+});
+
+test('a full room, a taken code, and a place freed by someone who was cut off', () => {
+  const { come } = setUp();
+  const all = Array.from({ length: SIZE }, (_, i) => come(`player_${i}`));
+  assert.equal(come(ANN, { fresh: true }).closed, 'taken');
+  assert.equal(come(ANN).closed, 'full');
+  all[3].visit!.lost(false);
+  assert.equal(come(ANN).closed, '');
+});
+
+test('floods, giant messages and nonsense end the connection', () => {
+  const { come, pass } = setUp();
+  const [a, b, c] = [come(ANN), come(BEN), come(CAT)];
+  for (let i = 0; i < 300; i++) a.visit!.hear('{}');
+  assert.equal(a.closed, 'flood');
+  b.visit!.hear(`"${'x'.repeat(40000)}"`);
+  assert.equal(b.closed, 'flood');
+  c.visit!.hear('{"say":5}');
+  assert.equal(c.closed, 'denied');
+  // A busy player on a bad connection is no flood
+  const d = come(ANN);
+  for (let i = 0; i < 20; i++) {
+    for (let j = 0; j < 25; j++) d.visit!.hear(JSON.stringify({ say: [[[BEN], 'x'.repeat(2500)]] }));
+    pass(1, d);
+  }
+  assert.equal(d.closed, '');
+});
+
+test('forgotten rooms close', () => {
+  const { come, pass } = setUp();
+  const a = come(ANN);
+  pass(2 * 3600 + 2, a);
+  assert.equal(a.closed, 'idle');
+});

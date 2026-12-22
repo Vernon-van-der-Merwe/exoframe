@@ -4,8 +4,8 @@
  * playtests and unit tests run the same code as the live server (worker.ts).
  *
  * From a player: `{ say: [[ids, item], ...] }`, or `{}` in answer to `{}`.
- * To a player: `{ hi, host, people, ice }` on entering, `{ in }`, `{ out, host }`, `{ from, say: [item, ...] }` and `{}`.
- * `in` also comes for someone who was cut off and is back. Ids in `people` are in the order they came.
+ * To a player: `{ hi, host, people, ice }` on entering, `{ in }`, `{ out, host, left }`, `{ from, say: [item, ...] }` and `{}`.
+ * `in` also comes for someone who was cut off and is back, and `left` says that someone went on purpose. Ids in `people` are in the order they came.
  */
 export const SIZE = 8;
 
@@ -84,7 +84,7 @@ export class Room {
       lost: (left: boolean) => {
         if (person.wire !== wire) return;
         person.wire = undefined;
-        if (left) this.remove(person);
+        if (left) this.remove(person, undefined, true);
         else person.heard = Math.min(person.heard, this.now() - SILENCE + RETURN);
       },
     };
@@ -119,14 +119,14 @@ export class Room {
     for (const [id, say] of mail) this.tell(this.people.get(id)!, { from: p.id, say });
   }
 
-  private remove(p: Person, why?: Refusal) {
+  private remove(p: Person, why?: Refusal, left = !!why) {
     this.people.delete(p.id);
     if (why) p.wire?.close(REFUSED, why);
     // Closed without a refusal, the page tries to come back by itself
     else p.wire?.close(1011, 'silent');
     p.wire = undefined;
     if (this.host === p.id) this.host = ([...this.people.values()].find((q) => q.wire) ?? this.people.values().next().value)?.id ?? '';
-    this.others(p, { out: p.id, host: this.host });
+    this.others(p, { out: p.id, host: this.host, left });
   }
 
   private tell(p: Person, message: unknown) {

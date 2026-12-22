@@ -53,14 +53,16 @@ const ANDROID = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, l
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1';
 
 /**
- * A page with a room service of its own (rooms.mjs). Only `real: true` reaches the real one, which counts visitors: see real.mjs.
+ * A page with a room server of its own (rooms.mjs). Only `real: true` reaches the one of `npm run dev` in server/: see real.mjs.
  * `touch` makes it a phone or tablet, `touch: 'iphone'` one that cannot capture a mouse or go full screen, `touch: 'android'` one that says it is Android, and `touch: 'laptop'` a computer with a touch screen.
  */
 export async function open({ width = 1280, height = 720, touch, real = false } = {}) {
   const browser = await chromium.launch({
     channel: 'chrome',
     headless: true,
-    args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=no-user-gesture-required', ...(real ? [] : ['--host-resolver-rules=MAP *.joinplayroom.com ~NOTFOUND'])],
+    args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=no-user-gesture-required', 
+      // Direct connections stay on this computer: nobody outside is asked for our address, and Chrome does not hide it from itself
+      '--host-resolver-rules=MAP stun.* ~NOTFOUND', '--disable-features=WebRtcHideLocalIpsWithMdns'],
   });
   const page = await browser.newPage({
     viewport: { width, height },

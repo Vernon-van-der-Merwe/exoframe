@@ -1,6 +1,6 @@
 # EXOFRAME
 
-Browser arena shooter: fight on foot, earn a mech suit, lose it, keep fighting. Three.js, Vite, Playroom Kit. Up to 8 fighters, people and bots. Pushing `main` deploys to the live site.
+Browser arena shooter: fight on foot, earn a mech suit, lose it, keep fighting. Three.js, Vite, and a small room server of our own on Cloudflare. Up to 8 fighters, people and bots. Pushing `main` deploys to the live site.
 
 ## Where things are
 
@@ -14,7 +14,8 @@ Browser arena shooter: fight on foot, earn a mech suit, lose it, keep fighting. 
 | `src/aim.ts` | Slower turning near an enemy, by touch and with a controller only |
 | `src/install.ts`, `web-app.ts` | Installing to a home screen and noticing a newer version; the manifest, icons and version file, made at build time |
 | `src/menu.ts`, `src/profile.ts` | Main menu, room screen, pause and settings; rounds won and kills kept in this browser |
-| `src/net.ts`, `src/smooth.ts`, `src/session.ts` | Playroom messages; steady paths from position packets; rounds, bots and room setup, run by the host |
+| `src/net.ts`, `src/smooth.ts`, `src/session.ts` | What players tell each other; steady paths from position packets; rounds, bots and room setup, run by the host |
+| `src/online.ts`, `src/address.ts`, `server/` | How it gets there: rooms, direct connections between players, and the server that introduces them, see `server/README.md`; the server's address |
 | `src/match.ts` | Round rules, pure |
 | `src/combat.ts`, `src/skills.ts`, `src/movement.ts` | Shooting and damage; suits and abilities; keys to moves to sounds |
 | `src/body.ts` | How a body moves, on foot and in every suit, for people and bots alike. Pure |
@@ -49,8 +50,9 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - The position packet only grows at its end. After the armour share come how far a reload is (0 to 1) and which gun is in hand on foot.
 - Two clients must agree: anything others need to see goes through `net.ts` or the position packet in `sync()`.
 - A replay shows what is on the tape: something new that others can see happen needs a `note()` where it happens and a line in `happen()` in `replay.ts`.
-- Playroom lets 10 new players a day into rooms on the live address (live game and test links together), then refuses with `QUOTA_EXCEEDED`. Do not open rooms there to test.
-- Playroom sends nothing when a shared value is the same as before, so a repeat needs something that changes, such as the time.
+- Players send straight to each other and use the room server only where that is not possible: it counts every message, and it is far away. `setState` is for the host's values, `setMine` for a player's own. Both reach late joiners, so nothing needs repeating.
+- A message (`send`) can overtake another. Values cannot go back to an older one.
+- `server/room.ts` and `src/online.ts` must fit together: when one changes so that older pages no longer work, deploy the server first.
 - Everything is original. No names, characters, looks, music or levels from existing games or films. No downloaded assets: models, textures and sound are made in code.
 - Text on screen is short and plain.
 
@@ -75,8 +77,10 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `node playtest/balance.mjs [runs] [bots] [difficulty] [map]` compares the suits over many bot matches. A suit should kill 1.5 to 2 times as fast as someone on foot, with 2 and with 5 bots on every map
 - `node playtest/models.mjs <folder> [motions] [options]` takes picture strips of every character in every motion; `models.mjs measure` prints foot sliding and cost
 - `node playtest/hands.mjs <folder> [what]` does the same for first person: moves, reloads, swaps and putting on each suit
-- Open test browsers only through `playtest/lib.mjs`. It fakes pointer lock; without that, tests capture the real mouse. It also answers for the room service (`playtest/rooms.mjs`), so tests open no real rooms.
-- `node playtest/real.mjs` opens one real room from localhost and shows how the service answered. Rarely needed: after changing how the game connects, or when friends cannot get in
+- Open test browsers only through `playtest/lib.mjs`. It fakes pointer lock; without that, tests capture the real mouse. It also brings its own room server (`playtest/rooms.mjs`, the same code as the real one), and can make connections slow, lossy or impossible.
+- `node playtest/server.mjs` and `node playtest/real.mjs` check the real room server, started on this computer (`npm install` in `server/` once): without a browser, and with two. With an address they check what is live
+- `node playtest/online.mjs [players] [seconds] [clear|rough|server]` measures how late and how much players hear from each other
+- `node playtest/cut.mjs` cuts players off from the server and from each other during a match
 
 ## Test links
 
