@@ -161,6 +161,7 @@ export const kiln: MapDef = {
   half,
   ceiling: 32,
   boxes: [...whole.boxes, ...part.boxes, ...turned(part.boxes, PAINT)],
+  pads: [],
   spawns: spawnHalf.flatMap(([x, z]): [number, number][] => [[x, z], [-x, -z]]),
   places: both([
     [19, 0, 0],

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { MAPS } from '../src/maps/index.ts';
-import { boxes, current, loadMap, moveAndCollide, pickSpawn, rayWorld, PH, PR, STEP_UP } from '../src/world.ts';
+import { boxes, current, loadMap, moveAndCollide, pickSpawn, rayBox, rayWorld, PH, PR, STEP_UP } from '../src/world.ts';
 
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
@@ -114,6 +114,20 @@ test('stairs are walked up and down without jumping, and walls still stop you', 
   q.set(crate.min[0] - 1, 0, (crate.min[2] + crate.max[2]) / 2);
   walk(q, 8, 0, 60);
   assert.ok(crate.max[1] > STEP_UP && q.y === 0 && q.x < crate.min[0], q.toArray().join());
+});
+
+for (const map of MAPS) test(`${map.name}: shots hit the same thing as when every box is tried`, () => {
+  loadMap(map.id);
+  const rnd = (n: number) => (Math.random() * 2 - 1) * n;
+  for (let i = 0; i < 4000; i++) {
+    const o = v(rnd(map.half), Math.random() * map.ceiling, rnd(map.half));
+    // Some straight along an axis, where dividing by the direction gives infinity
+    const d = i % 10 ? v(rnd(1), rnd(1), rnd(1)).normalize() : v(i % 20 ? 1 : 0, 0, i % 20 ? 0 : -1);
+    let best = d.y < 0 ? -o.y / d.y : Infinity;
+    for (const b of boxes) best = Math.min(best, rayBox(o, d, b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z));
+    const got = rayWorld(o, d);
+    assert.ok(best === got || Math.abs(best - got) < 1e-6, `${o.toArray()} -> ${d.toArray()}: ${got} is not ${best}`);
+  }
 });
 
 test('people arriving together get different spawns', () => {
