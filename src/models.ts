@@ -2,40 +2,6 @@ import * as THREE from 'three';
 import { SUITS, type SuitId } from './suits';
 import { assemble, ball, barrel, block, Body, hoop, plate, skin, tube, type Baked, type Rig } from './rig';
 
-interface PartOpts {
-  emissive?: number;
-  rx?: number;
-  ry?: number;
-  rz?: number;
-  metal?: number;
-}
-
-function part(
-  g: THREE.Group,
-  w: number,
-  h: number,
-  d: number,
-  color: number,
-  x: number,
-  y: number,
-  z: number,
-  o: PartOpts = {},
-) {
-  const mat = new THREE.MeshStandardMaterial({
-    color,
-    roughness: o.metal ? 0.35 : 0.8,
-    metalness: o.metal ?? 0.1,
-    emissive: o.emissive ?? 0x000000,
-    emissiveIntensity: o.emissive ? 2 : 0,
-  });
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-  m.position.set(x, y, z);
-  m.rotation.set(o.rx ?? 0, o.ry ?? 0, o.rz ?? 0);
-  m.castShadow = true;
-  g.add(m);
-  return m;
-}
-
 // ---- characters. Everything is placed as they stand at rest, facing -Z with their feet at the origin.
 
 const DARK = 0x1b1f27;
@@ -459,20 +425,5 @@ export function makeField(radius: number, height: number, color: number): THREE.
   add(new THREE.CircleGeometry(radius, 48).rotateX(-Math.PI / 2), 0.1).position.y = 0.04;
   add(new THREE.CylinderGeometry(radius, radius, height, 48, 1, true).translate(0, height / 2, 0), 0.05);
   g.userData.rings = Array.from({ length: 4 }, () => add(new THREE.TorusGeometry(radius, 0.035, 4, 64).rotateX(Math.PI / 2), 0.6));
-  return g;
-}
-
-/** First-person carbine, parented to the camera. */
-export function makeViewGun(): THREE.Group {
-  const g = new THREE.Group();
-  part(g, 0.07, 0.1, 0.55, 0x4a515c, 0, 0, 0, { metal: 0.4 });
-  part(g, 0.05, 0.05, 0.3, 0x2a2f38, 0, 0.02, -0.4, { metal: 0.8 });
-  part(g, 0.06, 0.16, 0.08, 0x3a4048, 0, -0.12, 0.12, { metal: 0.4 });
-  part(g, 0.05, 0.14, 0.07, 0x3d4630, 0, -0.11, -0.08);
-  part(g, 0.02, 0.04, 0.02, 0xffe08a, 0, 0.07, -0.2, { emissive: 0xffe08a });
-  g.scale.setScalar(0.62);
-  g.traverse((o) => {
-    o.castShadow = false;
-  });
   return g;
 }

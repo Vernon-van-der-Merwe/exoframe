@@ -1,12 +1,15 @@
 // Helpers for playing the game in a real browser. Uses the Chrome installed on this machine.
+import { rmSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Serves the source on a free port, so several copies of the project can be tested at once. */
+/** Serves the source on a free port with a cache of its own. Tests sharing one would break each other's pages. */
 export async function serve() {
-  const server = await createServer({ server: { port: 0, hmr: false, watch: null }, logLevel: 'error' });
+  const cacheDir = `node_modules/.playtest/${process.pid}`;
+  process.on('exit', () => rmSync(cacheDir, { recursive: true, force: true, maxRetries: 3 }));
+  const server = await createServer({ cacheDir, server: { port: 0, hmr: false, watch: null }, logLevel: 'error' });
   await server.listen();
   return { url: `http://localhost:${server.httpServer.address().port}/`, close: () => server.close() };
 }

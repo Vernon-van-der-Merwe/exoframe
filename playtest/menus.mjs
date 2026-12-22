@@ -190,8 +190,10 @@ try {
     await q.keyboard.press('Escape');
     await wait(1200);
     assert.equal(await screen(q), 'setup');
+    // A new name can take a few seconds to get from one guest to another
     for (const page of pages) {
-      const people = await text('#roster', page);
+      let people = '';
+      for (let i = 0; i < 80 && !['Ash', 'Bo', 'Cy'].every((name) => people.includes(name)); i++, await wait(100)) people = await text('#roster', page);
       for (const name of ['Ash', 'Bo', 'Cy']) assert.ok(people.includes(name), `${name} missing in: ${people}`);
     }
     assert.equal(new Set(await Promise.all(pages.map((page) => page.evaluate(() => exo.me.color)))).size, 3);
@@ -202,7 +204,7 @@ try {
   await test('guests see the choice and cannot change it', async () => {
     await p.selectOption('#bots', '2');
     await p.selectOption('#level', '2');
-    await wait(1000);
+    for (let i = 0; i < 80 && (await q.inputValue('#bots')) !== '2'; i++) await wait(100);
     assert.equal(await q.inputValue('#bots'), '2');
     assert.equal(await q.isDisabled('#bots'), true);
     assert.match(await text('#bothint', q), /Ash picks/);

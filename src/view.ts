@@ -2,10 +2,11 @@
 import * as THREE from 'three';
 import { SUITS, type SuitId } from './suits.ts';
 import { contact, rayWorld } from './world.ts';
-import { buildAvatar, disposeAvatar, setFlames, setGhost, makeShield, makeViewGun } from './models.ts';
+import { buildAvatar, disposeAvatar, setFlames, setGhost, makeShield } from './models.ts';
 import { animateAvatar } from './animate.ts';
 import { me, S, settings } from './state.ts';
-import { scene, camera } from './scene.ts';
+import { scene, camera, fx, mood } from './scene.ts';
+import { makeGun, SIGHT } from './gun.ts';
 
 export const myHolder = new THREE.Group();
 
@@ -20,13 +21,58 @@ export const myShield = makeShield();
 myHolder.add(myShield);
 
 // First-person weapon, shown while on foot
-export const viewGun = makeViewGun();
+export const viewGun = new THREE.Group();
+
+/** The gun is drawn small and close, which looks the same but keeps it out of walls. */
+const NEAR = 0.4;
+viewGun.scale.setScalar(NEAR);
+
+const gun = makeGun(me.color);
+
+viewGun.add(gun.group);
 
 camera.add(viewGun);
 
 scene.add(camera);
 
-export let gunKick = 0;
+const muzzleAt = new THREE.Vector3();
+
+fx.barrel = () => (viewGun.visible ? { p: gun.muzzle.getWorldPosition(muzzleAt).clone(), scale: NEAR * 0.75 } : undefined);
+
+/** A value that springs back to zero after being pushed. */
+class Spring {
+  x = 0;
+  v = 0;
+  private stiff: number;
+  private damp: number;
+  constructor(stiff: number, damp: number) {
+    this.stiff = stiff;
+    this.damp = damp;
+  }
+  step(dt: number) {
+    // Small steps keep it steady at low frame rates
+    for (let left = dt; left > 0; left -= 1 / 120) {
+      const h = Math.min(left, 1 / 120);
+      this.v += (-this.stiff * this.x - this.damp * this.v) * h;
+      this.x += this.v * h;
+    }
+    return this.x;
+  }
+}
+
+const back = new Spring(420, 26);
+const climb = new Spring(300, 20);
+const twist = new Spring(260, 16);
+const zoom = new Spring(260, 24);
+const dip = new Spring(170, 17);
+const swayX = new Spring(110, 15);
+const swayY = new Spring(110, 15);
+const lean = new Spring(120, 18);
+
+/** How far into each pose the gun is, 0 to 1. */
+const pose = { aim: 0, run: 0, slide: 0, heat: 0 };
+let stride = 0;
+let last = { now: 0, yaw: 0, pitch: 0, fall: 0, grounded: true, hurt: 0 };
 
 /** Rebuilds the local player's model after a suit change. */
 export function showMySuit() {
@@ -34,9 +80,15 @@ export function showMySuit() {
   ghost = false;
 }
 
-/** Pushes the first-person gun back. */
+/** Recoil from firing. The view never turns, so shots still land on the crosshair. */
 export function kick(amount: number) {
-  gunKick = amount;
+  const calm = me.ads ? 0.45 : 1;
+  back.v += amount * 22 * calm;
+  climb.v += amount * 26 * calm;
+  twist.v += (Math.random() - 0.5) * amount * 40 * calm;
+  zoom.v += amount * (me.suit === 'marine' ? 60 : 190);
+  pose.heat = Math.min(1, pose.heat + amount * 1.2);
+  if (me.suit !== 'marine') fx.shake = Math.min(1, fx.shake + amount * 0.9);
 }
 
 export function swapAvatar(holder: THREE.Group, old: THREE.Group, suit: SuitId, tint: number) {
@@ -70,9 +122,14 @@ let trail = 0;
 
 export function updateCamera() {
   const fp = me.suit === 'marine';
+  const dt = Math.min(1 / 30, Math.max(0, S.now - last.now));
+  const ease = (rate: number) => 1 - Math.exp(-rate * dt);
+  move(dt, ease);
   const fov = fp ? (me.ads ? 46 : settings.fov) : settings.fov - 10;
-  if (Math.abs(camera.fov - fov) > 0.1) {
-    camera.fov += (fov - camera.fov) * 0.25;
+  baseFov += (fov - baseFov) * ease(17);
+  const wide = baseFov + pose.run * 5 - zoom.step(dt);
+  if (Math.abs(camera.fov - wide) > 0.01) {
+    camera.fov = wide;
     camera.updateProjectionMatrix();
   }
 
@@ -80,9 +137,9 @@ export function updateCamera() {
   let dist = 0;
   if (fp) {
     // On foot: first person, eye drops while sliding
-    eye += ((me.slideT > 0 ? 0.95 : 1.62) - eye) * 0.3;
+    eye += ((me.slideT > 0 ? 0.95 : 1.62) - eye) * ease(21);
     camPos.copy(me.pos);
-    camPos.y += eye - trail;
+    camPos.y += eye - trail + dip.x + Math.abs(Math.sin(stride)) * 0.035 * walking * (1 - pose.aim * 0.8);
     pivot.copy(camPos);
   } else {
     // In a suit: over the right shoulder, further out for the bulky suit, so it never covers the crosshair
@@ -96,9 +153,15 @@ export function updateCamera() {
     const blocked = rayWorld(pivot, tmp);
     dist = Math.max(0.4, Math.min(len, blocked - 0.25));
     camPos.copy(pivot).addScaledVector(tmp, dist);
+    camPos.y += dip.x * 0.8;
   }
+  // Shaking rolls and nudges the camera but never turns it, so the crosshair stays true
+  const s = fx.shake * fx.shake;
+  const t = S.now;
+  camPos.addScaledVector(right, wobble(t, 1) * s * 0.12);
+  camPos.y += wobble(t, 2) * s * 0.12;
   camera.position.copy(camPos);
-  camera.rotation.set(me.pitch, me.yaw, 0);
+  camera.rotation.set(me.pitch, me.yaw, wobble(t, 3) * s * 0.075 + lean.x);
 
   myHolder.position.copy(me.pos);
   myHolder.rotation.y = me.yaw;
@@ -112,7 +175,66 @@ export function updateCamera() {
     setGhost(myAvatar, cloaked);
   }
 
-  gunKick *= 0.8;
   viewGun.visible = fp && !me.dead;
-  viewGun.position.set(me.ads ? 0 : 0.2, me.ads ? -0.1 : -0.17, -0.42 + gunKick);
+  if (viewGun.visible) poseGun();
+}
+
+let baseFov = 82;
+let walking = 0;
+
+/** Smooth random movement between -1 and 1. */
+const wobble = (t: number, seed: number) => Math.sin(t * 47 + seed * 11) * 0.5 + Math.sin(t * 31 + seed * 5) * 0.35 + Math.sin(t * 73 + seed * 3) * 0.15;
+
+/** Works out how the player is moving, for everything that sways, bobs and dips. */
+function move(dt: number, ease: (rate: number) => number) {
+  const speed = Math.hypot(me.vel.x, me.vel.z);
+  const running = me.grounded && speed > 9.5 && me.slideT <= 0;
+  const on = me.suit === 'marine' && !me.dead;
+  if (me.grounded && !last.grounded && last.fall < -4) dip.v += Math.max(-1.9, last.fall * 0.13);
+  if (me.hurtAt !== last.hurt) {
+    fx.shake = Math.min(1, fx.shake + 0.22);
+    twist.v += Math.random() > 0.5 ? 1.2 : -1.2;
+  }
+  // Turning drags the gun behind; the shortest way round avoids a jump at respawn
+  const turn = Math.atan2(Math.sin(me.yaw - last.yaw), Math.cos(me.yaw - last.yaw));
+  const calm = me.ads ? 0.25 : 1;
+  swayX.v += THREE.MathUtils.clamp(turn, -0.15, 0.15) * 7 * calm;
+  swayY.v += THREE.MathUtils.clamp(me.pitch - last.pitch, -0.15, 0.15) * 7 * calm;
+  const side = me.vel.x * right.x + me.vel.z * right.z;
+  const tilt = on ? -side * 0.0016 + (me.slideT > 0 ? 0.045 : 0) : 0;
+  lean.v += tilt * 120 * dt;
+
+  pose.aim += ((on && me.ads ? 1 : 0) - pose.aim) * ease(16);
+  pose.run += ((on && running && !me.ads && S.now > me.nextShot + 0.15 ? 1 : 0) - pose.run) * ease(10);
+  pose.slide += ((on && me.slideT > 0 ? 1 : 0) - pose.slide) * ease(12);
+  pose.heat *= Math.exp(-0.9 * dt);
+  walking += ((on && me.grounded && me.slideT <= 0 ? Math.min(1, speed / 8.5) : 0) - walking) * ease(10);
+  stride += Math.min(speed, 14) * dt * 0.95;
+
+  // Speed lines: sliding, dashing and flying flat out
+  const rush = me.dead ? 0 : me.slideT > 0 || me.dashT > 0 ? 1 : THREE.MathUtils.clamp((Math.hypot(speed, me.vel.y * 0.6) - 13.5) / 5, 0, 0.8);
+  mood.rush += (rush - mood.rush) * ease(rush > mood.rush ? 14 : 5);
+
+  for (const spring of [back, climb, twist, dip, swayX, swayY, lean]) spring.step(dt);
+  last = { now: S.now, yaw: me.yaw, pitch: me.pitch, fall: me.vel.y, grounded: me.grounded, hurt: me.hurtAt };
+}
+
+const HIP = new THREE.Vector3(0.2, -0.2, -0.5);
+const AIM = new THREE.Vector3(0, -SIGHT, -0.36);
+
+function poseGun() {
+  const free = 1 - pose.aim * 0.85;
+  const air = me.grounded ? 0 : THREE.MathUtils.clamp(-me.vel.y * 0.003, -0.03, 0.03);
+  const p = viewGun.position.lerpVectors(HIP, AIM, pose.aim);
+  p.x += Math.sin(stride) * 0.013 * walking * free - swayX.x * 0.12 - pose.run * 0.05;
+  p.y += (-Math.abs(Math.cos(stride)) * 0.014 * walking + air) * free - dip.x * 0.25 - swayY.x * 0.12 - pose.run * 0.05 + Math.sin(S.now * 1.6) * 0.0018 * free;
+  p.z += back.x;
+  p.multiplyScalar(NEAR);
+  viewGun.rotation.set(
+    climb.x * free * 0.5 + climb.x * 0.12 + swayY.x * 0.5 - pose.run * 0.22,
+    swayX.x * 0.5 + pose.run * 0.55 + (1 - pose.aim) * 0.05,
+    twist.x * free * 0.4 + swayX.x * 0.35 + pose.run * 0.12 - pose.slide * 0.35 + Math.sin(stride) * 0.02 * walking * free,
+  );
+  gun.bolt.position.z = Math.max(0, Math.min(0.05, back.x * 1.6));
+  gun.heat.emissiveIntensity = pose.heat * pose.heat * 5;
 }

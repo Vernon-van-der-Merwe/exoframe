@@ -8,6 +8,7 @@ import { COLORS, connect, connectSolo, joinedAt, roster, setWho, share } from '.
 import { hosting } from './session.ts';
 import { respawn } from './combat.ts';
 import { current } from './world.ts';
+import { applyQuality } from './scene.ts';
 import { profileLine, watchProfile } from './profile.ts';
 import { play, unlockAudio } from './sound.ts';
 
@@ -421,12 +422,6 @@ function showTab(name: string) {
 }
 
 for (const t of el.menu.querySelectorAll<HTMLElement>('[data-tab]')) t.addEventListener('click', () => showTab(t.dataset.tab!));
-
-/** Called when the graphics quality changes, and once at the start. */
-function applyQuality() {
-  // GRAPHICS AGENT: call your apply function here. It reads settings.quality, 'low' or 'high'.
-}
-applyQuality();
 
 const SLIDERS = ['sens', 'aimSens', 'vol', 'music', 'fov'] as const;
 
