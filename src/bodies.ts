@@ -10,7 +10,7 @@ import { camera, fx, scene } from './scene.ts';
 import { clearScrap, scrap, updateScrap } from './scrap.ts';
 import { play } from './sound.ts';
 import { me, remotes, type Remote } from './state.ts';
-import { HITBOX, SLUG, weaponNamed, type SuitId } from './suits.ts';
+import { HITBOX, PROJ, SLUG, weaponNamed, type SuitId } from './suits.ts';
 import { myAvatar } from './view.ts';
 
 scene.add(scrap);
@@ -74,6 +74,27 @@ export function shotBy(id: string, from: THREE.Vector3, ends: THREE.Vector3[], w
   if (!me.dead) reached(me.id, mine());
 }
 
+const tip = new THREE.Vector3();
+const ahead = new THREE.Vector3();
+const turned = new THREE.Quaternion();
+const rigOf = (b: Body) => b.avatar.userData.rig as Rig | undefined;
+
+/** Shots start a little ahead of the chest, so the nearest fighter there is the one who fired. */
+fx.gun = (from, single) => {
+  let near: Body | undefined;
+  let best = 3.2;
+  const look = (b: Body) => {
+    const d = Math.hypot(from.x - b.pos.x, from.z - b.pos.z);
+    if (d < best && from.y > b.pos.y && from.y < b.pos.y + HITBOX[b.suit][1]) (best = d), (near = b);
+  };
+  for (const r of remotes.values()) if (!r.dead && r.seen) look(r);
+  if (!me.dead && me.suit !== 'marine') look(mine());
+  const rig = near && rigOf(near);
+  if (!near || !rig) return;
+  const other = near.suit === 'marine' ? rig.held === 1 : near.suit === 'wraith' && single;
+  return { p: rig.bones[other ? 'muzzleB' : 'muzzle'].getWorldPosition(tip).clone(), suit: near.suit };
+};
+
 /** Someone let a projectile go. */
 export function launched(id: string, kind: number) {
   const b = bodyOf(id);
@@ -81,6 +102,11 @@ export function launched(id: string, kind: number) {
   if (kind !== 2) recoil(b.avatar, kind === 1 ? 0.7 : 1.6);
   act(b.avatar, (['siege', 'salvo', 'throw', 'lob'] as Pose[])[kind] ?? 'throw');
   if (id === me.id && kind === 2) throwHand();
+  const rig = rigOf(b);
+  if ((kind === 0 || kind === 3) && rig?.bones.muzzleB) {
+    rig.bones.muzzleB.getWorldPosition(tip);
+    fx.launch(tip, ahead.set(0, 0, -1).applyQuaternion(rig.bones.muzzleB.getWorldQuaternion(turned)), PROJ[kind].color, kind ? 0 : 1.7);
+  }
 }
 
 /** Someone set off heavy ground. */

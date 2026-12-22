@@ -162,7 +162,12 @@ const DO = {
     ];
     const shots = [];
     for (const [name, code, times, far = 9] of list) {
-      await p.evaluate((code) => (G.clear(), (0, eval)(code)), code);
+      // The camera has to be there first: sound words choose their place by it
+      await p.evaluate(async ([at, far, code]) => {
+        G.clear();
+        await G.snap({ at: [at[0] - far * 0.45, 1.7 + far * 0.12, at[2] + far * 0.9], look: [at[0], 1.5, at[2]], fov: 60, clip: [0, 0, 8, 8] });
+        (0, eval)(code);
+      }, [at, far, code]);
       let was = 0;
       for (const t of times) {
         shots.push([`${name} ${t}`, png(await p.evaluate(async ([at, gap, far, wall, high]) => {

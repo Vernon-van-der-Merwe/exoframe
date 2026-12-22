@@ -119,6 +119,8 @@ export function shoot(f, to, w = SUITS[f.suit].weapon, land = true) {
     return from.clone().addScaledVector(d, land ? Math.min(w.range, rayWorld(from, d)) : 30);
   });
   recoil(f.avatar);
+  // The stage's fighters are not players, so say whose gun it is
+  if (fx.gun) fx.gun = (_, single) => ({ p: f.avatar.userData.rig.bones[single && f.suit === 'wraith' && f.avatar.userData.rig.bones.muzzleB ? 'muzzleB' : 'muzzle'].getWorldPosition(v(0, 0, 0)), suit: f.suit });
   fx.shot(from, ends, w.color, w.casing);
 }
 
