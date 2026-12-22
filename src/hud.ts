@@ -5,6 +5,7 @@ import { me, nameOf, standings, rules, S } from './state.ts';
 import { weaponsLocked, coreContested } from './combat.ts';
 import { play } from './sound.ts';
 import { el } from './dom.ts';
+import { keyFor, keyName } from './input.ts';
 
 CALLABLE.forEach((id, i) => {
   const def = SUITS[id];
@@ -18,6 +19,12 @@ CALLABLE.forEach((id, i) => {
   card.append(kbd, b, document.createTextNode(def.role));
   el.cards.append(card);
 });
+
+const key = (code: string) => keyName(keyFor(code));
+
+/** Swaps the usual keys in a text like 'Shift / C' for the ones the player chose. */
+const withKeys = (text: string) =>
+  text.replace(/\b(Shift|Space|F1|[A-Z])\b/g, (k) => key(k === 'Shift' ? 'ShiftLeft' : k.length === 1 ? 'Key' + k : k));
 
 /** Info panel (hold F1): the current character's weapons and abilities with a line on each. */
 export function showInfo(on: boolean) {
@@ -34,13 +41,13 @@ export function showInfo(on: boolean) {
   for (const k of KIT_INFO[me.suit]) {
     const row = document.createElement('div');
     row.className = 'entry';
-    const key = document.createElement('kbd');
-    key.textContent = k.key;
+    const kbd = document.createElement('kbd');
+    kbd.textContent = withKeys(k.key);
     const body = document.createElement('div');
     const name = document.createElement('b');
     name.textContent = k.name;
     body.append(name, span(k.desc));
-    row.append(key, body);
+    row.append(kbd, body);
     el.info.append(row);
   }
 }
@@ -75,10 +82,10 @@ export function drawMatch() {
   const small = (big: string, text: string) => el.match.replaceChildren(document.createTextNode(big), span(text));
   if (S.match.phase === 'play') {
     const s = Math.ceil(S.match.left);
-    if (s > 0) small(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, `FIRST TO ${rules.kills}`);
-    else small('NEXT KILL WINS', 'TIED AT TIME UP');
+    if (s > 0) small(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, `First to ${rules.kills}`);
+    else small('NEXT KILL WINS', 'Tied at time up');
   } else if (S.match.phase === 'warmup') {
-    small('WARM-UP', S.online ? 'add bots, or wait for a second player' : 'add bots to start a match');
+    small('WARM-UP', S.online ? 'Wait for a second player, or press Esc to add bots' : 'Press Esc to add bots');
   } else {
     el.match.replaceChildren();
   }
@@ -88,7 +95,7 @@ export function drawMatch() {
   el.toast.classList.remove('on');
   const rows = standings();
   const title = document.createElement('h2');
-  title.textContent = S.match.win === me.id ? 'YOU WIN' : `${nameOf(S.match.win)} WINS`;
+  title.textContent = S.match.win === me.id ? 'You win' : `${nameOf(S.match.win)} wins`;
   const line = (cls: string, ...cells: string[]) => {
     const d = document.createElement('div');
     d.className = 'line ' + cls;
@@ -99,10 +106,10 @@ export function drawMatch() {
   const people = inGame.filter((r) => !r.bot);
   const foot = document.createElement('p');
   const mine = me.ready === S.match.n ? 'Waiting for the others' : 'Press R for a rematch';
-  foot.textContent = `${mine} · ${people.filter((r) => r.ready).length}/${people.length} ready · next round in ${Math.ceil(S.match.left)}s`;
+  foot.textContent = `${mine}${people.length > 1 ? ` · ${people.filter((r) => r.ready).length} of ${people.length} ready` : ''} · next round in ${Math.ceil(S.match.left)}s`;
   el.results.replaceChildren(
     title,
-    line('head', 'PILOT', 'K / D', 'ROUNDS WON'),
+    line('head', 'Pilot', 'Kills / deaths', 'Rounds won'),
     ...inGame.map((r) => line(r.mine ? 'me' : '', r.name, `${r.k} / ${r.d}`, String(S.match.wins[r.id] ?? 0))),
     foot,
   );
@@ -113,7 +120,7 @@ export function drawScore() {
   el.score.replaceChildren();
   const head = document.createElement('div');
   head.className = 'row head';
-  head.append(span('PILOT'), span('K / D'));
+  head.append(span('Pilot'), span('K / D'));
   el.score.append(head);
   for (const r of rows) {
     const row = document.createElement('div');
@@ -121,8 +128,7 @@ export function drawScore() {
     const name = span(r.name);
     if (r.bot) {
       const tag = document.createElement('small');
-      tag.textContent = ' BOT';
-      tag.style.opacity = '.5';
+      tag.textContent = ' bot';
       name.append(tag);
     }
     row.append(name, span(`${r.k} / ${r.d}`));
@@ -142,6 +148,8 @@ export function drawHud() {
   el.suitname.textContent = def.name.toUpperCase();
   el.suitname.style.color = suited ? '#' + def.color.toString(16).padStart(6, '0') : '';
   el.weapon.textContent = def.weapon.name;
+  el.keyE.textContent = key('KeyE');
+  el.hint.textContent = `Hold ${key('F1')} for what these do. Esc for the menu.`;
   const skill = (node: HTMLElement, name: string, cd: number) => {
     node.textContent = cd > 0 ? `${name} ${Math.ceil(cd)}s` : name;
     node.parentElement!.classList.toggle('cool', cd > 0);
@@ -154,15 +162,15 @@ export function drawHud() {
   el.charge.style.width = me.charge + '%';
   el.chargeLabel.textContent = suited
     ? me.ejectT > 0
-      ? 'EJECTING…'
-      : 'SUIT ACTIVE · hold X to scrap it and earn another'
+      ? 'Ejecting…'
+      : `Suit active. Hold ${key('KeyX')} to scrap it`
     : me.charge >= 100
-      ? `SUIT READY · press 1–${CALLABLE.length}`
+      ? `Suit ready. Press 1 to ${CALLABLE.length}`
       : inCore(me.pos) && !me.dead
         ? coreContested()
-          ? 'CORE CONTESTED · clear them out'
-          : `CORE CHARGING YOUR SUIT · ${Math.floor(me.charge)}%`
-      : `SUIT CHARGE ${Math.floor(me.charge)}% · get kills or hold the core`;
+          ? 'Core contested. Clear them out'
+          : `Core charging your suit: ${Math.floor(me.charge)}%`
+      : `Suit charge ${Math.floor(me.charge)}%. Get kills or hold the core`;
   el.suits.classList.toggle('ready', !suited && me.charge >= 100);
   el.suits.classList.toggle('suited', suited);
   el.dead.classList.toggle('on', me.dead && me.deployed && S.match.phase !== 'end');

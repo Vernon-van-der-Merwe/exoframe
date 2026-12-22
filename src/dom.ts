@@ -1,9 +1,11 @@
 /** The page elements the game writes to or listens on. Imports nothing, so any module can use it while loading. */
 const $ = (id: string) => document.getElementById(id)!;
+const input = (id: string) => $(id) as HTMLInputElement;
+const select = (id: string) => $(id) as HTMLSelectElement;
+const button = (id: string) => $(id) as HTMLButtonElement;
 
 export const el = {
-  start: $('start'),
-  go: $('go') as HTMLButtonElement,
+  // in the game
   hit: $('hitmark'),
   toast: $('toast'),
   room: $('room'),
@@ -18,6 +20,8 @@ export const el = {
   chargeLabel: $('chargelabel'),
   sk2: $('sk2'),
   skE: $('skE'),
+  keyE: $('keyE'),
+  hint: $('hint'),
   info: $('info'),
   cross: $('crosshair'),
   suits: $('suits'),
@@ -28,12 +32,48 @@ export const el = {
   results: $('results'),
   hurt: $('hurt'),
   hurtDir: $('hurtdir'),
-  invite: $('invite') as HTMLButtonElement,
-  sens: $('sens') as HTMLInputElement,
-  vol: $('vol') as HTMLInputElement,
-  music: $('music') as HTMLInputElement,
-  map: $('map') as HTMLSelectElement,
-  bots: $('bots') as HTMLSelectElement,
-  level: $('level') as HTMLSelectElement,
+
+  // menus
+  menu: $('menu'),
+  note: $('note'),
+  continue: button('continue'),
+  continueWhat: $('continuewhat'),
+  record: $('record'),
+  joinForm: $('joinform') as HTMLFormElement,
+  code: input('code'),
+  busyTitle: $('busytitle'),
+  busyText: $('busytext'),
+  retry: button('retry'),
+  setupTitle: $('setuptitle'),
+  setupBack: button('setupback'),
+  who: $('who'),
+  name: input('name'),
+  colors: $('colors'),
+  people: $('people'),
+  peopleCount: $('peoplecount'),
+  roster: $('roster'),
+  /** starts the game, or enters the arena from the room screen */
+  go: button('go'),
+  map: select('map'),
+  bots: select('bots'),
+  level: select('level'),
   botHint: $('bothint'),
+  pauseTitle: $('pausetitle'),
+  pauseText: $('pausetext'),
+  pauseInvite: button('pauseinvite'),
+  leave: button('leave'),
+  suitKeys: $('suitkeys'),
+  goal: $('goal'),
+  suitList: $('suitlist'),
+  keyList: $('keylist'),
+
+  // settings
+  sens: input('sens'),
+  aimSens: input('aimSens'),
+  invertY: input('invertY'),
+  vol: input('vol'),
+  music: input('music'),
+  fov: input('fov'),
+  quality: select('quality'),
+  keys: $('keys'),
 };

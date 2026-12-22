@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { SUITS, type SuitId } from './suits.ts';
 import { rayWorld } from './world.ts';
 import { buildAvatar, disposeAvatar, setFlames, setGhost, makeShield, makeViewGun } from './models.ts';
-import { me, S } from './state.ts';
+import { me, S, settings } from './state.ts';
 import { scene, camera } from './scene.ts';
 
 export const myHolder = new THREE.Group();
@@ -66,7 +66,7 @@ export let ghost = false;
 
 export function updateCamera() {
   const fp = me.suit === 'marine';
-  const fov = fp ? (me.ads ? 46 : 82) : 72;
+  const fov = fp ? (me.ads ? 46 : settings.fov) : settings.fov - 10;
   if (Math.abs(camera.fov - fov) > 0.1) {
     camera.fov += (fov - camera.fov) * 0.25;
     camera.updateProjectionMatrix();

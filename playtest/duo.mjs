@@ -1,14 +1,13 @@
 // Two people and three bots through the real lobby; then the host leaves:  node playtest/duo.mjs
-import { autoaim, open, ready, serve, state, wait } from './lib.mjs';
+import { autoaim, createRoom, open, ready, serve, state, wait } from './lib.mjs';
 
 const site = await serve();
 const [a, b] = await Promise.all([open(), open()]);
 try {
   await a.goto(`${site.url}?dev&kills=50&seconds=200`);
-  await a.waitForFunction(() => location.hash.includes('r='), null, { timeout: 30000 });
+  await createRoom(a);
   await b.goto(a.url());
-  await wait(2500);
-  await Promise.all([ready(a), ready(b)]);
+  await ready(b);
   await a.selectOption('#bots', '3');
   await a.click('#go');
   await b.click('#go');

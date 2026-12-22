@@ -1,13 +1,11 @@
-/** Keyboard, mouse and the start screen controls. */
+/** Keyboard and mouse while playing, and which key does what. */
 import { CALLABLE } from './suits.ts';
 import { settings, me, saveSettings, S } from './state.ts';
 import { canvas } from './scene.ts';
 import { showInfo } from './hud.ts';
-import { el } from './dom.ts';
 import { share } from './net.ts';
-import { respawn } from './combat.ts';
 import { callSuit } from './skills.ts';
-import { unlockAudio } from './sound.ts';
+import { enterArena, openPause } from './menu.ts';
 
 /** What the player is pressing. The `Pressed` flags are consumed by whoever acts on them. */
 export const input = {
@@ -20,30 +18,75 @@ export const input = {
   firing: false,
 };
 
+/** Held keys, by their usual code: with jump moved to F, holding F puts 'Space' in here. */
 export const keys = new Set<string>();
 
+/** Keys the player can change, by their usual code. */
+export const ACTIONS: [code: string, label: string][] = [
+  ['KeyW', 'Forward'],
+  ['KeyS', 'Back'],
+  ['KeyA', 'Left'],
+  ['KeyD', 'Right'],
+  ['Space', 'Jump, fly'],
+  ['ShiftLeft', 'Sprint, dash'],
+  ['KeyC', 'Slide'],
+  ['KeyE', 'Ability'],
+  ['KeyX', 'Scrap suit (hold)'],
+  ['F1', 'Suit info (hold)'],
+];
+
+/** The key that does an action now. */
+export const keyFor = (action: string) => settings.keys[action] ?? action;
+
+export function keyName(code: string) {
+  const arrows: Record<string, string> = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' };
+  return arrows[code] ?? code.replace(/^Key|(?<=^Shift)(Left|Right)$/g, '').replace(/^Numpad/, 'Num ');
+}
+
+/** Gives an action a new key. A key already in use swaps over. Returns what is wrong with the key, if anything. */
+export function rebind(action: string, code: string) {
+  if (/^(Control|Alt|Meta|F([2-9]|1\d))/.test(code)) return 'The browser needs that key. Try another.';
+  if (/^(Digit|KeyR$)/.test(code)) return 'That key is taken: 1 to 9 call suits, R asks for a rematch.';
+  const other = ACTIONS.find(([a]) => a !== action && keyFor(a) === code)?.[0];
+  const old = keyFor(action);
+  if (other) settings.keys[other] = old;
+  settings.keys[action] = code;
+  saveSettings();
+}
+
+/** What a pressed key stands for, as a usual code. */
+function meaning(code: string) {
+  const action = ACTIONS.find(([a]) => keyFor(a) === code)?.[0];
+  if (action) return action;
+  if (code === 'ShiftRight' && keyFor('ShiftLeft') === 'ShiftLeft') return 'ShiftLeft';
+  // Its action has moved to another key
+  return settings.keys[code] ? '' : code;
+}
+
 addEventListener('keydown', (e) => {
-  // Leave typing alone while the lobby or start screen is up
+  // Leave typing alone while a menu is up
   if (!S.locked) return;
-  if (e.code === 'Space' || e.code === 'Tab' || e.code === 'F1') e.preventDefault();
+  const code = meaning(e.code);
+  if (e.code === 'Tab' || (ACTIONS.some(([a]) => a === code) && !e.ctrlKey && !e.metaKey)) e.preventDefault();
   if (e.repeat) return;
-  keys.add(e.code);
-  if (e.code === 'Space') input.jumpPressed = true;
-  if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') input.dashPressed = true;
-  if (e.code === 'KeyC') input.slidePressed = true;
-  if (e.code === 'KeyE') input.abilityPressed = true;
-  if (e.code === 'KeyR' && S.match.phase === 'end') {
+  keys.add(code);
+  if (code === 'Space') input.jumpPressed = true;
+  if (code === 'ShiftLeft') input.dashPressed = true;
+  if (code === 'KeyC') input.slidePressed = true;
+  if (code === 'KeyE') input.abilityPressed = true;
+  if (code === 'KeyR' && S.match.phase === 'end') {
     me.ready = S.match.n;
     share();
   }
-  if (e.code === 'F1') showInfo(true);
-  const n = e.code.startsWith('Digit') ? Number(e.code.slice(5)) - 1 : -1;
+  if (code === 'F1') showInfo(true);
+  const n = code.startsWith('Digit') ? Number(code.slice(5)) - 1 : -1;
   if (CALLABLE[n]) callSuit(CALLABLE[n]);
 });
 
 addEventListener('keyup', (e) => {
-  keys.delete(e.code);
-  if (e.code === 'F1') showInfo(false);
+  const code = meaning(e.code);
+  keys.delete(code);
+  if (code === 'F1') showInfo(false);
 });
 
 addEventListener('blur', () => {
@@ -68,47 +111,42 @@ addEventListener('contextmenu', (e) => e.preventDefault());
 
 addEventListener('mousemove', (e) => {
   if (!S.locked) return;
-  const sens = (me.ads ? 0.0012 : 0.0022) * settings.sens;
+  const sens = (me.ads ? 0.0012 * settings.aimSens : 0.0022) * settings.sens;
   me.yaw -= e.movementX * sens;
-  me.pitch = Math.max(-1.45, Math.min(1.45, me.pitch - e.movementY * sens));
+  me.pitch = Math.max(-1.45, Math.min(1.45, me.pitch - e.movementY * sens * (settings.invertY ? -1 : 1)));
 });
 
 document.addEventListener('pointerlockchange', () => {
   S.locked = document.pointerLockElement === canvas;
-  el.start.classList.toggle('hidden', S.locked);
-  if (S.locked && !me.deployed) {
-    me.deployed = true;
-    el.go.textContent = 'RESUME';
-    respawn();
-    share();
-  }
-  if (!S.locked) {
-    showInfo(false);
-    input.firing = false;
-    input.altHeld = false;
-    keys.clear();
-  }
+  if (S.locked) return enterArena();
+  showInfo(false);
+  input.firing = false;
+  input.altHeld = false;
+  keys.clear();
+  openPause();
 });
 
-el.go.addEventListener('click', () => {
-  unlockAudio();
-  canvas.requestPointerLock();
-});
-
-el.invite.addEventListener('click', async () => {
-  try {
-    await navigator.clipboard.writeText(location.href);
-    el.invite.textContent = 'LINK COPIED';
-  } catch {
-    el.invite.textContent = 'COPY THE ADDRESS BAR INSTEAD';
-  }
-  setTimeout(() => (el.invite.textContent = 'COPY INVITE LINK'), 2500);
-});
-
-for (const key of ['sens', 'vol', 'music'] as const) {
-  el[key].value = String(settings[key]);
-  el[key].addEventListener('input', () => {
-    settings[key] = Number(el[key].value);
-    saveSettings();
+function askForMouse() {
+  return new Promise<boolean>((done) => {
+    const settle = () => {
+      document.removeEventListener('pointerlockchange', settle);
+      document.removeEventListener('pointerlockerror', settle);
+      clearTimeout(timer);
+      done(document.pointerLockElement === canvas);
+    };
+    const timer = setTimeout(settle, 1000);
+    document.addEventListener('pointerlockchange', settle);
+    document.addEventListener('pointerlockerror', settle);
+    // Some browsers answer with a promise, others only with the events
+    Promise.resolve(canvas.requestPointerLock()).catch(settle);
   });
+}
+
+/** Captures the mouse. Browsers refuse for about a second after Escape gave it back, so this keeps asking. */
+export async function takeMouse() {
+  for (const until = performance.now() + 3000; performance.now() < until; ) {
+    if (await askForMouse()) return true;
+    await new Promise((r) => setTimeout(r, 120));
+  }
+  return false;
 }

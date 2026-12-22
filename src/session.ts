@@ -21,6 +21,8 @@ export interface BotSetup {
   map: string;
   count: number;
   level: number;
+  /** who picked this, so guests can see whose choice it is */
+  host?: string;
 }
 
 export let botStates: BotState[] = [];
@@ -71,9 +73,8 @@ export function tickBots() {
   const host = hosting();
   const shared = S.online ? (getState('setup') as BotSetup | undefined) : undefined;
   const setup = shared ?? { count: settings.bots, level: settings.level, map: settings.map };
-  if (host && S.online && !shared) setState('setup', setup, true);
+  if (host && S.online && shared?.host !== me.id) setState('setup', { ...setup, host: me.id }, true);
   el.bots.disabled = el.level.disabled = el.map.disabled = !host;
-  el.botHint.textContent = host ? '' : 'set by the room host';
   if (document.activeElement !== el.bots) el.bots.value = String(setup.count);
   if (document.activeElement !== el.level) el.level.value = String(setup.level);
   if (document.activeElement !== el.map) el.map.value = setup.map;
@@ -128,13 +129,12 @@ el.level.value = String(settings.level);
 
 for (const box of [el.bots, el.level, el.map]) {
   box.addEventListener('change', () => {
-    if (!hosting()) return;
+    if (S.online && !isHost()) return;
     settings.bots = Number(el.bots.value);
     settings.level = Number(el.level.value);
     settings.map = el.map.value;
     saveSettings();
-    if (S.online) setState('setup', { count: settings.bots, level: settings.level, map: settings.map }, true);
-    box.blur();
+    if (S.online) setState('setup', { count: settings.bots, level: settings.level, map: settings.map, host: me.id }, true);
   });
 }
 
@@ -146,7 +146,12 @@ export function tickMatch() {
   const dt = (t - lastTick) / 1000;
   lastTick = t;
   const before = S.match.phase;
-  if (!S.session) return;
+  if (S.paused) return;
+  if (!S.session) {
+    // Solo setup, before the game starts: show the picked map behind the menu
+    if (settings.map !== current.id) switchMap(settings.map);
+    return;
+  }
   tickBots();
   if (hosting()) {
     const players = standings().filter((r) => r.deployed).map((r) => ({ id: r.id, kills: r.k, ready: r.ready }));

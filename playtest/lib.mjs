@@ -11,18 +11,29 @@ export async function serve() {
   return { url: `http://localhost:${server.httpServer.address().port}/`, close: () => server.close() };
 }
 
-/** Fake pointer lock: the game starts as usual, but the real mouse is never captured. Never test without it. */
+/**
+ * Fake pointer lock: the game starts as usual, but the real mouse is never captured. Never test without it.
+ * Like real browsers, it refuses for a moment after the mouse was let go. Press Escape with `escape(page)`.
+ */
 const fakePointerLock = () => {
   let locked = null;
+  let freeAt = 0;
   const set = (el) => {
     locked = el;
     queueMicrotask(() => document.dispatchEvent(new Event('pointerlockchange')));
   };
   Element.prototype.requestPointerLock = function () {
+    if (performance.now() < freeAt) {
+      queueMicrotask(() => document.dispatchEvent(new Event('pointerlockerror')));
+      return Promise.reject(new DOMException('The user has exited the lock before this request was completed.', 'SecurityError'));
+    }
     set(this);
     return Promise.resolve();
   };
-  Document.prototype.exitPointerLock = () => set(null);
+  Document.prototype.exitPointerLock = () => {
+    freeAt = performance.now() + 1200;
+    set(null);
+  };
   Object.defineProperty(Document.prototype, 'pointerLockElement', { configurable: true, get: () => locked });
 };
 
@@ -40,18 +51,18 @@ export async function open({ width = 1280, height = 720 } = {}) {
   return page;
 }
 
-/** Clicks through Playroom's lobby and waits until Deploy can be clicked. */
-export async function ready(page) {
-  for (let i = 0; i < 60; i++) {
-    if (await page.evaluate(() => !document.getElementById('go').disabled)) return;
-    for (const f of page.frames()) {
-      const b = f.getByText(/^\s*launch\s*$/i).first();
-      if (await b.isVisible().catch(() => false)) await b.click().catch(() => {});
-    }
-    await wait(400);
-  }
-  throw new Error('the lobby never finished');
+/** Waits for the solo setup (opened by ?dev&offline) or the room screen, where #map, #bots, #level and #go are. */
+export const ready = (page) => page.waitForSelector('#go', { state: 'visible', timeout: 24000 });
+
+/** From the main menu into a new room. The page's address is then the invite link. */
+export async function createRoom(page) {
+  await page.click('[data-do=friends]');
+  await page.click('[data-do=create]');
+  await ready(page);
 }
+
+/** What Escape does while playing: the browser takes the mouse away. */
+export const escape = (page) => page.evaluate(() => document.exitPointerLock());
 
 export const state = (page) =>
   page.evaluate(() => ({
