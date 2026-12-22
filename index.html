@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>EXOFRAME</title>
   </head>
-  <body>
+  <body class="in-menu fresh">
     <canvas id="game"></canvas>
     <div id="hud">
       <div id="hurt"></div>
@@ -15,8 +15,10 @@
       <div id="hitmark"></div>
       <div id="toast"></div>
       <div id="room"></div>
-      <div id="score"></div>
-      <div id="feed"></div>
+      <div id="side">
+        <div id="score"></div>
+        <div id="feed"></div>
+      </div>
       <div id="status">
         <div id="suitname">MARINE</div>
         <div class="bar armor"><i id="armor"></i></div>
@@ -25,9 +27,9 @@
         <div id="weapon"></div>
         <div id="skills">
           <div class="skill"><kbd>RMB</kbd><span id="sk2"></span></div>
-          <div class="skill"><kbd>E</kbd><span id="skE"></span></div>
+          <div class="skill"><kbd id="keyE">E</kbd><span id="skE"></span></div>
         </div>
-        <div id="hint">HOLD F1 FOR WEAPONS AND ABILITIES</div>
+        <div id="hint"></div>
       </div>
       <div id="suits">
         <div id="chargelabel"></div>
@@ -38,31 +40,140 @@
       <div id="dead">YOU DIED<small id="deadby"></small></div>
       <div id="results"></div>
     </div>
-    <div id="start">
-      <h1>EXOFRAME</h1>
-      <p class="tag">Call a suit. Lose the suit. Keep fighting on foot.</p>
-      <ul>
-        <li><b>WASD</b> move · <b>Mouse</b> aim · <b>Left click</b> fire · <b>Right click</b> secondary · <b>E</b> ability · hold <b>F1</b> for what each one does</li>
-        <li><b>On foot</b> (first person): <b>Shift</b> sprint · <b>Space</b> double jump, kick off walls · <b>C</b> slide · run at a ledge to climb it</li>
-        <li><b>1 / 2 / 3</b> call a suit once the charge bar is full — get kills, or hold the <b>core</b> on the tower alone</li>
-        <li><b>In a suit</b> (third person): hold <b>Space</b> to fly (Kestrel) or hover (Bastion) · <b>Shift</b> afterburner (Kestrel) or dash (Wraith)</li>
-        <li>A suit lasts until its armor is gone, then you're back on foot · hold <b>X</b> to scrap it early and get part of the charge back</li>
-      </ul>
-      <div id="settings">
-        <label>Mouse sensitivity <input id="sens" type="range" min="0.2" max="3" step="0.05" /></label>
-        <label>Volume <input id="vol" type="range" min="0" max="2" step="0.05" /></label>
-        <label>Music <input id="music" type="range" min="0" max="2" step="0.05" /></label>
-      </div>
-      <div id="botbar">
-        <label>Map <select id="map"></select></label>
-        <label>Bots <select id="bots"></select></label>
-        <label>Difficulty <select id="level"></select></label>
-        <span id="bothint"></span>
-      </div>
-      <div id="buttons">
-        <button id="go">Connecting…</button>
-        <button id="invite" hidden>COPY INVITE LINK</button>
-      </div>
+
+    <div id="menu">
+      <section data-screen="main">
+        <svg id="logo" viewBox="-2 -2 142 20" role="img" aria-label="EXOFRAME">
+          <path d="M12 0H3L0 3V13L3 16H12M0 8H10" />
+          <path d="M18 0L30 16M30 0L18 16" />
+          <path class="core" d="M39 0H45L48 3V13L45 16H39L36 13V3Z" />
+          <path d="M66 0H57L54 3V16M54 8H64" />
+          <path d="M72 16V0H81L84 3V5L81 8H72M78 8L84 16" />
+          <path d="M90 16V3L93 0H99L102 3V16M90 9H102" />
+          <path d="M108 16V0L115 8L122 0V16" />
+          <path d="M140 0H131L128 3V13L131 16H140M128 8H138" />
+        </svg>
+        <p class="tag">Call a suit. Lose the suit. Keep fighting on foot.</p>
+        <nav>
+          <button class="item" data-do="continue" id="continue" hidden>Continue<small id="continuewhat"></small></button>
+          <button class="item" data-do="solo">Play solo</button>
+          <button class="item" data-do="friends">Play with friends</button>
+          <button class="item" data-do="settings">Settings</button>
+          <button class="item" data-do="help">How to play</button>
+        </nav>
+        <p id="record"></p>
+      </section>
+
+      <section data-screen="friends" hidden>
+        <h1>Play with friends</h1>
+        <nav>
+          <button class="item" data-do="create">Create a room<small>You pick the map and bots, then share the link</small></button>
+        </nav>
+        <form id="joinform">
+          <label for="code">Join a room</label>
+          <div class="pair">
+            <input id="code" type="text" placeholder="Code or invite link" autocomplete="off" spellcheck="false" />
+            <button class="plate" type="submit">Join</button>
+          </div>
+        </form>
+        <footer><button class="quiet" data-do="back">Back</button></footer>
+      </section>
+
+      <section data-screen="busy" hidden>
+        <h1 id="busytitle"></h1>
+        <p id="busytext"></p>
+        <footer>
+          <button class="plate" data-do="retry" id="retry">Try again</button>
+          <button class="quiet" data-do="menu">Main menu</button>
+        </footer>
+      </section>
+
+      <section data-screen="setup" class="wide" hidden>
+        <h1 id="setuptitle"></h1>
+        <div class="cols">
+          <div>
+            <div id="who">
+              <label class="row">Your name <input id="name" type="text" maxlength="14" autocomplete="off" spellcheck="false" /></label>
+              <div class="row">Your colour <div id="colors" role="radiogroup" aria-label="Your colour"></div></div>
+            </div>
+            <label class="row">Map <span class="pick"><select id="map"></select></span></label>
+            <label class="row">Bots <span class="pick"><select id="bots"></select></span></label>
+            <label class="row">Difficulty <span class="pick"><select id="level"></select></span></label>
+            <p id="bothint"></p>
+          </div>
+          <div id="people">
+            <h2 id="peoplecount"></h2>
+            <ul id="roster"></ul>
+            <button class="plate dim" data-do="invite">Copy invite link</button>
+          </div>
+        </div>
+        <footer>
+          <button class="plate" id="go">Start</button>
+          <button class="quiet" data-do="back" id="setupback">Back</button>
+        </footer>
+      </section>
+
+      <section data-screen="settings" class="wide" hidden>
+        <h1>Settings</h1>
+        <div id="tabs" role="tablist">
+          <button role="tab" data-tab="controls">Controls</button>
+          <button role="tab" data-tab="sound">Sound</button>
+          <button role="tab" data-tab="video">Video</button>
+        </div>
+        <div data-panel="controls">
+          <label class="row">Mouse sensitivity <input id="sens" type="range" min="0.2" max="3" step="0.05" /><output></output></label>
+          <label class="row">Aiming sensitivity <input id="aimSens" type="range" min="0.2" max="2" step="0.05" /><output></output></label>
+          <label class="row">Invert up and down <input id="invertY" type="checkbox" /></label>
+          <div id="keys"></div>
+        </div>
+        <div data-panel="sound" hidden>
+          <label class="row">Effects <input id="vol" type="range" min="0" max="2" step="0.05" /><output></output></label>
+          <label class="row">Music <input id="music" type="range" min="0" max="2" step="0.05" /><output></output></label>
+        </div>
+        <div data-panel="video" hidden>
+          <label class="row">Field of view <input id="fov" type="range" min="65" max="105" step="1" /><output></output></label>
+          <label class="row">Graphics quality <span class="pick"><select id="quality"><option value="low">Low</option><option value="high">High</option></select></span></label>
+          <p>Low is faster on older machines.</p>
+        </div>
+        <footer>
+          <button class="plate dim" data-do="back">Done</button>
+          <button class="quiet" data-do="reset">Reset this page</button>
+        </footer>
+      </section>
+
+      <section data-screen="help" class="wide" hidden>
+        <h1>How to play</h1>
+        <div class="cols">
+          <div>
+            <h2>The idea</h2>
+            <p>You start on foot. Kills fill your suit charge. So does standing alone in the <b>core</b>, under the beam of light.</p>
+            <p>At full charge, press <b id="suitkeys"></b> to call a suit. It takes the damage until its armor is gone, then you are back on foot.</p>
+            <p id="goal"></p>
+            <h2>Suits</h2>
+            <ul id="suitlist"></ul>
+          </div>
+          <div>
+            <h2>Controls</h2>
+            <dl id="keylist"></dl>
+          </div>
+        </div>
+        <footer><button class="plate dim" data-do="back">Done</button></footer>
+      </section>
+
+      <section data-screen="pause" hidden>
+        <h1 id="pausetitle"></h1>
+        <p id="pausetext"></p>
+        <nav>
+          <button class="item" data-do="resume">Resume</button>
+          <button class="item" data-do="match">Match setup</button>
+          <button class="item" data-do="settings">Settings</button>
+          <button class="item" data-do="help">How to play</button>
+          <button class="item" data-do="invite" id="pauseinvite">Copy invite link</button>
+          <button class="item" data-do="leave" id="leave">Leave to main menu</button>
+        </nav>
+      </section>
+
+      <p id="note" role="status"></p>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

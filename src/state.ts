@@ -3,7 +3,29 @@ import * as THREE from 'three';
 import { type SuitId } from './suits.ts';
 import { DEFAULT_RULES, newMatch, type Rules } from './match.ts';
 
-export const settings = { sens: 1, vol: 1, music: 0.6, bots: 2, level: 1, map: 'tower' };
+export const DEFAULTS = {
+  /** mouse sensitivity, and a multiplier on top of it while aiming */
+  sens: 1,
+  aimSens: 1,
+  invertY: false,
+  /** rebound keys: the action's usual key code, and the one the player chose */
+  keys: {} as Record<string, string>,
+  vol: 1,
+  music: 0.6,
+  /** field of view on foot; suits sit a little tighter */
+  fov: 82,
+  quality: 'high' as 'low' | 'high',
+  bots: 3,
+  level: 1,
+  map: 'tower',
+  /** name and colour shown to others online */
+  name: '',
+  color: 0,
+  /** what Continue goes back to: '' before the first game, 'solo', or a room code */
+  last: '',
+};
+
+export const settings = { ...DEFAULTS, keys: {} as Record<string, string> };
 
 try {
   Object.assign(settings, JSON.parse(localStorage.getItem('exoframe') ?? '{}'));
@@ -179,4 +201,6 @@ export const S = {
   session: false,
   /** the mouse is captured, so the player is in control */
   locked: false,
+  /** the solo game is standing still behind the pause menu */
+  paused: false,
 };

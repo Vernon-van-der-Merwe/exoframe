@@ -1,0 +1,534 @@
+/** Main menu, room screen, pause menu and settings. Leaving a game reloads the page, which stops everything in it. */
+import { CALLABLE, SUITS } from './suits.ts';
+import { DEFAULTS, dev, me, query, rules, S, saveSettings, settings } from './state.ts';
+import { el } from './dom.ts';
+import { span } from './hud.ts';
+import { ACTIONS, keyFor, keyName, rebind, takeMouse } from './input.ts';
+import { COLORS, connect, connectSolo, joinedAt, roster, setWho, share } from './net.ts';
+import { hosting } from './session.ts';
+import { respawn } from './combat.ts';
+import { current } from './world.ts';
+import { profileLine, watchProfile } from './profile.ts';
+import { play, unlockAudio, type SoundName } from './sound.ts';
+
+type Screen = 'main' | 'friends' | 'busy' | 'setup' | 'settings' | 'help' | 'pause';
+
+/** The open screens, the visible one last. Empty while playing. */
+let trail: Screen[] = [];
+
+const sections = [...el.menu.querySelectorAll<HTMLElement>('section')];
+const visible = () => sections.find((s) => !s.hidden)!;
+
+function show(...next: Screen[]) {
+  // Coming back to a screen puts the highlight where it was
+  const last = visible().contains(document.activeElement) ? (document.activeElement as HTMLElement) : undefined;
+  if (last && trail.length) returnTo.set(trail[trail.length - 1], last);
+  trail = next;
+  const screen = trail[trail.length - 1];
+  document.body.classList.toggle('in-menu', !!screen);
+  say('');
+  stopRebinding();
+  if (!screen) return (document.activeElement as HTMLElement | null)?.blur();
+  for (const s of sections) s.hidden = s.dataset.screen !== screen;
+  refresh();
+  const first = returnTo.get(screen) ?? visible().querySelector<HTMLElement>('.item:not([hidden]), .plate, [role=tab][aria-selected=true]');
+  (screen === 'setup' ? el.go : first)?.focus({ preventScroll: true });
+}
+const returnTo = new Map<Screen, HTMLElement>();
+
+function back() {
+  if (trail.length < 2) return;
+  // In a room, or halfway into one, going back means leaving it
+  if (!me.deployed && (S.online || trail.includes('busy'))) return toMainMenu();
+  const from = trail[trail.length - 1];
+  show(...trail.slice(0, -1));
+  returnTo.delete(from);
+}
+
+let noteTimer = 0;
+/** A line at the bottom of the menu. */
+function say(text: string, seconds = 0) {
+  clearTimeout(noteTimer);
+  el.note.textContent = text;
+  if (seconds) noteTimer = window.setTimeout(() => (el.note.textContent = ''), seconds * 1000);
+}
+
+// The sound agent is adding these two names
+const sound = (name: 'click' | 'hover') => play(name as SoundName);
+
+// ---- getting into a game
+
+let entering = false;
+/** Start, Enter the arena and Resume all end here: the game goes on once the mouse is captured. */
+async function enter() {
+  if (entering) return;
+  entering = true;
+  unlockAudio();
+  const slow = setTimeout(() => say('Taking the mouse back…'), 250);
+  const ok = await takeMouse();
+  clearTimeout(slow);
+  entering = false;
+  if (!ok) say('The browser did not hand over the mouse. Click the button again.');
+}
+
+/** The mouse has been captured, so the player is in control. */
+export function enterArena() {
+  S.paused = false;
+  show();
+  if (me.deployed) return;
+  document.body.classList.remove('fresh');
+  me.deployed = true;
+  settings.last = S.online ? roomCode : 'solo';
+  saveSettings();
+  respawn();
+  share();
+}
+
+/** The mouse was let go, by Escape or in any other way. */
+export function openPause() {
+  if (!me.deployed || trail.length) return;
+  S.paused = !S.online;
+  show('pause');
+}
+
+function startSolo() {
+  if (!S.session) connectSolo();
+  enter();
+}
+
+let roomCode = '';
+
+async function openRoom(code?: string) {
+  el.busyTitle.textContent = code ? `Joining room ${code}` : 'Creating a room';
+  el.busyText.textContent = 'One moment…';
+  el.retry.hidden = true;
+  show('main', 'busy');
+  setWho(settings.name || `Pilot ${10 + Math.floor(Math.random() * 90)}`, COLORS[settings.color] ?? COLORS[0]);
+  try {
+    if (!navigator.onLine) throw new Error('offline');
+    note(TRYING, code ?? 'new');
+    roomCode = await connect(code);
+    note(TRYING, '');
+    show('main', 'setup');
+    if (!settings.name) el.name.select();
+  } catch (err) {
+    note(TRYING, '');
+    roomFailed(code, (err as Error).message === 'ROOM_LIMIT_EXCEEDED');
+  }
+}
+
+function roomFailed(code?: string, full = false) {
+  show('main', 'busy');
+  el.busyTitle.textContent = full ? 'That room is full' : 'No connection';
+  el.busyText.textContent = full
+    ? 'A room holds 8 people. Ask them to make space, or create your own.'
+    : 'The game server did not answer. Check your connection and try again. Playing solo works without one.';
+  el.retry.hidden = false;
+  el.retry.onclick = () => leaveTo(code ?? 'new');
+  el.retry.focus();
+}
+
+/** Accepts a code, or a whole invite link, whose address ends in #r=R and the code. */
+function readCode(text: string) {
+  const code = /[#&]r=R(\w+)/.exec(text)?.[1] ?? text;
+  return code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+// Notes to the next load of the page in this tab: a room code, or 'new'
+/** open this room */
+const JOIN = 'exoframe-join';
+/** Connecting to this room had not finished. Playroom reloads the page by itself when its server turns it away. */
+const TRYING = 'exoframe-trying';
+
+/** Leaves a note, or picks one up when no text is given. */
+function note(key: string, text?: string) {
+  try {
+    const old = sessionStorage.getItem(key) ?? '';
+    if (text) sessionStorage.setItem(key, text);
+    else sessionStorage.removeItem(key);
+    return old;
+  } catch {
+    // Storage blocked: the next load opens on the main menu
+    return '';
+  }
+}
+
+/** Reloads the page: into a room, or to the main menu. */
+function leaveTo(room?: string) {
+  note(TRYING, '');
+  note(JOIN, room);
+  const rest = location.search.slice(1).split('&').filter((part) => part && !part.startsWith('offline'));
+  history.replaceState(null, '', location.pathname + (rest.length ? '?' + rest.join('&') : ''));
+  location.reload();
+}
+
+const toMainMenu = () => leaveTo();
+
+function drawColors() {
+  el.colors.replaceChildren(
+    ...COLORS.map((color, i) => {
+      const b = row('button') as HTMLButtonElement;
+      b.type = 'button';
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-label', `Colour ${i + 1}`);
+      b.style.background = hex(color);
+      b.addEventListener('click', () => {
+        settings.color = i;
+        saveSettings();
+        setWho(me.name, color);
+        refresh();
+      });
+      return b;
+    }),
+  );
+}
+
+/** Decides what the page opens on. */
+export function startMenu() {
+  drawColors();
+  const failed = note(TRYING);
+  const join = location.hash.includes('r=R') ? readCode(location.hash) : note(JOIN);
+  if (failed) roomFailed(failed === 'new' ? undefined : failed);
+  else if (join) openRoom(join === 'new' ? undefined : join);
+  // ?dev&offline opens on the solo setup, for quick tests
+  else if (dev && query.has('offline')) show('main', 'setup');
+  else show('main');
+}
+
+// An invite link pasted into the address bar of an open game only changes the part after #
+addEventListener('hashchange', () => {
+  const code = location.hash.includes('r=R') ? readCode(location.hash) : '';
+  if (code && code !== roomCode && !trail.includes('busy')) leaveTo(code);
+});
+
+// ---- what each screen says
+
+const row = (tag: string, ...children: (Node | string)[]) => {
+  const node = document.createElement(tag);
+  node.append(...children);
+  return node;
+};
+
+const hex = (color: number) => '#' + color.toString(16).padStart(6, '0');
+
+/** Brings the visible screen up to date. */
+function refresh() {
+  const screen = trail[trail.length - 1];
+  if (screen === 'main') {
+    const { last, bots } = settings;
+    el.continue.hidden = !last;
+    el.continueWhat.textContent =
+      last === 'solo'
+        ? ['Solo', el.map.selectedOptions[0]?.text, bots === 1 ? '1 bot' : bots ? `${bots} bots` : 'no bots', el.level.selectedOptions[0]?.text].join(' · ')
+        : `Room ${last}`;
+    el.record.textContent = profileLine();
+  }
+  if (screen === 'pause') {
+    el.pauseTitle.textContent = S.online ? 'Menu' : 'Paused';
+    el.pauseText.textContent = S.online ? 'The match carries on, and you can still be hit.' : 'The round waits until you are back.';
+    el.pauseInvite.hidden = !S.online;
+  }
+  if (screen === 'setup') drawSetup();
+}
+
+function drawSetup() {
+  el.setupTitle.textContent = me.deployed ? 'Match setup' : S.online ? `Room ${roomCode}` : 'Play solo';
+  el.go.textContent = me.deployed ? 'Resume' : S.online ? 'Enter the arena' : 'Start';
+  el.setupBack.textContent = S.online && !me.deployed ? 'Leave room' : 'Back';
+  el.who.hidden = !S.online || me.deployed;
+  el.people.hidden = !S.online;
+  el.people.closest('section')!.classList.toggle('slim', !S.online);
+  const people = S.online ? roster() : [];
+  const host = people.find((p) => p.host);
+  el.botHint.textContent = !S.session
+    ? `First to ${rules.kills} kills wins. After ${Math.round(rules.seconds / 60)} minutes, the most kills wins.`
+    : !hosting()
+      ? `${host?.name ?? 'The host'} picks the map and bots.`
+      : me.deployed
+        ? S.online ? 'You are the host. A new map starts a new round for everyone.' : 'Changes start when you resume. A new map starts a new round.'
+        : S.online ? 'You are the host, so everyone plays what you pick.' : '';
+  if (!S.online) return;
+
+  // Two people cannot share a colour: the one who came last moves to a free one
+  const taken = new Set(people.filter((p) => !p.mine).map((p) => p.color));
+  if (!me.deployed && people.some((p) => !p.mine && p.color === me.color && (p.deployed || p.at < joinedAt))) {
+    setWho(me.name, COLORS.find((c) => !taken.has(c)) ?? me.color);
+  }
+  if (document.activeElement !== el.name) el.name.value = me.name;
+  for (const [i, b] of [...el.colors.children].entries()) {
+    (b as HTMLButtonElement).disabled = taken.has(COLORS[i]);
+    b.setAttribute('aria-checked', String(COLORS[i] === me.color));
+  }
+  el.peopleCount.textContent = `In this room: ${people.length} of 8`;
+  el.roster.replaceChildren(
+    ...people.map((p) => {
+      const dot = row('i');
+      dot.style.background = hex(p.mine ? me.color : p.color);
+      const tags = [p.mine && 'you', p.host && 'host', p.deployed ? 'in the arena' : 'getting ready'].filter(Boolean).join(' · ');
+      return row('li', dot, span(p.name), row('small', tags));
+    }),
+  );
+}
+
+let angle = 0.6;
+/** Runs every frame: keeps the profile, and circles the arena until the player is in it. */
+export function updateMenu(dt: number) {
+  watchProfile();
+  if (me.deployed) return;
+  angle += dt * 0.035;
+  const from = current.half * 0.8;
+  const height = Math.min(current.ceiling - 3, 21);
+  me.pos.set(Math.sin(angle) * from, height, Math.cos(angle) * from);
+  // Aim left of the middle, so the middle of the arena shows beside the menu
+  me.yaw = angle + 0.3;
+  me.pitch = -Math.atan2(height - 5, from);
+}
+
+setInterval(() => {
+  if (trail.length) refresh();
+}, 250);
+
+// ---- buttons
+
+const confirmLeave = () => {
+  if (el.leave.dataset.sure) return toMainMenu();
+  el.leave.dataset.sure = '1';
+  el.leave.textContent = 'Press again to leave';
+  setTimeout(() => {
+    delete el.leave.dataset.sure;
+    el.leave.textContent = 'Leave to main menu';
+  }, 3000);
+};
+
+async function copyInvite() {
+  try {
+    await navigator.clipboard.writeText(location.href);
+    say('Invite link copied. Send it to a friend.', 4);
+  } catch {
+    say(`Copying is blocked here. Send the address of this page, or the code ${roomCode}.`, 8);
+  }
+}
+
+const DO: Record<string, () => void> = {
+  continue: () => (settings.last === 'solo' ? startSolo() : openRoom(settings.last)),
+  solo: () => show(...trail, 'setup'),
+  friends: () => show(...trail, 'friends'),
+  create: () => openRoom(),
+  settings: () => (showTab(tab), show(...trail, 'settings')),
+  help: () => (drawHelp(), show(...trail, 'help')),
+  match: () => show(...trail, 'setup'),
+  resume: enter,
+  invite: copyInvite,
+  leave: confirmLeave,
+  menu: toMainMenu,
+  back,
+  reset: resetTab,
+};
+
+el.menu.addEventListener('click', (e) => {
+  const b = (e.target as Element).closest('button');
+  if (!b) return;
+  unlockAudio();
+  sound('click');
+  DO[b.dataset.do ?? '']?.();
+});
+
+el.go.addEventListener('click', () => (S.online ? enter() : startSolo()));
+
+el.joinForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const code = readCode(el.code.value);
+  if (code.length === 4) openRoom(code);
+  else say('A room code has 4 letters or numbers.');
+});
+
+el.name.addEventListener('input', () => {
+  settings.name = el.name.value.trim();
+  saveSettings();
+  if (settings.name) setWho(settings.name, me.color);
+});
+
+// One highlight for mouse and keyboard, except while typing or dragging. A menu opening under a still mouse
+// also counts as a mouse event in browsers, and must not move the highlight.
+el.menu.addEventListener('mousemove', (e) => {
+  if (!e.movementX && !e.movementY) return;
+  const b = (e.target as Element).closest<HTMLElement>('.item, .plate, .quiet');
+  if (b && b !== document.activeElement && !document.activeElement?.matches('input, select')) b.focus({ preventScroll: true });
+});
+el.menu.addEventListener('focusin', () => sound('hover'));
+
+/** Moves a drop-down one step, like its arrow buttons do. */
+function stepSelect(box: HTMLSelectElement, by: number) {
+  const next = box.selectedIndex + by;
+  if (box.disabled || next < 0 || next >= box.length) return;
+  box.selectedIndex = next;
+  box.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+for (const box of el.menu.querySelectorAll<HTMLSelectElement>('.pick select')) {
+  for (const [by, text] of [[-1, '‹'], [1, '›']] as const) {
+    const b = row('button', text) as HTMLButtonElement;
+    b.type = 'button';
+    b.tabIndex = -1;
+    b.setAttribute('aria-hidden', 'true');
+    b.addEventListener('click', () => stepSelect(box, by));
+    box[by < 0 ? 'before' : 'after'](b);
+  }
+}
+
+addEventListener('keydown', (e) => {
+  if (!trail.length) return;
+  if (waiting) {
+    e.preventDefault();
+    if (e.repeat) return;
+    const wrong = e.code === 'Escape' ? undefined : rebind(waiting, e.code);
+    stopRebinding();
+    say(wrong ?? '');
+    return;
+  }
+  const at = document.activeElement as HTMLElement;
+  // Escape in the name box only leaves the box, not the room
+  if (e.code === 'Escape' && at === el.name) return el.go.focus();
+  if (e.code === 'Escape' && !e.repeat) back();
+  const down = Number(e.code === 'ArrowDown') - Number(e.code === 'ArrowUp');
+  const side = Number(e.code === 'ArrowRight') - Number(e.code === 'ArrowLeft');
+  if (down) {
+    e.preventDefault();
+    const all = [...visible().querySelectorAll<HTMLElement>('button, input, select')].filter(
+      (n) => n.tabIndex >= 0 && n.offsetParent && !(n as HTMLButtonElement).disabled,
+    );
+    const i = all.indexOf(at);
+    all[i < 0 ? 0 : (i + down + all.length) % all.length]?.focus({ preventScroll: true });
+  } else if (side && at instanceof HTMLSelectElement) {
+    e.preventDefault();
+    stepSelect(at, side);
+  } else if (side && at.matches('[role=tab], [role=radio]')) {
+    const next = side > 0 ? at.nextElementSibling : at.previousElementSibling;
+    (next as HTMLElement | null)?.focus();
+    if (next?.matches('[role=tab]')) (next as HTMLElement).click();
+  }
+});
+
+// ---- settings
+
+let tab = 'controls';
+
+function showTab(name: string) {
+  tab = name;
+  for (const t of el.menu.querySelectorAll<HTMLElement>('[data-tab]')) {
+    t.setAttribute('aria-selected', String(t.dataset.tab === name));
+    t.tabIndex = t.dataset.tab === name ? 0 : -1;
+  }
+  for (const p of el.menu.querySelectorAll<HTMLElement>('[data-panel]')) p.hidden = p.dataset.panel !== name;
+  drawSettings();
+}
+
+for (const t of el.menu.querySelectorAll<HTMLElement>('[data-tab]')) t.addEventListener('click', () => showTab(t.dataset.tab!));
+
+/** Called when the graphics quality changes, and once at the start. */
+function applyQuality() {
+  // GRAPHICS AGENT: call your apply function here. It reads settings.quality, 'low' or 'high'.
+}
+applyQuality();
+
+const SLIDERS = ['sens', 'aimSens', 'vol', 'music', 'fov'] as const;
+
+const TABS: Record<string, (keyof typeof DEFAULTS)[]> = {
+  controls: ['sens', 'aimSens', 'invertY', 'keys'],
+  sound: ['vol', 'music'],
+  video: ['fov', 'quality'],
+};
+
+function drawSettings() {
+  for (const key of SLIDERS) {
+    el[key].value = String(settings[key]);
+    const out = el[key].nextElementSibling as HTMLOutputElement;
+    out.textContent = key === 'fov' ? `${settings.fov}°` : key === 'vol' || key === 'music' ? `${Math.round(settings[key] * 100)}%` : settings[key].toFixed(2);
+  }
+  el.invertY.checked = settings.invertY;
+  el.quality.value = settings.quality;
+  el.keys.replaceChildren(
+    ...ACTIONS.map(([action, label]) => {
+      const b = row('button', waiting === action ? 'Press a key' : keyName(keyFor(action))) as HTMLButtonElement;
+      b.dataset.key = action;
+      b.classList.toggle('waiting', waiting === action);
+      return row('label', span(label), b);
+    }),
+  );
+}
+
+for (const key of SLIDERS) {
+  el[key].addEventListener('input', () => {
+    settings[key] = Number(el[key].value);
+    saveSettings();
+    drawSettings();
+  });
+}
+// A click at the new volume, so it can be judged
+el.vol.addEventListener('change', () => sound('click'));
+
+el.invertY.addEventListener('change', () => {
+  settings.invertY = el.invertY.checked;
+  saveSettings();
+});
+
+el.quality.addEventListener('change', () => {
+  settings.quality = el.quality.value as 'low' | 'high';
+  saveSettings();
+  applyQuality();
+});
+
+function resetTab() {
+  for (const key of TABS[tab]) Object.assign(settings, { [key]: key === 'keys' ? {} : DEFAULTS[key] });
+  saveSettings();
+  drawSettings();
+  if (tab === 'video') applyQuality();
+}
+
+/** The action waiting for its new key. */
+let waiting = '';
+
+el.keys.addEventListener('click', (e) => {
+  const action = (e.target as HTMLElement).dataset.key;
+  if (!action) return;
+  waiting = action;
+  drawSettings();
+  say('Press the new key, or Escape to keep the old one.');
+});
+
+function stopRebinding() {
+  if (!waiting) return;
+  const action = waiting;
+  waiting = '';
+  drawSettings();
+  el.keys.querySelector<HTMLElement>(`[data-key=${action}]`)?.focus();
+}
+
+// ---- how to play
+
+function drawHelp() {
+  const names = CALLABLE.map((_, i) => i + 1);
+  el.suitKeys.textContent = `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
+  el.goal.textContent = `First to ${rules.kills} kills wins the round.`;
+  el.suitList.replaceChildren(
+    ...CALLABLE.map((id) => {
+      const name = row('b', SUITS[id].name);
+      name.style.color = hex(SUITS[id].color);
+      return row('li', name, span(`${SUITS[id].role}, ${SUITS[id].armor} armor`));
+    }),
+  );
+  const k = (code: string) => keyName(keyFor(code));
+  const list: [string, string][] = [
+    [['KeyW', 'KeyA', 'KeyS', 'KeyD'].map(k).join(' '), 'Move'],
+    ['Left click', 'Fire'],
+    ['Right click', 'Aim, or second weapon'],
+    [k('KeyE'), 'Ability'],
+    [k('Space'), 'Jump twice, kick off walls, or fly'],
+    [k('ShiftLeft'), 'Sprint, afterburner or dash'],
+    [k('KeyC'), 'Slide while running'],
+    [`Hold ${k('KeyX')}`, 'Scrap your suit for some charge'],
+    [`Hold ${k('F1')}`, 'What your weapons do'],
+    ['Esc', 'Menu'],
+  ];
+  el.keyList.replaceChildren(...list.flatMap(([key, what]) => [row('dt', row('kbd', key)), row('dd', what)]));
+}

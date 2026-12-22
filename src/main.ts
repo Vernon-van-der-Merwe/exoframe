@@ -3,9 +3,9 @@ import { SUITS } from './suits.ts';
 import { me, remotes, rockets, standings, dev, S } from './state.ts';
 import { renderer, scene, camera, fx } from './scene.ts';
 import { drawMatch, drawScore, drawHud } from './hud.ts';
-import { el } from './dom.ts';
 import { input } from './input.ts';
-import { connect, sync } from './net.ts';
+import { sync } from './net.ts';
+import { startMenu, updateMenu } from './menu.ts';
 import { bots, updateBots, tickMatch } from './session.ts';
 import { updateRemotes, updateDrones } from './fighters.ts';
 import { weaponsLocked, fire, updateRockets, applyDamage, respawn } from './combat.ts';
@@ -19,12 +19,10 @@ let lastScore = 0;
 
 let last = performance.now();
 
-function frame(t: number) {
-  const dt = Math.min((t - last) / 1000, 1 / 30);
-  last = t;
-  S.now = t / 1000;
-
+/** One step of the game. Skipped while a solo game is paused, so nothing in it moves or counts down. */
+function step(dt: number) {
   updateMe(dt);
+  updateMenu(dt);
   updateCamera();
   if (input.firing && S.locked && !me.dead && !weaponsLocked() && S.now >= me.nextShot) {
     const w = SUITS[me.suit].weapon;
@@ -38,7 +36,16 @@ function frame(t: number) {
   updateDrones();
   updateRockets(dt);
   fx.update(dt);
-  updateSound(dt);
+}
+
+function frame(t: number) {
+  const dt = Math.min((t - last) / 1000, 1 / 30);
+  if (!S.paused) {
+    S.now += (t - last) / 1000;
+    step(dt);
+  }
+  last = t;
+  updateSound(S.paused ? 0 : dt);
   if (S.now - lastScore > 0.5) {
     lastScore = S.now;
     drawScore();
@@ -57,11 +64,7 @@ if (dev) {
   Object.assign(window, { exo: { me, S, remotes, bots, rockets, standings, applyDamage, match: () => S.match } });
 }
 
-el.go.disabled = true;
-
-el.start.classList.add("hidden");
-
-// Pick a spot to look out from, but stay out of play until Deploy
+// Stay out of play until the player enters the arena; the menu moves the view around it until then
 respawn();
 
 me.dead = true;
@@ -72,4 +75,4 @@ requestAnimationFrame(frame);
 
 setInterval(tickMatch, 250);
 
-connect();
+startMenu();

@@ -1,7 +1,7 @@
 /** Playroom connection and messages between players. */
 import { SUIT_ORDER } from './suits.ts';
-import { insertCoin, onPlayerJoin, myPlayer, RPC, getRoomCode, type PlayerState } from 'playroomkit';
-import { me, type Shared, myShared, arr, vec, S, dev, query } from './state.ts';
+import { insertCoin, onPlayerJoin, myPlayer, RPC, getRoomCode, getState, type PlayerState } from 'playroomkit';
+import { me, type Shared, myShared, arr, vec, remotes, S } from './state.ts';
 import { fx } from './scene.ts';
 import { el } from './dom.ts';
 import { hosting, bots } from './session.ts';
@@ -20,72 +20,113 @@ export function share() {
   if (S.online) myPlayer().setState('p', myShared(), true);
 }
 
-export function addRemote(state: PlayerState) {
-  const profile = state.getProfile();
-  addFighter(
-    state.id,
-    profile.name || 'Pilot',
-    profile.color?.hex ?? 0xff6b6b,
-    false,
-    () => state.getState('s') as number[] | undefined,
-    () => state.getState('p') as Shared | undefined,
-  );
-  state.onQuit(() => removeFighter(state.id));
+/** Name and colour, picked on the room screen. */
+interface Who {
+  name: string;
+  color: number;
+  /** when they came in */
+  at: number;
 }
 
-export async function connect() {
-  try {
-    // ?dev&offline skips the lobby, for quick tests
-    if (dev && query.has('offline')) throw new Error('offline requested');
-    await insertCoin({ maxPlayersPerRoom: 8 });
-    const mine = myPlayer();
-    me.id = mine.id;
-    const profile = mine.getProfile();
-    me.name = profile.name || 'You';
-    me.color = profile.color?.hex ?? me.color;
+export let joinedAt = 0;
+
+/** Everyone in the room, this player included, whether or not they have entered the arena yet. */
+const people = new Map<string, PlayerState>();
+
+export const COLORS = [0x4cc9f0, 0xff6b6b, 0xffd166, 0x3ddc84, 0xb48cff, 0xff8a3d, 0xf27bd0, 0xd7dee8];
+
+const whoOf = (p: PlayerState) => (p.id === me.id ? { name: me.name, color: me.color, at: joinedAt } : (p.getState('who') as Who | undefined));
+
+const sharedBy = (p: PlayerState) => p.getState('p') as Shared | undefined;
+
+export function roster() {
+  const host = (getState('setup') as { host?: string } | undefined)?.host;
+  return [...people.values()].map((p) => ({
+    id: p.id,
+    name: whoOf(p)?.name || 'Joining…',
+    color: whoOf(p)?.color ?? 0x8090a8,
+    at: whoOf(p)?.at ?? Infinity,
+    mine: p.id === me.id,
+    host: p.id === host,
+    deployed: p.id === me.id ? me.deployed : !!sharedBy(p)?.deployed,
+  }));
+}
+
+/** Changes this player's name or colour for everyone. Only before entering the arena: others build your model then. */
+export function setWho(name: string, color: number) {
+  me.name = name;
+  if (me.color !== color) {
+    me.color = color;
     showMySuit();
-    S.online = true;
-    el.invite.hidden = false;
-    share();
-
-    onPlayerJoin((p) => {
-      if (p.id !== me.id) addRemote(p);
-    });
-
-    RPC.register('shot', async (d: { o: number[]; e: number[][]; c: number; w?: string }) => {
-      const o = vec(d.o);
-      fx.shot(o, d.e.map(vec), d.c);
-      play('shot', { kind: d.w, at: o });
-    });
-    RPC.register('rocket', async (d: { o: number[]; d: number[]; k?: number; by?: string }, sender) => {
-      const o = vec(d.o);
-      spawnRocket(o, vec(d.d), false, d.by ?? sender.id, d.k ?? 0);
-      play('launch', { kind: d.k ?? 0, at: o.clone() });
-    });
-    RPC.register('hit', async (d: { t: string; d: number; by?: string }, sender) => {
-      const from = d.by ?? sender.id;
-      if (d.t === me.id) applyDamage(d.d, from);
-      else if (hosting()) bots.damage(d.t, d.d, from);
-    });
-    RPC.register('kill', async (d: { k: string; v: string }) => onKill(d.k, d.v));
-    RPC.register('suitfx', async (d: { p: number[]; k: string; c: number }) => suitFx(vec(d.p), d.k, d.c));
-
-    const code = getRoomCode();
-    el.room.textContent = code ? `ROOM ${code} · share this page's link to invite` : '';
-  } catch (err) {
-    console.warn('Multiplayer unavailable, playing solo', err);
-    el.room.textContent = 'OFFLINE · solo practice';
   }
+  if (S.online) myPlayer().setState('who', { name, color, at: joinedAt } satisfies Who, true);
+}
+
+/** Puts people into the game once they enter the arena, when their name and colour are settled. */
+function admitPeople() {
+  for (const [id, p] of people) {
+    if (id === me.id || remotes.has(id) || !sharedBy(p)?.deployed) continue;
+    const who = whoOf(p);
+    addFighter(id, who?.name || 'Pilot', who?.color ?? 0xff6b6b, false, () => p.getState('s') as number[] | undefined, () => sharedBy(p));
+  }
+}
+
+/** Starts a game with no network. */
+export function connectSolo() {
   S.session = true;
-  el.go.textContent = "DEPLOY";
-  el.start.classList.remove("hidden");
-  el.go.disabled = false;
+  el.room.textContent = 'SOLO';
+}
+
+/** Opens a room, or joins the one with this code, and gives back its code. A code in the address (#r=RCODE) wins. */
+export async function connect(roomCode?: string) {
+  // Playroom gives no answer at all when its server cannot be reached
+  await Promise.race([
+    insertCoin({ maxPlayersPerRoom: 8, skipLobby: true, roomCode }),
+    new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 15000)),
+  ]);
+  joinedAt = Date.now();
+  me.id = myPlayer().id;
+  S.online = true;
+  setWho(me.name, me.color);
+  share();
+
+  onPlayerJoin((p) => {
+    people.set(p.id, p);
+    p.onQuit(() => {
+      people.delete(p.id);
+      removeFighter(p.id);
+    });
+  });
+
+  RPC.register('shot', async (d: { o: number[]; e: number[][]; c: number; w?: string }) => {
+    const o = vec(d.o);
+    fx.shot(o, d.e.map(vec), d.c);
+    play('shot', { kind: d.w, at: o });
+  });
+  RPC.register('rocket', async (d: { o: number[]; d: number[]; k?: number; by?: string }, sender) => {
+    const o = vec(d.o);
+    spawnRocket(o, vec(d.d), false, d.by ?? sender.id, d.k ?? 0);
+    play('launch', { kind: d.k ?? 0, at: o.clone() });
+  });
+  RPC.register('hit', async (d: { t: string; d: number; by?: string }, sender) => {
+    const from = d.by ?? sender.id;
+    if (d.t === me.id) applyDamage(d.d, from);
+    else if (hosting()) bots.damage(d.t, d.d, from);
+  });
+  RPC.register('kill', async (d: { k: string; v: string }) => onKill(d.k, d.v));
+  RPC.register('suitfx', async (d: { p: number[]; k: string; c: number }) => suitFx(vec(d.p), d.k, d.c));
+
+  const code = getRoomCode() ?? '';
+  el.room.textContent = `ROOM ${code}`;
+  S.session = true;
+  setInterval(admitPeople, 200);
+  return code;
 }
 
 export let lastSend = 0;
 
 export function sync() {
-  if (!S.online || S.now - lastSend < 0.05) return;
+  if (!S.online || !me.deployed || S.now - lastSend < 0.05) return;
   lastSend = S.now;
   myPlayer().setState(
     's',

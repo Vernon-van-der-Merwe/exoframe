@@ -8,7 +8,8 @@ Browser arena shooter: fight on foot, earn a mech suit, lose it, keep fighting. 
 |---|---|
 | `src/state.ts` | Local player `me`, shared values `S`, `remotes`, `settings` |
 | `src/dom.ts` | Page elements. Imports nothing |
-| `src/hud.ts`, `src/input.ts` | HTML overlay; keyboard, mouse and start screen |
+| `src/hud.ts`, `src/input.ts` | HTML overlay; keyboard, mouse and key bindings |
+| `src/menu.ts`, `src/profile.ts` | Main menu, room screen, pause and settings; rounds won and kills kept in this browser |
 | `src/net.ts`, `src/session.ts` | Playroom messages; rounds, bots and room setup, run by the host |
 | `src/match.ts` | Round rules, pure |
 | `src/combat.ts`, `src/skills.ts`, `src/movement.ts` | Shooting and damage; suits and abilities; moving |
@@ -34,4 +35,6 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `npx tsc --noEmit --noUnusedLocals`, `npm test`, `npm run build`
 - `node playtest/solo.mjs [map] [screenshot folder]` plays offline against bots; look at the screenshots
 - `node playtest/duo.mjs` plays two people through the real lobby, then drops the host
+- `node playtest/menus.mjs [screenshot folder]` goes through every menu path, solo and online
+- `?dev` opens the main menu, `?dev&offline` the solo setup. Leaving a game reloads the page
 - Open test browsers only through `playtest/lib.mjs`. It fakes pointer lock; without that, tests capture the real mouse.
