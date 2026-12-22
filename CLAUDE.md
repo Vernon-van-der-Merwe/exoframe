@@ -23,6 +23,7 @@ Browser arena shooter: fight on foot, earn a mech suit, lose it, keep fighting. 
 | `src/pads.ts` | Launch pads as seen and heard |
 | `src/arena.ts`, `src/bake.ts`, `src/sky.ts`, `src/textures.ts` | Draws any map from its data: surfaces and strips, baked light, sky and skyline, textures |
 | `src/scene.ts`, `src/post.ts` | Renderer, lights and quality; the comic-page look (ink, dots, outlines on fighters) |
+| `src/halo.ts` | The mask of where fighters are and the line round them: ink up close, a pale edge far away |
 | `src/view.ts`, `src/gun.ts`, `src/hands.ts`, `src/reloads.ts` | Camera feel and recoil; first-person guns; the hands on them; what a reload or swap looks like at each moment |
 | `src/pace.ts` | How much is drawn on slower graphics cards, and waiting for the card so the view never trails the mouse |
 | `src/fx.ts`, `src/particles.ts`, `src/words.ts` | Effects by moment; pooled particles and marks; pop-up sound words |

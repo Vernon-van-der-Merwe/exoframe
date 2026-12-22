@@ -65,6 +65,8 @@ const GROUND = `
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55, .62, .76), smoothstep(.5 - w, .5 + w, p.r) * worn * .5);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .56, .12), smoothstep(.5 - v, .5 + v, p.g) * worn * .7);
     } else {
+      // Stone takes only some of the colour of what it covers, so a roof never outshines whoever stands on it
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .59, .11))) * vec3(1.08, 1., .96), STONE);
       vec2 e = min(vFace.xy, vFace.zw - vFace.xy);
       float d = min(e.x, e.y), px = max(fwidth(vSpot.x) + fwidth(vSpot.z), 1e-4) * .6, w = max(.014, px * .7);
       float seen = smoothstep(.12, .04, px);
@@ -79,7 +81,8 @@ const FINISH: Partial<Record<Kind, string>> = {
   facade: FRAME,
   brick: `
   {
-    // Stone at the foot and along the top
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .59, .11))), .12);
+    // Stone along the top
     float top = vFace.w - vFace.y, px = max(fwidth(vSpot.x) + fwidth(vSpot.y) + fwidth(vSpot.z), 1e-4) * .6;
     float seen = step(1.9, vFace.w) * step(1.2, vFace.z) * upright;
     float w = max(.012, px * .7);
@@ -157,7 +160,7 @@ function clad(kind: Kind, light: { lightMap: THREE.Texture; aoMap: THREE.Texture
         normal = normalize(tbn * mapN);`,
       )
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${kind === 'facade' ? WINDOWS : ''}`);
-    if (kind === 'deck' || kind === 'paving') s.fragmentShader = s.fragmentShader.replace('HALF', half.toFixed(1));
+    if (kind === 'deck' || kind === 'paving') s.fragmentShader = s.fragmentShader.replace('HALF', half.toFixed(1)).replace('STONE', kind === 'paving' ? '.38' : '0.');
   };
   mat.customProgramCacheKey = () => `clad ${kind} ${half}`;
   return mat;

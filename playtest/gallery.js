@@ -1,7 +1,7 @@
 // Runs inside the game page for gallery.mjs: puts fighters, guns and effects in front of the game's own camera and picture.
 import * as THREE from 'three';
 import { act, animateAvatar, recoil } from '/src/animate.ts';
-import { addOutline, buildAvatar, disposeAvatar, fitShield, makeField, makeShield } from '/src/models.ts';
+import { buildAvatar, disposeAvatar, fitShield, makeField, makeShield } from '/src/models.ts';
 import { FIGHTERS } from '/src/post.ts';
 import { camera, canvas, fx, render, renderer, scene } from '/src/scene.ts';
 import { me, S } from '/src/state.ts';
@@ -21,7 +21,6 @@ export function add(suit, at, yaw = 0, o = {}) {
   const tint = o.tint ?? TINTS[suit];
   const holder = new THREE.Group();
   const avatar = buildAvatar(suit, tint);
-  if (!o.own) addOutline(avatar, tint);
   avatar.traverse((m) => !o.own && m.isMesh && !m.material.transparent && m.layers.enable(FIGHTERS));
   holder.add(avatar);
   scene.add(holder);

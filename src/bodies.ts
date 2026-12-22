@@ -140,8 +140,7 @@ function take(id: string, r: Remote): Leaving {
   giveBack(id);
   const { avatar } = r;
   // Not marked as a fighter any more: no outline, no ink
-  const { edge, flames } = avatar.userData as Record<string, THREE.Object3D | undefined>;
-  if (edge) edge.visible = false;
+  const flames = avatar.userData.flames as THREE.Object3D | undefined;
   if (flames) flames.visible = false;
   avatar.traverse((o) => o.layers.disable(FIGHTERS));
   r.holder.remove(avatar);
@@ -166,7 +165,6 @@ export function giveBack(id: string) {
   avatar.visible = true;
   shade(avatar, 1);
   rig.gone.value = 0;
-  if (avatar.userData.edge) avatar.userData.edge.visible = true;
   // Afresh, not from the pose they fell in
   rig.last = undefined;
   avatar.traverse((o) => {
@@ -177,7 +175,7 @@ export function giveBack(id: string) {
 }
 
 const shade = (avatar: THREE.Object3D, k: number) => {
-  for (const o of avatar.children) if ((o as THREE.Mesh).isMesh && o !== avatar.userData.flames && o !== avatar.userData.edge) ((o as THREE.Mesh).material as THREE.MeshStandardMaterial).color.setScalar(k);
+  for (const o of avatar.children) if ((o as THREE.Mesh).isMesh && o !== avatar.userData.flames) ((o as THREE.Mesh).material as THREE.MeshStandardMaterial).color.setScalar(k);
 };
 
 /** Someone on foot went down. */
