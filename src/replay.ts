@@ -15,13 +15,14 @@ import { makeGun, type Gun } from './gun.ts';
 import { makeVisor, muzzleOf, otherHands, plateOf, poseHands, seamOf, spentOf, throwHand, type Visor } from './hands.ts';
 import { span } from './hud.ts';
 import { keyFor, keyName } from './input.ts';
+import { buttonFor } from './gamepad.ts';
 import { buildAvatar, disposeAvatar, fitShield, makeField, makeShield, setGhost } from './models.ts';
 import { packet } from './net.ts';
 import { burst } from './plates.ts';
 import { FIGHTERS } from './post.ts';
 import type { Pose, Rig } from './rig.ts';
 import { FIELD } from './rules.ts';
-import { camera, scene, plain, stage } from './scene.ts';
+import { camera, plain, scene, stage } from './scene.ts';
 import { newPile, onPile, updateScrap } from './scrap.ts';
 import { hearReplay, play, type SoundName, type SoundOptions } from './sound.ts';
 import { me, remotes, rules, S, settings, standings } from './state.ts';
@@ -300,11 +301,15 @@ function begin(from: Tape, kill: Kill, final: boolean) {
 }
 
 function hint() {
-  const key = (code: string) => {
+  const plate = (text: string) => {
     const k = document.createElement('kbd');
-    k.textContent = keyName(keyFor(code));
+    k.textContent = text;
     return k;
   };
+  const key = (code: string) => plate(keyName(keyFor(code)));
+  if (S.gamepad) return el.replayHint.replaceChildren(plate(buttonFor('jump')), 'Skip');
+  // By touch there are buttons for it
+  if (S.touch) return el.replayHint.replaceChildren();
   el.replayHint.replaceChildren(key('Space'), 'Skip');
   if (show?.final) el.replayHint.prepend(...(me.ready === S.match.n ? [span('Ready for a rematch'), ' \u2003 '] : [key('KeyR'), 'Rematch \u2003 ']));
 }
@@ -327,7 +332,7 @@ function stop() {
 }
 
 /** Leaves the replay early: back to where the player would be without one. */
-function skip() {
+export function skip() {
   if (!show) return;
   if (!show.final) me.respawnAt = Math.max(S.now, show.died + RESPAWN);
   stop();

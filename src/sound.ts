@@ -54,6 +54,9 @@ export function unlockAudio() {
   }
 }
 
+/** The browser is still waiting for a click, a key or a tap. Buttons on a controller do not count. */
+export const silent = () => !!mixer && mixer.ctx instanceof AudioContext && mixer.ctx.state !== 'running';
+
 /** Builds the mixer on any audio context. Tests pass an offline one. */
 export function start(ctx: BaseAudioContext, seed?: number) {
   makeAll().catch(() => {});
@@ -63,7 +66,8 @@ export function start(ctx: BaseAudioContext, seed?: number) {
   heat = checked = 0;
 }
 
-for (const e of ['pointerdown', 'keydown'] as const) addEventListener(e, unlockAudio, { capture: true, passive: true });
+// iPhones only count the finger being lifted, and stop the sound for a call until the next one
+for (const e of ['pointerdown', 'keydown', 'touchend'] as const) addEventListener(e, unlockAudio, { capture: true, passive: true });
 // A hidden page draws no frames, so nothing would update the sound: pause it instead
 document.addEventListener('visibilitychange', () => {
   const ctx = mixer?.ctx;

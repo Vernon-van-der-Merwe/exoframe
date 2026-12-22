@@ -9,6 +9,10 @@ Browser arena shooter: fight on foot, earn a mech suit, lose it, keep fighting. 
 | `src/state.ts` | Local player `me`, shared values `S`, `remotes`, `settings` |
 | `src/dom.ts` | Page elements. Imports nothing |
 | `src/hud.ts`, `src/input.ts` | HTML overlay; keyboard, mouse and key bindings |
+| `src/touch.ts` | Stick, looking and buttons for fingers. Also which was used last, mouse, touch or controller, and playing without the mouse captured |
+| `src/gamepad.ts`, `src/gamepad-map.ts` | Controllers in play, in the menus and in their settings page; what any controller sends, put into one order by where the buttons sit, pure |
+| `src/aim.ts` | Slower turning near an enemy, by touch and with a controller only |
+| `src/install.ts`, `web-app.ts` | Installing to a home screen and noticing a newer version; the manifest, icons and version file, made at build time |
 | `src/menu.ts`, `src/profile.ts` | Main menu, room screen, pause and settings; rounds won and kills kept in this browser |
 | `src/net.ts`, `src/smooth.ts`, `src/session.ts` | Playroom messages; steady paths from position packets; rounds, bots and room setup, run by the host |
 | `src/match.ts` | Round rules, pure |
@@ -39,6 +43,8 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `body`, `world`, `nav`, `bots`, `match`, `smooth`, `suits`, `rules`, `ammo`, `tape` and `maps` also run in Node for the tests: no page access, and relative imports end in `.ts`.
 - What a fighter is doing (dash, wall run, climb) is one name from `src/moves.ts`: `body.ts` sets it, `animate.ts` shows it.
 - Mechs do not fit into buildings. Openings lower than 5 m are cut to 2.8 m, for people only; anything meant for mechs is higher and at least 4 m wide.
+- `S.locked` means the player is in control, by a captured mouse, by touch or with a controller. Never ask the pointer lock itself for that. Hints and keys on screen follow `S.touch` and `S.gamepad`: a text that names a key needs a version for each.
+- By touch and with a controller, work out what is held afresh from what is down now, so nothing can stay stuck.
 - Every weapon has two damage numbers, `damage` for people and `vsSuit` for armour. The shooter works out both (`Harm`); the one who is hit applies the one that fits, with `soak()`.
 - The position packet only grows at its end. After the armour share come how far a reload is (0 to 1) and which gun is in hand on foot.
 - Two clients must agree: anything others need to see goes through `net.ts` or the position packet in `sync()`.
@@ -54,7 +60,9 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `node playtest/solo.mjs [map] [screenshot folder]` plays offline against bots; look at the screenshots
 - `node playtest/duo.mjs` plays two people through the real lobby, then drops the host
 - `node playtest/killcam.mjs [folder] [duo|solo]` checks and photographs kill cams, and measures their cost and memory
-- `node playtest/menus.mjs [screenshot folder]` goes through every menu path, solo and online
+- `node playtest/menus.mjs [solo] [screenshot folder]` goes through every menu path, solo and online
+- `node playtest/touch.mjs [foot|suit|laptop|room] [folder]` plays with real fingers on a pretend phone; `node playtest/gamepad.mjs [desk|suit|phone|menus] [folder]` with a pretend controller. Neither shows a real phone's speed, Safari's ways or what a real controller sends
+- `node playtest/app.mjs [folder]` builds the game and checks it as an installed app
 - `?dev` opens the main menu, `?dev&offline` the solo setup. Leaving a game reloads the page
 - `node playtest/maps.mjs [solo|room]` switches arenas before and during a round, with a guest and a late joiner
 - `node playtest/look.mjs map folder [x,y,z,yaw,pitch ...]` takes pictures of an empty arena from above and at eye height
