@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { MAPS } from '../src/maps/index.ts';
 import { Bots } from '../src/bots.ts';
-import { mechFits, mechOutside } from '../src/nav.ts';
+import { lookFrom, mechFits, mechOutside, openAhead } from '../src/nav.ts';
 import { CALLABLE, SIZES, type Size } from '../src/suits.ts';
 import { boxes, current, GRAVITY, launch, loadMap, moveAndCollide, pickSpawn, rayBox, rayWorld, roomAt, PAD, padAt, STEP_UP } from '../src/world.ts';
 
@@ -209,6 +209,11 @@ for (const map of MAPS) test(`${map.name}: nobody spawns in view of the core or 
         for (const h of [0.3, 1, 1.7]) assert.ok(!sees(eye, v(cx, floor + h, cz)), `spawn ${x},${z} sees the core at ${cx},${cz}`);
     for (const [ox, oz] of current.spawns) if (ox !== x || oz !== z) assert.ok(!sees(eye, v(ox, 1.6, oz)), `spawn ${x},${z} sees spawn ${ox},${oz}`);
   }
+});
+
+for (const map of MAPS) test(`${map.name}: whoever starts looks into the open, not at a wall`, () => {
+  loadMap(map.id);
+  for (const s of current.spawns) assert.ok(openAhead(s, lookFrom(s)) > 5, `${s}: ${openAhead(s, lookFrom(s)).toFixed(1)} m of room`);
 });
 
 test('stairs are walked up and down without jumping, and walls still stop you', () => {

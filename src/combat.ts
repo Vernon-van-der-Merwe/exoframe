@@ -1,13 +1,14 @@
 /** Shooting, projectiles, damage, death and respawning. */
 import * as THREE from 'three';
 import { SIZES, SUITS, HITBOX, SLIDE_HEIGHT, PROJ, type SuitId, type Weapon } from './suits.ts';
-import { blast, CHARGE, FIELD, heavyAt, isBehind, pelletDir, reward, shotHarm, slamAt, soak, worth, type Harm } from './rules.ts';
+import { blast, CHARGE, FIELD, FORTIFY, heavyAt, isBehind, isHead, pelletDir, reward, shotHarm, slamAt, soak, worth, type Harm } from './rules.ts';
 import { rayWorld, rayBox, inCore, pickSpawn } from './world.ts';
 import { me, type Drone, type Remote, remotes, rockets, nameOf, arr, S } from './state.ts';
-import { beats, canFire, gunOf, lastRounds, PAUSE, rearm, roundsIn, spend, startReload, SWAP, swap, tickReload, type Beat } from './ammo.ts';
+import { beats, canFire, EARLY, gunOf, lastRounds, PAUSE, rearm, roundsIn, spend, startReload, SWAP, swap, tickReload, type Beat } from './ammo.ts';
 import { input } from './input.ts';
 import { scene, fx } from './scene.ts';
-import { toast, hitmarker, feed, warnBack } from './hud.ts';
+import { toast, hitmarker, feed, showFoe, warnBack } from './hud.ts';
+import { hitBySuit, hitSuit } from './tips.ts';
 import { el } from './dom.ts';
 import { send, share } from './net.ts';
 import { hosting, bots } from './session.ts';
@@ -15,6 +16,7 @@ import { drones, dronesActive } from './fighters.ts';
 import { loseSuit } from './skills.ts';
 import { pushMe } from './movement.ts';
 import { settle } from './body.ts';
+import { lookFrom } from './nav.ts';
 import { firstPerson, kick, fwd, right, flat, camPos, pivot, tmp, tmp2 } from './view.ts';
 import { blastAt, launched, shotBy } from './bodies.ts';
 import { play } from './sound.ts';
@@ -106,7 +108,12 @@ export function damagePlayer(id: string, harm: Harm) {
   const r = remotes.get(id);
   if (!r || S.match.phase === 'end' || r.protected) return;
   hurt(id, harm, me.id);
-  hitmarker(!!harm.back && r.suit !== 'marine');
+  if (r.suit === 'marine') hitmarker(harm.head ? 'head' : '');
+  else {
+    hitmarker(harm.suit < SUITS[r.suit].armor * 0.012 ? 'weak' : harm.back ? 'back' : '');
+    showFoe(id);
+    hitSuit(!!harm.back);
+  }
   addCharge(worth(harm, r.suit, r.suitT) * CHARGE.damage);
 }
 
@@ -158,6 +165,8 @@ export function takeAim(): THREE.Vector3 {
   return tmp2.subVectors(aim, muzzle).normalize().clone();
 }
 
+let fireAsk = 0;
+
 /** Once a frame: swapping, reloading and shooting. */
 export function updateGun(dt: number) {
   const free = S.locked && !me.dead;
@@ -169,7 +178,9 @@ export function updateGun(dt: number) {
   if (!me.dead) for (const b of tickReload(me, dt)) reloadBeat(b, gunOf(me));
   const ready = S.now >= me.nextShot;
   if (free && input.firePressed && roundsIn(me) <= 0) play('dry');
-  if (free && ready && input.firing && !weaponsLocked() && canFire(me)) {
+  if (free && input.firePressed) fireAsk = S.now + EARLY;
+  if (free && ready && (input.firing || S.now < fireAsk) && !weaponsLocked() && canFire(me)) {
+    fireAsk = 0;
     const w = gunOf(me);
     const left = spend(me);
     me.nextShot = S.now + 1 / w.rate + (left ? 0 : PAUSE);
@@ -204,7 +215,7 @@ export function fire(w: Weapon, spreadMul = 1) {
   me.protT = 0;
   const base = takeAim();
   const ends: THREE.Vector3[] = [];
-  const dealt = new Map<string, number>();
+  const dealt = new Map<string, [pellets: number, heads: number]>();
   // Close up the gun can be past the middle of whoever it hits, so what counts is where the shooter stands
   const behind = (id: string) => isBehind(remotes.get(id)!.yaw, remotes.get(id)!.pos, me.pos);
   for (let i = 0; i < w.pellets; i++) {
@@ -212,10 +223,14 @@ export function fire(w: Weapon, spreadMul = 1) {
     const hit = castRay(muzzle, d, w.range);
     const end = muzzle.clone().addScaledVector(d, hit.t);
     ends.push(end);
-    if (hit.kind === 'player') dealt.set(hit.id!, (dealt.get(hit.id!) ?? 0) + 1);
+    if (hit.kind === 'player') {
+      const r = remotes.get(hit.id!)!;
+      const [pellets, heads] = dealt.get(hit.id!) ?? [0, 0];
+      dealt.set(hit.id!, [pellets + 1, heads + (isHead(r, end.y, r.slideT > 0 ? SLIDE_HEIGHT : 1) ? 1 : 0)]);
+    }
     else if (hit.kind === 'drone') damageDrone(hit.drone!, w.damage);
   }
-  for (const [id, pellets] of dealt) damagePlayer(id, shotHarm(w, pellets, behind(id)));
+  for (const [id, [pellets, heads]] of dealt) damagePlayer(id, shotHarm(w, pellets, behind(id), heads));
   fx.shot(muzzle, ends, w.color, w.casing);
   send('shot', { o: arr(muzzle), e: ends.map(arr), c: w.color, w: w.name });
   shotBy(me.id, muzzle, ends, w.name);
@@ -339,10 +354,11 @@ export function applyDamage(harm: Harm, from: string) {
     const side = Math.cos(me.yaw) * tmp.x - Math.sin(me.yaw) * tmp.z;
     el.hurtDir.style.transform = `rotate(${Math.atan2(side, ahead)}rad)`;
   }
-  if (harm.push) pushMe(harm.push, me.fortT > 0 ? 0.4 : 1);
+  if (src && src.suit !== 'marine') hitBySuit();
+  if (harm.push) pushMe(harm.push, me.fortT > 0 ? FORTIFY.push : 1);
   if (harm.back && me.suit !== 'marine') warnBack();
   const suit = me.suit;
-  const end = soak(me, harm, me.fortT > 0 ? 0.4 : 1);
+  const end = soak(me, harm, me.fortT > 0 ? FORTIFY.damage : 1);
   if (end === 'died') die(from);
   if (end !== 'broke') return;
   loseSuit(true);
@@ -391,12 +407,13 @@ export function onKill(killer: string, victim: string) {
 
 export function respawn() {
   const enemies = [...remotes.values()].filter((r) => r.seen && !r.dead).map((r) => r.pos);
-  const [x, z] = pickSpawn(enemies);
+  const spot = pickSpawn(enemies);
+  const [x, z] = spot;
   me.pos.set(x, 0, z);
   me.vel.set(0, 0, 0);
   settle(me);
   rearm(me);
-  me.yaw = Math.atan2(x, z);
+  me.yaw = lookFrom(spot);
   me.pitch = 0;
   me.hp = 100;
   me.protT = 2;
