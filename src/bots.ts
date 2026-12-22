@@ -393,7 +393,9 @@ export class Bots {
       if ((target || !mech) && swap(b, to)) b.nextShot = Math.max(b.nextShot, now + SWAP);
     }
     // On foot against a suit: shoot, then out of sight until the gun is ready again
-    const hiding = !!mech && b.suit === 'marine' && b.charge < 100 && (b.hp < 60 || b.reloadT < 0.85 || roundsIn(b) <= 0);
+    // unless it is on its way to the core or holding it, where it reloads on the move, or it would never get there
+    const bound = now < b.goalUntil && inCore(b.goal);
+    const hiding = !!mech && b.suit === 'marine' && b.charge < 100 && (b.hp < 60 || (!bound && (b.reloadT < 0.85 || roundsIn(b) <= 0)));
     if (b.hiding !== hiding) b.goalUntil = b.repathAt = b.coverAt = 0;
     b.hiding = hiding;
 
