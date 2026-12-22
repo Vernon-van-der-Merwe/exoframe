@@ -11,7 +11,7 @@ import { current } from './world.ts';
 import { applyQuality, noCard } from './scene.ts';
 import { profileLine, watchProfile } from './profile.ts';
 import { play, unlockAudio } from './sound.ts';
-import { install, offer, outdated } from './install.ts';
+import { BUILD, install, newest, offer, outdated } from './install.ts';
 import { startPlay } from './touch.ts';
 import { buttonFor, drawPad } from './gamepad.ts';
 
@@ -133,6 +133,8 @@ async function openRoom(code?: string, attempt = 1) {
 /** Title and text for each reason a room did not open. */
 const FAILURES: Record<string, [string, string]> = {
   code: ['That link is not complete', 'A room code has 4 letters or numbers. Ask for the link again, or type in the code.'],
+  old: ['The game was updated', 'Reload to join this room.'],
+  version: ['This room has another version', 'The host has to reload the page, and so does everyone else in the room. Then try again. If that does not help, open the link they sent you.'],
   full: ['That room is full', 'A room holds 8 people. Ask them to make space, or create your own.'],
   spent: ['No rooms left today', 'Our rooms are free up to so many hours of play a day, and today is used up. Nothing is wrong on your side. It starts again at midnight UTC. You can play solo now.'],
   idle: ['The room was closed', 'It had been open for hours. Try again opens it anew.'],
@@ -147,9 +149,13 @@ function thrownOut(why: string) {
   location.reload();
 }
 
-function roomFailed(code?: string, why = 'timeout') {
+async function roomFailed(code?: string, why = 'timeout') {
   show('main', 'busy');
+  // Whose version is the old one?
+  if (why === 'version' && (await newest()) !== BUILD) why = 'old';
+  if (!trail.includes('busy')) return;
   [el.busyTitle.textContent, el.busyText.textContent] = FAILURES[why] ?? FAILURES.timeout;
+  el.retry.textContent = why === 'old' ? 'Reload' : 'Try again';
   el.retry.hidden = false;
   el.retry.onclick = () => leaveTo(code ?? 'new');
   el.retry.focus();

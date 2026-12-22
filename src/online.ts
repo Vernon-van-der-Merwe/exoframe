@@ -11,6 +11,7 @@
  * together, each item with its time, and the page that gets it plays it back at the pace it happened: late, but smooth.
  */
 import { ROOMS } from './address.ts';
+import { BUILD } from './install.ts';
 
 type Kind = 'say' | 'mine' | 'room' | 'link' | 'pass' | 'by';
 type Item = [kind: Kind, count: number, name: string, value: unknown, at?: number];
@@ -316,7 +317,7 @@ function dial(fresh: boolean) {
   const base = import.meta.env.DEV ? `http://${location.hostname}:8787` : ROOMS;
   heardServer = performance.now();
   lostAt ||= heardServer;
-  const s = (ws = new WebSocket(`${base.replace(/^http/, 'ws')}/room/${room}?id=${myId}&key=${key}${fresh ? '&new' : ''}`));
+  const s = (ws = new WebSocket(`${base.replace(/^http/, 'ws')}/room/${room}?id=${myId}&key=${key}&build=${BUILD}${fresh ? '&new' : ''}`));
   s.onmessage = (e) => ws === s && hear(JSON.parse(e.data));
   s.onclose = (e) => ws === s && cut(e.code === REFUSED ? e.reason : '');
 }

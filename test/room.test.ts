@@ -8,10 +8,10 @@ import { RoomObject } from '../server/worker.ts';
 function setUp() {
   let t = 0;
   const room = new Room(() => t);
-  const come = (id: string, { key = id, fresh = false } = {}) => {
+  const come = (id: string, { key = id, fresh = false, build = '' } = {}) => {
     const mail: Record<string, unknown>[] = [];
     const p = { id, mail, closed: '', visit: undefined as ReturnType<Room['enter']>, say: (to: string[], item: unknown) => p.visit!.hear(JSON.stringify({ say: [[to, item]] })) };
-    p.visit = room.enter({ send: (text) => mail.push(JSON.parse(text)), close: (_, why) => (p.closed = why) }, id, key, fresh);
+    p.visit = room.enter({ send: (text) => mail.push(JSON.parse(text)), close: (_, why) => (p.closed = why) }, id, key, fresh, undefined, build);
     return p;
   };
   /** Time goes by while these people answer the server. */
@@ -146,4 +146,18 @@ test('a counter that fails once does not end a match, one that stays silent does
   answer = fails;
   for (let i = 0; i < 4; i++) await object.report();
   assert.deepEqual(closed, ['spent']);
+});
+
+test('everyone in a room has the same version of the game, and an empty room takes any', () => {
+  const { room, come } = setUp();
+  const a = come('annannann', { build: 'old' });
+  assert.equal(come('benbenben', { build: 'new' }).closed, 'version');
+  assert.equal(come('casCasCas').closed, 'version');
+  assert.equal(come('dandandan', { build: 'old' }).closed, '');
+  assert.equal(a.mail.filter((m) => m.in).length, 1);
+  a.visit!.lost(false);
+  assert.equal(come('annannann', { build: 'old' }).closed, '');
+  for (const p of [...room.people.values()]) come(p.id, { build: 'old' }).visit!.lost(true);
+  assert.equal(room.people.size, 0);
+  assert.equal(come('benbenben', { build: 'new' }).closed, '');
 });

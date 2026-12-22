@@ -11,7 +11,7 @@ export const SIZE = 8;
 
 /** Closing with this code means: do not try again by yourself. The reason says why. */
 export const REFUSED = 4000;
-export type Refusal = 'full' | 'taken' | 'spent' | 'idle' | 'flood' | 'denied';
+export type Refusal = 'full' | 'taken' | 'version' | 'spent' | 'idle' | 'flood' | 'denied';
 
 /** Milliseconds of silence before someone counts as gone, and how much of it is left once their connection broke. */
 const SILENCE = 14000;
@@ -45,6 +45,8 @@ interface Person {
 export class Room {
   people = new Map<string, Person>();
   host = '';
+  /** the version of the game everyone in here has: that of whoever came first */
+  build = '';
   now: () => number;
   since: number;
   /** when there last were two people */
@@ -59,16 +61,19 @@ export class Room {
   }
 
   /** Lets someone in, or back in after being cut off. `fresh` asks for a room nobody is in. Gives back what to call from then on. */
-  enter(wire: Wire, id: string, key: string, fresh = false, ice?: unknown) {
+  enter(wire: Wire, id: string, key: string, fresh = false, ice?: unknown, build = '') {
     const refuse = (why: Refusal) => void wire.close(REFUSED, why);
     let p = this.people.get(id);
     if (!/^\w{8,40}$/.test(id) || !/^\w{8,40}$/.test(key) || (p && p.key !== key)) return refuse('denied');
     if (!p && fresh && this.people.size) return refuse('taken');
+    // Two versions of the game would not agree on what happens
+    if (!p && this.people.size && build !== this.build) return refuse('version');
     if (!p && this.people.size >= SIZE) {
       const cut = [...this.people.values()].find((q) => !q.wire);
       if (!cut) return refuse('full');
       this.remove(cut);
     }
+    if (!this.people.size) this.build = build;
     const now = this.now();
     // An older connection of the same page: it broke without the server noticing
     p?.wire?.close(1000, 'replaced');

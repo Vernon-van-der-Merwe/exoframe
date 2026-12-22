@@ -49,7 +49,7 @@ function line(deliver) {
   };
 }
 
-/** Answers every room connection this page makes. */
+/** Answers every room connection this page makes. With `page.build` it passes for another version of the game. */
 export async function standIn(page) {
   // Playwright does not say that a socket is gone when its page is closed or loads again
   const mine = new Set();
@@ -61,12 +61,12 @@ export async function standIn(page) {
   page.on('request', (r) => r.isNavigationRequest() && r.frame() === page.mainFrame() && leave());
   page.on('domcontentloaded', () => page.url() === 'about:blank' && leave());
   await page.routeWebSocket(/:8787\/room\//, (ws) => {
-    const c = connect(ws);
+    const c = connect(ws, page.build);
     if (c) mine.add(c);
   });
 }
 
-function connect(ws) {
+function connect(ws, build) {
   const url = new URL(ws.url());
   const code = url.pathname.split('/')[2];
   const id = url.searchParams.get('id');
@@ -79,7 +79,7 @@ function connect(ws) {
     service.bytes += text.length;
     ws.send(text);
   });
-  const visit = rooms.get(code).enter({ send: out, close: (code, reason) => ws.close({ code, reason }) }, id, url.searchParams.get('key'), url.searchParams.has('new'));
+  const visit = rooms.get(code).enter({ send: out, close: (code, reason) => ws.close({ code, reason }) }, id, url.searchParams.get('key'), url.searchParams.has('new'), undefined, build ?? url.searchParams.get('build') ?? '');
   if (!visit) return;
   const c = { ws, lost: (left) => (open.get(id) === c && open.delete(id), visit.lost(left)) };
   open.set(id, c);

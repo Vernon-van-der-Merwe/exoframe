@@ -53,6 +53,7 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - A replay shows what is on the tape: something new that others can see happen needs a `note()` where it happens and a line in `happen()` in `replay.ts`.
 - Players send straight to each other and use the room server only where that is not possible: it counts every message, and it is far away. `setState` is for the host's values, `setMine` for a player's own. Both reach late joiners, so nothing needs repeating.
 - What goes through the server is sent in bundles, twice a second, and played back in its own time (`BUNDLE` in `online.ts`). Every message there costs allowance, so send nothing new another way.
+- Everyone in a room has the same build: the server turns others away, and the page says who has to reload. The build goes by `src/` and `index.html` as committed (`vite.config.ts`), so after any change to those, friends in an open room have to reload before someone new can join.
 - A message (`send`) can overtake another. Values cannot go back to an older one.
 - `server/room.ts` and `src/online.ts` must fit together: when one changes so that older pages no longer work, deploy the server first.
 - Everything is original. No names, characters, looks, music or levels from existing games or films. No downloaded assets: models, textures and sound are made in code.
