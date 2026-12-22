@@ -83,6 +83,8 @@ if (!isMainThread) {
     '  by someone on foot': mid(deaths.filter((x) => !x.bySuit).map((x) => x.seconds)),
     '  by a suit': mid(deaths.filter((x) => x.bySuit).map((x) => x.seconds)),
     'suits that got at least one kill': pct(broken.filter((x) => x.kills).length, broken.length),
+    'killed while the suit went on': `${pct(deaths.filter((x) => x.calling).length, all.suits)} of calls`,
+    'broken within 2 s of being ready': pct(broken.filter((x) => x.worn < 3.2).length, all.suits),
     'seconds until the first suit': mid(all.first),
     'seconds from losing a suit to the next': mid(all.gaps),
     'suits each a match': r1(all.suits / matches / count),

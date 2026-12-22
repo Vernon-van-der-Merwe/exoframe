@@ -7,7 +7,8 @@ import { me, type Drone, type Remote, remotes, rockets, nameOf, arr, S } from '.
 import { beats, canFire, gunOf, lastRounds, PAUSE, rearm, roundsIn, spend, startReload, SWAP, swap, tickReload, type Beat } from './ammo.ts';
 import { input } from './input.ts';
 import { scene, fx } from './scene.ts';
-import { toast, hitmarker, feed, warnBack } from './hud.ts';
+import { toast, hitmarker, feed, showFoe, warnBack } from './hud.ts';
+import { hitBySuit, hitSuit } from './tips.ts';
 import { el } from './dom.ts';
 import { send, share } from './net.ts';
 import { hosting, bots } from './session.ts';
@@ -106,7 +107,12 @@ export function damagePlayer(id: string, harm: Harm) {
   const r = remotes.get(id);
   if (!r || S.match.phase === 'end' || r.protected) return;
   hurt(id, harm, me.id);
-  hitmarker(harm.back && r.suit !== 'marine' ? 'back' : harm.head && r.suit === 'marine' ? 'head' : '');
+  if (r.suit === 'marine') hitmarker(harm.head ? 'head' : '');
+  else {
+    hitmarker(harm.suit < SUITS[r.suit].armor * 0.012 ? 'weak' : harm.back ? 'back' : '');
+    showFoe(id);
+    hitSuit(!!harm.back);
+  }
   addCharge(worth(harm, r.suit, r.suitT) * CHARGE.damage);
 }
 
@@ -343,6 +349,7 @@ export function applyDamage(harm: Harm, from: string) {
     const side = Math.cos(me.yaw) * tmp.x - Math.sin(me.yaw) * tmp.z;
     el.hurtDir.style.transform = `rotate(${Math.atan2(side, ahead)}rad)`;
   }
+  if (src && src.suit !== 'marine') hitBySuit();
   if (harm.push) pushMe(harm.push, me.fortT > 0 ? FORTIFY.push : 1);
   if (harm.back && me.suit !== 'marine') warnBack();
   const suit = me.suit;

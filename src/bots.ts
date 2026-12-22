@@ -48,7 +48,7 @@ export const LEVELS = ['Easy', 'Normal', 'Hard'];
  * `lead` is how well they aim slow shots ahead of someone, 0 to 1.
  */
 export const SKILL = [
-  { react: 0.9, err: 0.085, turn: 3.5, rest: 1, late: 0.25, lead: 0.3 },
+  { react: 0.9, err: 0.065, turn: 3.5, rest: 1, late: 0.17, lead: 0.3 },
   { react: 0.5, err: 0.045, turn: 6, rest: 0.6, late: 0.12, lead: 0.7 },
   { react: 0.25, err: 0.025, turn: 10, rest: 0.3, late: 0.06, lead: 1 },
 ];
@@ -472,8 +472,13 @@ export class Bots {
       const dz = (target.pos.z - b.pos.z) / (dist || 1);
       const push = dist < want * 0.6 ? -0.7 : dist > want ? 0.7 : 0;
       wish.set(-dz * b.strafe + dx * push, 0, dx * b.strafe + dz * push).normalize();
+      // Unseen, it goes round to the back
+      if (b.cloakT > 0) {
+        wish.copy(this.behind(target, 4.5)).sub(b.pos).setY(0);
+        if (wish.lengthSq() > 1) wish.normalize();
+      }
       // Turn back before a strafe goes behind a wall
-      if (b.suit !== 'marine' && b.grounded && now >= b.peekAt) {
+      else if (b.suit !== 'marine' && b.grounded && now >= b.peekAt) {
         b.peekAt = now + 0.25;
         const there = eye.clone().addScaledVector(wish, 2.2);
         const way = target.pos.clone().setY(target.pos.y + SIZES[target.suit].height * 0.6).sub(there);
@@ -587,8 +592,10 @@ export class Bots {
       b.cloakT = 5;
       b.cdE = def.ability.cd;
     }
-    // Stay hidden while closing in
-    if (b.cloakT > 0 && dist > 8) return;
+    // Stay hidden while closing in, and until the weak spot shows
+    if (b.cloakT > 0 && (dist > 8 || (b.cloakT > 0.8 && target.suit !== 'marine' && !isBehind(target.yaw, target.pos, b.pos)))) return;
+    // Best with the gun nearly empty, since it fills it
+    if (b.suit === 'kestrel' && b.cdE <= 0 && roundsIn(b) < gunOf(b).mag * 0.3) this.overdrive(b);
 
     if (b.suit === 'gyre' && b.cdE <= 0) {
       // Worth it for two people, or for one who is right here
@@ -694,11 +701,6 @@ export class Bots {
       b.flight = 'climb';
       b.flyTo = Math.min(current.ceiling - 4, Math.max(target.pos.y, b.pos.y) + (b.suit === 'bastion' ? rand(9, 13) : rand(4, 11)));
       c.jump = true;
-      if (b.suit === 'kestrel' && b.cdE <= 0) {
-        b.overT = 4;
-        refill(b);
-        b.cdE = SUITS.kestrel.ability.cd;
-      }
     }
     if (b.flight === 'climb') {
       c.up = true;
@@ -716,6 +718,12 @@ export class Bots {
       c.look.copy(target.pos).sub(b.pos).normalize();
       b.burstAt = now + rand(4, 8);
     }
+  }
+
+  private overdrive(b: Bot) {
+    b.overT = 4;
+    b.cdE = SUITS.kestrel.ability.cd;
+    refill(b);
   }
 
   /** Cuts the thrusters. Holding a direction would make it a dash. */

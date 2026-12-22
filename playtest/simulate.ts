@@ -28,7 +28,7 @@ export interface Log {
   /** suits that were broken: how long they were worn, the fight that ended them, people killed from inside, and the share of damage from people on foot */
   broken: (Fight & { suit: SuitId; worn: number; kills: number; how: string; onFoot: number })[];
   /** people killed on foot */
-  deaths: (Fight & { how: string; bySuit: boolean })[];
+  deaths: (Fight & { how: string; bySuit: boolean; calling: boolean })[];
   /** when each fighter got their first suit, and seconds from losing one to calling the next */
   first: number[];
   gaps: number[];
@@ -158,7 +158,7 @@ export function simulate(count: number, seconds: number, level = 1, each?: (bots
       bots.broke(by);
     },
     killed: (k, victim) => {
-      if (k !== victim) log.deaths.push({ ...lastFight(victim), how: gun, bySuit: firedIn !== 'marine' });
+      if (k !== victim) log.deaths.push({ ...lastFight(victim), how: gun, bySuit: firedIn !== 'marine', calling: find(victim)!.suit !== 'marine' });
       life(victim).hits = [];
       if (k === victim) return void stats.selfKills++;
       stats.kills++;
