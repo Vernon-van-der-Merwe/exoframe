@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CALLABLE, PROJ, SLUG, SUITS, SUIT_ORDER, type SuitId, type Weapon } from './suits.ts';
+import { CALLABLE, GAUNTLETS, PROJ, SLUG, SUIT_UP, SUITS, SUIT_ORDER, type SuitId, type Weapon } from './suits.ts';
 import { GRAVITY, current, inCore, launch, moveAndCollide, padAt, pickSpawn, rayWorld, STEP_UP } from './world.ts';
 import { MOVES } from './moves.ts';
 import { findPath } from './nav.ts';
@@ -72,6 +72,8 @@ interface Bot {
   yaw: number;
   pitch: number;
   suit: SuitId;
+  /** how much of the suit is on, 0 to 1 */
+  suitT: number;
   hp: number;
   armor: number;
   charge: number;
@@ -165,6 +167,7 @@ export class Bots {
       b.suit = SUIT_ORDER[st.s[5]] ?? 'marine';
       b.dead = (st.s[6] & 1) === 1;
       b.respawnAt = this.now + 2;
+      b.suitT = st.s[9] ?? 1;
       Object.assign(b, { k: st.k, d: st.d, hp: st.hp, armor: st.armor, charge: st.charge });
       return b;
     });
@@ -188,10 +191,13 @@ export class Bots {
           (b.fortT > 0 || b.protT > 0 ? 4 : 0) |
           (b.cloakT > 0 ? 8 : 0) |
           (b.protT > 0 ? 16 : 0) |
-          (b.grounded ? 32 : 0),
+          (b.grounded ? 32 : 0) |
+          (b.overT > 0 ? 128 : 0),
         // People count seconds here, to show they are still connected
         0,
         MOVES.indexOf(b.ride > 0 ? 'ride' : 'none'),
+        r(b.suitT),
+        r(b.armor / (SUITS[b.suit].armor || 1)),
       ],
       k: b.k,
       d: b.d,
@@ -242,7 +248,12 @@ export class Bots {
       b.fortT = 4;
       b.cdE = SUITS.bastion.ability.cd;
     }
-    if (b.suit !== 'marine') {
+    if (b.suitT < 1) {
+      // Half in a suit: what the pieces so far do not stop goes through
+      const stopped = Math.min(b.armor, dmg);
+      b.armor -= stopped;
+      dmg -= stopped;
+    } else if (b.suit !== 'marine') {
       b.armor -= dmg;
       if (b.armor <= 0) {
         this.world.suitFx(b.pos, 'break', SUITS[b.suit].color);
@@ -276,7 +287,7 @@ export class Bots {
     return {
       id, name, color,
       pos: v(), vel: v(), goal: v(), lastSeen: v(), stuckPos: v(),
-      yaw: 0, pitch: 0, suit: 'marine', hp: 100, armor: 0, charge: 0, energy: 100, k: 0, d: 0,
+      yaw: 0, pitch: 0, suit: 'marine', suitT: 1, hp: 100, armor: 0, charge: 0, energy: 100, k: 0, d: 0,
       dead: false, respawnAt: 0, protT: 0, hurtAt: -99, attacker: '', grounded: false, thrusting: false,
       path: [], repathAt: 0, goalUntil: 0, target: '', thinkAt: 0, reactAt: 0, huntUntil: 0,
       strafe: 1, strafeAt: 0, burstEnd: 0, restEnd: 0, nextShot: 0, cd2: 0, cdE: 0, fortT: 0, cloakT: 0, overT: 0, thrown: 0, ride: 0,
@@ -301,6 +312,7 @@ export class Bots {
 
   private toFoot(b: Bot) {
     b.suit = 'marine';
+    b.suitT = 1;
     b.ride = b.armor = b.fortT = b.cloakT = b.overT = b.salvo = b.cd2 = 0;
     b.flight = 'down';
     b.cdE = rand(1, 5);
@@ -326,6 +338,13 @@ export class Bots {
         b.suitAt ||= now + rand(0.3, 2);
         if (now >= b.suitAt) this.callSuit(b);
       }
+    }
+
+    if (b.suitT < 1) {
+      const on = Math.min(dt / SUIT_UP, 1 - b.suitT);
+      b.suitT += on;
+      b.armor += def.armor * on;
+      if (b.suitT > 0.9999) b.suitT = 1;
     }
 
     const heavy = heavyAt(b.pos, b.id);
@@ -462,6 +481,7 @@ export class Bots {
       this.world.launch(muzzle, this.scatter(aim(b.grounded ? 0 : atFeet), 0.035), 1, b.id);
     }
     if (!target || !aimed || now < b.reactAt) return;
+    if (b.suitT < 1) return this.burst(b, muzzle, aim(), b.suitT < GAUNTLETS ? SUITS.marine.weapon : def.weapon, dist, skill.rest);
 
     if (b.suit === 'wraith' && b.cdE <= 0 && dist > 14) {
       b.cloakT = 5;
@@ -494,15 +514,21 @@ export class Bots {
       else this.world.launch(muzzle, aim(atFeet + 0.5 * Math.asin((PROJ[3].gravity * dist) / PROJ[3].speed ** 2)), 3, b.id);
       return;
     }
-    if (dist > def.weapon.range * 0.6) return;
+    this.burst(b, muzzle, aim(), def.weapon, dist, skill.rest);
+  }
+
+  /** Fires the weapon in bursts, with a rest after each. */
+  private burst(b: Bot, muzzle: THREE.Vector3, dir: THREE.Vector3, w: Weapon, dist: number, rest: number) {
+    const now = this.now;
+    if (dist > w.range * 0.6) return;
     if (now >= b.burstEnd) {
       if (now < b.restEnd) return;
       b.burstEnd = now + rand(0.5, 1.2);
-      b.restEnd = b.burstEnd + skill.rest * rand(0.6, 1.4);
+      b.restEnd = b.burstEnd + rest * rand(0.6, 1.4);
     }
     if (now < b.nextShot) return;
-    b.nextShot = now + 1 / def.weapon.rate;
-    this.shoot(b, muzzle, aim(), def.weapon);
+    b.nextShot = now + 1 / w.rate;
+    this.shoot(b, muzzle, dir, w);
   }
 
   /**
@@ -656,7 +682,7 @@ export class Bots {
   private callSuit(b: Bot) {
     const id = pick(CALLABLE);
     b.suit = id;
-    b.armor = SUITS[id].armor;
+    b.suitT = b.armor = 0;
     b.charge = 0;
     b.suitAt = 0;
     b.energy = 100;

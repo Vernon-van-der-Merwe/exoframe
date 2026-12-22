@@ -150,6 +150,11 @@ export const SUITS: Record<SuitId, SuitDef> = {
   },
 };
 
+/** Seconds a called suit takes to fly in and lock on. Its wearer moves as on foot until then, and armour arrives with the pieces. */
+export const SUIT_UP = 1.2;
+/** How far along that is, 0 to 1, when the hands are in the suit's gauntlets and its gun takes over. */
+export const GAUNTLETS = 0.5;
+
 /** Wraith's secondary. */
 export const SLUG: Weapon = { name: 'Slug', damage: 45, rate: 1, spread: 0, pellets: 1, range: 220, color: 0xffffff };
 

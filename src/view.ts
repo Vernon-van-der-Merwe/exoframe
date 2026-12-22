@@ -86,9 +86,9 @@ export function kick(amount: number) {
   back.v += amount * 22 * calm;
   climb.v += amount * 26 * calm;
   twist.v += (Math.random() - 0.5) * amount * 40 * calm;
-  zoom.v += amount * (me.suit === 'marine' ? 60 : 190);
+  zoom.v += amount * (firstPerson() ? 60 : 190);
   pose.heat = Math.min(1, pose.heat + amount * 1.2);
-  if (me.suit !== 'marine') fx.shake = Math.min(1, fx.shake + amount * 0.9);
+  if (!firstPerson()) fx.shake = Math.min(1, fx.shake + amount * 0.9);
 }
 
 export function swapAvatar(holder: THREE.Group, old: THREE.Group, suit: SuitId, tint: number) {
@@ -117,15 +117,23 @@ export let eye = 1.62;
 
 export let ghost = false;
 
+/** How far out the camera is: 0 in first person, 1 behind the suit. It pulls back once a suit's helmet has closed. */
+export let camOut = 0;
+/** The part of a suit going on at which the view starts to pull back. */
+const PULL_BACK = 0.72;
+export const firstPerson = () => camOut < 0.5;
+
 /** How far the camera trails behind after walking up a step, so stairs feel like a slope. */
 let trail = 0;
 
 export function updateCamera() {
-  const fp = me.suit === 'marine';
+  const out = me.suit === 'marine' ? 0 : THREE.MathUtils.clamp((me.suitT - PULL_BACK) / (1 - PULL_BACK), 0, 1);
+  camOut = out * out * (3 - 2 * out);
+  const fp = firstPerson();
   const dt = Math.min(1 / 30, Math.max(0, S.now - last.now));
   const ease = (rate: number) => 1 - Math.exp(-rate * dt);
   move(dt, ease);
-  const fov = fp ? (me.ads ? 46 : settings.fov) : settings.fov - 10;
+  const fov = me.ads ? 46 : settings.fov - 10 * camOut;
   baseFov += (fov - baseFov) * ease(17);
   const wide = baseFov + pose.run * 5 - zoom.step(dt);
   if (Math.abs(camera.fov - wide) > 0.01) {
@@ -135,26 +143,23 @@ export function updateCamera() {
 
   trail = (trail + (me.dead ? 0 : contact.step)) * 0.78;
   let dist = 0;
-  if (fp) {
-    // On foot: first person, eye drops while sliding
-    eye += ((me.slideT > 0 ? 0.95 : 1.62) - eye) * ease(21);
-    camPos.copy(me.pos);
-    camPos.y += eye - trail + dip.x + Math.abs(Math.sin(stride)) * 0.035 * walking * (1 - pose.aim * 0.8);
-    pivot.copy(camPos);
-  } else {
+  // On foot: first person, eye drops while sliding
+  eye += ((me.slideT > 0 ? 0.95 : 1.62) - eye) * ease(21);
+  pivot.copy(me.pos);
+  pivot.y += THREE.MathUtils.lerp(eye, 1.55, camOut) - trail;
+  camPos.copy(pivot);
+  if (camOut > 0) {
     // In a suit: over the right shoulder, further out for the bulky suit, so it never covers the crosshair
-    pivot.copy(me.pos);
-    pivot.y += 1.55 - trail;
     const [side, back, up] = SUITS[me.suit].camera;
     tmp.copy(right).multiplyScalar(side).addScaledVector(fwd, -back);
     tmp.y += up;
-    const len = tmp.length();
-    tmp.divideScalar(len);
+    const len = tmp.length() * camOut;
+    tmp.normalize();
     const blocked = rayWorld(pivot, tmp);
-    dist = Math.max(0.4, Math.min(len, blocked - 0.25));
-    camPos.copy(pivot).addScaledVector(tmp, dist);
-    camPos.y += dip.x * 0.8;
+    dist = Math.max(Math.min(0.4, len), Math.min(len, blocked - 0.25));
+    camPos.addScaledVector(tmp, dist);
   }
+  camPos.y += dip.x * (1 - 0.2 * camOut) + Math.abs(Math.sin(stride)) * 0.035 * walking * (1 - pose.aim * 0.8);
   // Shaking rolls and nudges the camera but never turns it, so the crosshair stays true
   const s = fx.shake * fx.shake;
   const t = S.now;
@@ -165,7 +170,7 @@ export function updateCamera() {
 
   myHolder.position.copy(me.pos);
   myHolder.rotation.y = me.yaw;
-  myHolder.visible = !fp && !me.dead && dist > 1.2;
+  myHolder.visible = camOut > 0 && !me.dead && dist > 1.2;
   myShield.visible = me.fortT > 0;
   animateAvatar(myAvatar, me, S.now);
   setFlames(myAvatar, me.thrusting, S.now);
@@ -189,7 +194,7 @@ const wobble = (t: number, seed: number) => Math.sin(t * 47 + seed * 11) * 0.5 +
 function move(dt: number, ease: (rate: number) => number) {
   const speed = Math.hypot(me.vel.x, me.vel.z);
   const running = me.grounded && speed > 9.5 && me.slideT <= 0;
-  const on = me.suit === 'marine' && !me.dead;
+  const on = firstPerson() && !me.dead;
   if (me.grounded && !last.grounded && last.fall < -4) dip.v += Math.max(-1.9, last.fall * 0.13);
   if (me.hurtAt !== last.hurt) {
     fx.shake = Math.min(1, fx.shake + 0.22);

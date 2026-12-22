@@ -1,6 +1,6 @@
 /** Shooting, projectiles, damage, death and respawning. */
 import * as THREE from 'three';
-import { SUITS, HITBOX, SLIDE_HEIGHT, PROJ, type SuitId, type Weapon } from './suits.ts';
+import { GAUNTLETS, SUITS, HITBOX, SLIDE_HEIGHT, PROJ, type SuitId, type Weapon } from './suits.ts';
 import { blast, FIELD, heavyAt, pelletDir } from './rules.ts';
 import { rayWorld, rayBox, inCore, pickSpawn } from './world.ts';
 import { me, type Drone, remotes, rockets, nameOf, arr, S } from './state.ts';
@@ -12,9 +12,12 @@ import { hosting, bots } from './session.ts';
 import { drones, dronesActive } from './fighters.ts';
 import { loseSuit } from './skills.ts';
 import { pushMe } from './movement.ts';
-import { kick, fwd, right, flat, camPos, pivot, tmp, tmp2, myAvatar } from './view.ts';
+import { firstPerson, kick, fwd, right, flat, camPos, pivot, tmp, tmp2, myAvatar } from './view.ts';
 import { recoil } from './animate.ts';
 import { play } from './sound.ts';
+
+/** The gun in this player's hands. While a suit locks on, the carbine works until the gauntlets close. */
+export const gun = () => SUITS[me.suitT < GAUNTLETS ? 'marine' : me.suit].weapon;
 
 /** Flying suits cannot use weapons while their thrusters are firing; drifting or falling in the air is fine. */
 export function weaponsLocked() {
@@ -118,7 +121,7 @@ export const muzzle = new THREE.Vector3();
 
 /** Works out where the crosshair points (`aim`) and where shots leave from (`muzzle`). Returns the shot direction. */
 export function takeAim(): THREE.Vector3 {
-  if (me.suit === 'marine') {
+  if (firstPerson()) {
     // First person: the camera is the eye
     const sight = castRay(camPos, fwd, 300);
     aim.copy(camPos).addScaledVector(fwd, sight.t);
@@ -251,7 +254,13 @@ export function applyDamage(dmg: number, from: string, push?: THREE.Vector3) {
   }
   if (push) pushMe(push, me.fortT > 0 ? 0.4 : 1);
   if (me.fortT > 0) dmg = Math.round(dmg * 0.4);
-  if (me.suit !== 'marine') {
+  if (me.suitT < 1) {
+    // Half in a suit: what the pieces so far do not stop goes through
+    const stopped = Math.min(me.armor, dmg);
+    me.armor -= stopped;
+    dmg -= stopped;
+  }
+  if (me.suit !== 'marine' && me.suitT >= 1) {
     me.armor -= dmg;
     if (me.armor <= 0) loseSuit(true);
   } else {

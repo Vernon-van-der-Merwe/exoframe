@@ -1,5 +1,5 @@
 /** Playroom connection and messages between players. */
-import { SUIT_ORDER } from './suits.ts';
+import { SUITS, SUIT_ORDER } from './suits.ts';
 import { MOVES } from './moves.ts';
 import { insertCoin, onPlayerJoin, myPlayer, RPC, getRoomCode, getState, setState, type PlayerState } from 'playroomkit';
 import { me, type Shared, myShared, arr, vec, remotes, S } from './state.ts';
@@ -159,10 +159,12 @@ export function sync() {
       +me.yaw.toFixed(2),
       +me.pitch.toFixed(2),
       SUIT_ORDER.indexOf(me.suit),
-      (me.dead ? 1 : 0) | (me.thrusting ? 2 : 0) | (me.fortT > 0 || me.protT > 0 ? 4 : 0) | (me.cloakT > 0 ? 8 : 0) | (me.protT > 0 ? 16 : 0) | (me.grounded ? 32 : 0) | (me.slideT > 0 ? 64 : 0),
+      (me.dead ? 1 : 0) | (me.thrusting ? 2 : 0) | (me.fortT > 0 || me.protT > 0 ? 4 : 0) | (me.cloakT > 0 ? 8 : 0) | (me.protT > 0 ? 16 : 0) | (me.grounded ? 32 : 0) | (me.slideT > 0 ? 64 : 0) | (me.overT > 0 ? 128 : 0),
       // Changes every second, so someone standing still is sent again too
       Math.floor(S.now),
       MOVES.indexOf(me.move),
+      +me.suitT.toFixed(2),
+      +(me.armor / (SUITS[me.suit].armor || 1)).toFixed(2),
     ],
     false,
   );
