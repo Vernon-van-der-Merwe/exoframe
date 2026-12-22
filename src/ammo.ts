@@ -3,6 +3,8 @@ import { GAUNTLETS, PIERCER, SUITS, type SuitId, type Weapon } from './suits.ts'
 
 /** Seconds it takes to bring up the other gun. */
 export const SWAP = 0.4;
+/** A press this many seconds before a gun or an ability is ready still counts, and a tap too short for a frame is not lost. */
+export const EARLY = 0.18;
 /** Seconds an empty gun waits before it starts reloading by itself. */
 export const PAUSE = 0.2;
 

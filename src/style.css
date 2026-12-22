@@ -54,7 +54,7 @@ kbd { font: 600 13px/1.4 var(--display); }
 #toast { position: absolute; left: 0; right: 0; top: 27%; text-align: center; font: 700 24px var(--display);
   letter-spacing: .06em; text-shadow: 0 2px 12px #000; opacity: 0; transition: opacity .4s; }
 #toast.on { opacity: 1; }
-#tip { position: absolute; left: 0; right: 0; top: calc(27% + 42px); text-align: center; opacity: 0; transition: opacity .3s; }
+#tip { position: absolute; left: 0; right: 0; top: calc(27% - 46px); text-align: center; opacity: 0; transition: opacity .3s; }
 #tip.on { opacity: 1; }
 #tip span { display: inline-block; padding: 6px 16px 7px; font-size: 17px; background: rgba(10,14,22,.82); clip-path: var(--cut); }
 #tip kbd { margin-right: 10px; font-size: 17px; color: var(--amber); }
@@ -227,7 +227,7 @@ kbd { font: 600 13px/1.4 var(--display); }
 .touch #suits .bar { height: 4px; margin: 2px 0 0; }
 .touch #chargelabel { font-size: 10.5px; line-height: 1.2; }
 .touch #toast { top: 20%; font-size: 15px; }
-.touch #tip { top: calc(20% + 24px); }
+.touch #tip { top: calc(20% - 32px); }
 .touch #tip span { padding: 4px 12px 5px; font-size: 13px; }
 .touch #dead { font-size: 36px; }
 .touch #results { top: calc(50% - 26px); padding: 14px 22px; max-height: calc(100vh - 80px); overflow: hidden; }

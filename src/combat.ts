@@ -4,7 +4,7 @@ import { SIZES, SUITS, HITBOX, SLIDE_HEIGHT, PROJ, type SuitId, type Weapon } fr
 import { blast, CHARGE, FIELD, FORTIFY, heavyAt, isBehind, isHead, pelletDir, reward, shotHarm, slamAt, soak, worth, type Harm } from './rules.ts';
 import { rayWorld, rayBox, inCore, pickSpawn } from './world.ts';
 import { me, type Drone, type Remote, remotes, rockets, nameOf, arr, S } from './state.ts';
-import { beats, canFire, gunOf, lastRounds, PAUSE, rearm, roundsIn, spend, startReload, SWAP, swap, tickReload, type Beat } from './ammo.ts';
+import { beats, canFire, EARLY, gunOf, lastRounds, PAUSE, rearm, roundsIn, spend, startReload, SWAP, swap, tickReload, type Beat } from './ammo.ts';
 import { input } from './input.ts';
 import { scene, fx } from './scene.ts';
 import { toast, hitmarker, feed, showFoe, warnBack } from './hud.ts';
@@ -164,6 +164,8 @@ export function takeAim(): THREE.Vector3 {
   return tmp2.subVectors(aim, muzzle).normalize().clone();
 }
 
+let fireAsk = 0;
+
 /** Once a frame: swapping, reloading and shooting. */
 export function updateGun(dt: number) {
   const free = S.locked && !me.dead;
@@ -175,7 +177,9 @@ export function updateGun(dt: number) {
   if (!me.dead) for (const b of tickReload(me, dt)) reloadBeat(b, gunOf(me));
   const ready = S.now >= me.nextShot;
   if (free && input.firePressed && roundsIn(me) <= 0) play('dry');
-  if (free && ready && input.firing && !weaponsLocked() && canFire(me)) {
+  if (free && input.firePressed) fireAsk = S.now + EARLY;
+  if (free && ready && (input.firing || S.now < fireAsk) && !weaponsLocked() && canFire(me)) {
+    fireAsk = 0;
     const w = gunOf(me);
     const left = spend(me);
     me.nextShot = S.now + 1 / w.rate + (left ? 0 : PAUSE);

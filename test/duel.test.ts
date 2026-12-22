@@ -206,3 +206,25 @@ test('a shot to the head hurts more with a precise gun, only on foot, and lower 
   const at = (suit: SuitId, y: number, tall = 1) => isHead({ suit, pos: v(0, 2, 0) }, 2 + y, tall);
   assert.ok(at('marine', 1.65) && !at('marine', 1.3) && at('marine', 1.2, 0.7) && !at('kestrel', 2.9));
 });
+
+test('a bot follows a steady runner, and a sudden turn throws it off for a moment', () => {
+  const runner = { id: 'x', pos: v(0, 0, 0) } as Actor;
+  const bots = new Bots({ actors: () => [runner] } as unknown as BotWorld);
+  const seen = () => (bots as unknown as { track(a: Actor, late: number): THREE.Vector3[] }).track(runner, 0.12)[0].distanceTo(runner.pos);
+  const run = (x: number, z: number, seconds: number) => {
+    for (let t = 0; t < seconds; t += 1 / 60) {
+      runner.pos.x += x / 60;
+      runner.pos.z += z / 60;
+      bots.update(1 / 60);
+    }
+  };
+  run(12, 0, 1);
+  assert.ok(seen() < 0.05, 'straight on');
+  run(0, 30, 0.1);
+  assert.ok(seen() > 1.5, 'just after a dash');
+  run(0, 12, 0.5);
+  assert.ok(seen() < 0.05, 'and it catches up');
+  runner.pos.set(50, 0, 50);
+  bots.update(1 / 60);
+  assert.ok(seen() < 0.05, 'a respawn is no movement');
+});

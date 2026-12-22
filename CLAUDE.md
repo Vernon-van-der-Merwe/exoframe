@@ -14,6 +14,7 @@ Browser arena shooter: fight on foot, earn a mech suit, lose it, keep fighting. 
 | `src/aim.ts` | Slower turning near an enemy, by touch and with a controller only |
 | `src/install.ts`, `web-app.ts` | Installing to a home screen and noticing a newer version; the manifest, icons and version file, made at build time |
 | `src/menu.ts`, `src/profile.ts` | Main menu, room screen, pause and settings; rounds won and kills kept in this browser |
+| `src/tips.ts` | One short line when it helps someone new; each stops for good once they have done it |
 | `src/net.ts`, `src/smooth.ts`, `src/session.ts` | Playroom messages; steady paths from position packets; rounds, bots and room setup, run by the host |
 | `src/match.ts` | Round rules, pure |
 | `src/combat.ts`, `src/skills.ts`, `src/movement.ts` | Shooting and damage; suits and abilities; keys to moves to sounds |
@@ -45,7 +46,7 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - Mechs do not fit into buildings. Openings lower than 5 m are cut to 2.8 m, for people only; anything meant for mechs is higher and at least 4 m wide.
 - `S.locked` means the player is in control, by a captured mouse, by touch or with a controller. Never ask the pointer lock itself for that. Hints and keys on screen follow `S.touch` and `S.gamepad`: a text that names a key needs a version for each.
 - By touch and with a controller, work out what is held afresh from what is down now, so nothing can stay stuck.
-- Every weapon has two damage numbers, `damage` for people and `vsSuit` for armour. The shooter works out both (`Harm`); the one who is hit applies the one that fits, with `soak()`.
+- Every weapon has two damage numbers, `damage` for people and `vsSuit` for armour. `head` on a weapon is what a hit to the head of someone on foot counts for. The shooter works out all of it (`Harm`); the one who is hit applies the one that fits, with `soak()`.
 - The position packet only grows at its end. After the armour share come how far a reload is (0 to 1) and which gun is in hand on foot.
 - Two clients must agree: anything others need to see goes through `net.ts` or the position packet in `sync()`.
 - A replay shows what is on the tape: something new that others can see happen needs a `note()` where it happens and a line in `happen()` in `replay.ts`.
@@ -72,7 +73,9 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `node playtest/duel.mjs [folder]` checks that two screens agree on rounds, reloads, damage from behind, charge and broken suits
 - `node playtest/gyre.mjs` checks the Gyre's shove and heavy ground reach another player
 - `node playtest/lag.mjs [url]` measures how far the picture trails the mouse at growing loads
-- `node playtest/balance.mjs [runs] [bots] [difficulty] [map]` compares the suits over many bot matches. A suit should kill 1.5 to 2 times as fast as someone on foot, with 2 and with 5 bots on every map
+- `node playtest/balance.mjs [runs] [bots] [difficulty] [map] [short|line] [number=value ...]` compares suits and guns over many bot matches and shows how a match flows; `PIERCER.vsSuit=80` and the like try a number without editing files. A suit should kill 1.5 to 2 times as fast as someone on foot, with 2 and with 5 bots on every map. Runs of 32 matches still differ by 0.15
+- `node playtest/duels.mjs [fights] [difficulty] [map] [number=value ...]` lets every suit fight every other and someone on foot, one against one. Over all others, each suit should win 40 to 60%
+- `node playtest/firstgame.mjs [folder] [touch]` plays the first minutes of someone new and checks the tips
 - `node playtest/models.mjs <folder> [motions] [options]` takes picture strips of every character in every motion; `models.mjs measure` prints foot sliding and cost
 - `node playtest/hands.mjs <folder> [what]` does the same for first person: moves, reloads, swaps and putting on each suit
 - Open test browsers only through `playtest/lib.mjs`. It fakes pointer lock; without that, tests capture the real mouse. It also answers for the room service (`playtest/rooms.mjs`), so tests open no real rooms.
