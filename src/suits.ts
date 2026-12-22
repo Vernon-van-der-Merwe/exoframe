@@ -145,7 +145,7 @@ export const SUITS: Record<SuitId, SuitDef> = {
     name: 'Kestrel',
     role: 'Flight suit',
     color: 0x35b8ff,
-    armor: 120,
+    armor: 195,
     speed: 9,
     sprint: 1.35,
     jump: 9,
@@ -155,7 +155,7 @@ export const SUITS: Record<SuitId, SuitDef> = {
       cruise: 27, dive: 40, thrust: 26, turn: 46, pull: 17, scrub: 2, hover: 11, rise: 10, brake: 30, steady: 42, glide: 3.5, catch: 14,
       burn: 10, idle: 9, dash: { speed: 28, seconds: 0.2, cost: 22, rest: 0.8 }, weight: 0.8, fall: 14,
     },
-    weapon: { name: 'Pulse repeater', damage: 5, vsSuit: 8, rate: 11, spread: 0.016, pellets: 1, range: 180, color: 0x7fe3ff, mag: 44, reload: 1.7 },
+    weapon: { name: 'Pulse repeater', damage: 7, vsSuit: 10, rate: 11, spread: 0.016, pellets: 1, range: 180, color: 0x7fe3ff, mag: 44, reload: 1.7 },
     secondary: { name: 'Missile salvo', cd: 7 },
     ability: { name: 'Overdrive', cd: 14 },
     camera: [1.9, 6.6, 0.9],
@@ -165,7 +165,7 @@ export const SUITS: Record<SuitId, SuitDef> = {
     name: 'Bastion',
     role: 'Heavy armor',
     color: 0xff8a3d,
-    armor: 260,
+    armor: 325,
     speed: 5.8,
     sprint: 1.6,
     jump: 7,
@@ -185,7 +185,7 @@ export const SUITS: Record<SuitId, SuitDef> = {
     name: 'Wraith',
     role: 'Dash striker',
     color: 0xb06bff,
-    armor: 110,
+    armor: 160,
     speed: 10.5,
     sprint: 1.25,
     jump: 9.5,
@@ -195,7 +195,7 @@ export const SUITS: Record<SuitId, SuitDef> = {
       cruise: 21, dive: 29, thrust: 42, turn: 60, pull: 12, scrub: 1, hover: 10, rise: 9, brake: 46, steady: 55, glide: 9, catch: 18,
       burn: 20, idle: 15, dash: { speed: 34, seconds: 0.16, cost: 20, rest: 0.18 }, wallDash: 0.35, weight: 0.9, fall: 16,
     },
-    weapon: { name: 'Scattergun', damage: 5, vsSuit: 8, rate: 1.4, spread: 0.055, pellets: 9, range: 45, color: 0xd9a8ff, mag: 6, reload: 1.8, casing: 0.11 },
+    weapon: { name: 'Scattergun', damage: 4, vsSuit: 8, rate: 1.4, spread: 0.055, pellets: 9, range: 45, color: 0xd9a8ff, mag: 6, reload: 1.8, casing: 0.11 },
     secondary: { name: 'Slug shot', cd: 3.5 },
     ability: { name: 'Cloak', cd: 14 },
     camera: [1.9, 6.6, 0.9],
@@ -205,7 +205,7 @@ export const SUITS: Record<SuitId, SuitDef> = {
     name: 'Gyre',
     role: 'Gravity control',
     color: 0xa8e03a,
-    armor: 170,
+    armor: 235,
     speed: 7.5,
     sprint: 1.55,
     jump: 8.5,
@@ -215,7 +215,7 @@ export const SUITS: Record<SuitId, SuitDef> = {
       cruise: 18, dive: 27, thrust: 12, turn: 19, pull: 9, scrub: 0.5, hover: 9, rise: 7, brake: 8, steady: 18, glide: 1.2, catch: 10,
       burn: 10, idle: 4.5, dash: { speed: 22, seconds: 0.24, cost: 22, rest: 0.9 }, weight: 0.38, fall: 4.5,
     },
-    weapon: { name: 'Shear cutter', damage: 6, vsSuit: 10, rate: 2.4, spread: 0.006, pellets: 5, range: 70, color: 0xd4ff6a, fan: 0.07, mag: 10, reload: 1.6 },
+    weapon: { name: 'Shear cutter', damage: 8, vsSuit: 10, rate: 2.4, spread: 0.006, pellets: 5, range: 70, color: 0xd4ff6a, fan: 0.07, mag: 10, reload: 1.6 },
     secondary: { name: 'Lift charge', cd: 6 },
     ability: { name: 'Dead weight', cd: 16 },
     camera: [2, 6.9, 1],
@@ -248,7 +248,7 @@ export const GAUNTLETS = 0.5;
 export const PIERCER: Weapon = { name: 'Piercer', damage: 15, vsSuit: 45, rate: 1, spread: 0.002, pellets: 1, range: 200, color: 0xff5ad1, mag: 1, reload: 1.9, casing: 0.12 };
 
 /** Wraith's secondary. */
-export const SLUG: Weapon = { name: 'Slug', damage: 35, vsSuit: 55, rate: 1, spread: 0, pellets: 1, range: 220, color: 0xffffff, mag: 1, reload: 0 };
+export const SLUG: Weapon = { name: 'Slug', damage: 32, vsSuit: 55, rate: 1, spread: 0, pellets: 1, range: 220, color: 0xffffff, mag: 1, reload: 0 };
 
 export const weaponNamed = (name?: string) => [...Object.values(SUITS).map((s) => s.weapon), PIERCER, SLUG].find((w) => w.name === name);
 
@@ -269,8 +269,8 @@ export interface Projectile {
 
 /** Explosive projectiles, by kind: 0 siege rocket, 1 micro missile, 2 frag grenade, 3 lift charge. */
 export const PROJ: Projectile[] = [
-  { speed: 60, gravity: 0, damage: 45, vsSuit: 75, heavy: true, splash: 5.5, size: 1, color: 0xffc27a },
-  { speed: 75, gravity: 0, damage: 14, vsSuit: 26, heavy: true, splash: 2.8, size: 0.55, color: 0xffc27a },
+  { speed: 60, gravity: 0, damage: 42, vsSuit: 75, heavy: true, splash: 5.5, size: 1, color: 0xffc27a },
+  { speed: 75, gravity: 0, damage: 15, vsSuit: 28, heavy: true, splash: 2.8, size: 0.55, color: 0xffc27a },
   { speed: 27, gravity: 20, damage: 45, vsSuit: 30, splash: 4.5, size: 0.7, color: 0xffc27a },
   { speed: 36, gravity: 14, damage: 18, vsSuit: 30, heavy: true, splash: 6, size: 0.9, color: 0xd4ff6a, push: 12 },
 ];
