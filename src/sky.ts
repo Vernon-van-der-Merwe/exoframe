@@ -7,6 +7,7 @@ export interface Look {
   floor: number;
   grid: [number, number];
   core: number;
+  clad?: Record<number, 'brick' | 'ribs' | 'wall'>;
 }
 
 /** Same hue as a map colour, but bright enough to read once lit. */

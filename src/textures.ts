@@ -4,7 +4,7 @@ import * as THREE from 'three';
 export interface Sheet {
   map: THREE.Texture;
   normalMap: THREE.Texture;
-  /** green: roughness, blue: metalness */
+  /** red: window glass, green: roughness, blue: metalness */
   orm: THREE.Texture;
 }
 
@@ -85,11 +85,13 @@ function pen(size: number, grey: number): Pen {
 const grey = (v: number) => `rgb(${v},${v},${v})`;
 
 /** Draws paint, height and roughness side by side, then works out normals, worn edges and dirt from the height. */
-function sheet(size: number, metal: number, bump: number, draw: (paint: Pen, height: Pen, rough: Pen, size: number) => void): Sheet {
+function sheet(size: number, metal: number, bump: number, draw: (paint: Pen, height: Pen, rough: Pen, size: number, glass: Pen) => void): Sheet {
   const paint = pen(size, 205);
+  const glass = pen(size, 0);
   const height = pen(size, 150);
   const rough = pen(size, 140);
-  draw(paint, height, rough, size);
+  draw(paint, height, rough, size, glass);
+  const G = glass.getImageData(0, 0, size, size).data;
   const P = paint.getImageData(0, 0, size, size).data;
   const H = height.getImageData(0, 0, size, size).data;
   const R = rough.getImageData(0, 0, size, size).data;
@@ -119,7 +121,8 @@ function sheet(size: number, metal: number, bump: number, draw: (paint: Pen, hei
       nor[o + 1] = (dy * l * 0.5 + 0.5) * 255;
       nor[o + 2] = (l * 0.5 + 0.5) * 255;
       nor[o + 3] = 255;
-      orm[o] = orm[o + 3] = 255;
+      orm[o] = G[i];
+      orm[o + 3] = 255;
       orm[o + 1] = Math.max(30, Math.min(255, R[i] + (big - 0.5) * 30 + dirt * 60 - worn * 60));
       orm[o + 2] = Math.min(255, metal * 255 + worn * 130);
     }
@@ -142,72 +145,142 @@ function bolt(height: Pen, paint: Pen, x: number, y: number, r: number) {
   paint.fill();
 }
 
-/** Wall cladding: four metres square, with seams on whole metres. */
+/** Wall cladding: four metres square. A kick plate at the foot, large plates above it, and a service channel on top. */
 function walls(paint: Pen, height: Pen, rough: Pen, size: number) {
   const u = size / 4;
   const rnd = seeded(11);
-  const panel = (cx: number, cy: number, cw: number, ch: number, kind: string) => {
-    const [x, y, w, h] = [cx * u, cy * u, cw * u, ch * u];
-    const gap = u * 0.018;
-    paint.fillStyle = grey(70);
-    paint.fillRect(x, y, w, h);
-    height.fillStyle = grey(60);
-    height.fillRect(x, y, w, h);
-    const tone = 200 + rnd() * 18;
-    paint.fillStyle = grey(tone);
-    paint.fillRect(x + gap, y + gap, w - gap * 2, h - gap * 2);
-    height.fillStyle = grey(150);
-    height.fillRect(x + gap, y + gap, w - gap * 2, h - gap * 2);
-    rough.fillStyle = grey(115 + rnd() * 50);
-    rough.fillRect(x, y, w, h);
-    const inset = (m: number, level: number, shade: number) => {
-      height.fillStyle = grey(level);
-      height.fillRect(x + m, y + m, w - m * 2, h - m * 2);
-      paint.fillStyle = grey(shade);
-      paint.fillRect(x + m, y + m, w - m * 2, h - m * 2);
-    };
-    if (kind === 'inset') {
-      inset(u * 0.13, 95, tone * 0.62);
-      inset(u * 0.155, 128, tone * 0.93);
-    } else if (kind === 'vent') {
-      inset(u * 0.14, 50, 60);
-      for (let v = y + u * 0.18; v < y + h - u * 0.2; v += u * 0.085) {
-        height.fillStyle = grey(165);
-        height.fillRect(x + u * 0.16, v, w - u * 0.32, u * 0.045);
-        paint.fillStyle = grey(tone * 0.8);
-        paint.fillRect(x + u * 0.16, v, w - u * 0.32, u * 0.045);
-      }
-    } else if (kind === 'ribs') {
-      for (let v = x + u * 0.16; v < x + w - u * 0.18; v += u * 0.14) {
-        height.fillStyle = grey(185);
-        height.fillRect(v, y + u * 0.1, u * 0.05, h - u * 0.2);
-      }
-    } else if (kind === 'hatch') {
-      inset(u * 0.1, 175, tone * 0.93);
-      inset(u * 0.2, 120, tone * 0.72);
-      paint.fillStyle = grey(tone * 1.05);
-      paint.fillRect(x + w / 2 - u * 0.16, y + h / 2 - u * 0.035, u * 0.32, u * 0.07);
-      height.fillStyle = grey(210);
-      height.fillRect(x + w / 2 - u * 0.16, y + h / 2 - u * 0.035, u * 0.32, u * 0.07);
-    } else {
-      // Plain plate with a stamped line and a serial stripe
-      height.fillStyle = grey(115);
-      height.fillRect(x + gap, y + h * 0.5, w - gap * 2, u * 0.012);
-      paint.fillStyle = grey(tone * 0.72);
-      for (let s = 0; s < 5; s++) paint.fillRect(x + u * (0.13 + s * 0.045), y + h - u * 0.17, u * (0.012 + rnd() * 0.02), u * 0.07);
+  const fill = (x: number, y: number, w: number, h: number, level: number, shade: number, gloss?: number) => {
+    height.fillStyle = grey(level);
+    height.fillRect(x * u, y * u, w * u, h * u);
+    paint.fillStyle = grey(shade);
+    paint.fillRect(x * u, y * u, w * u, h * u);
+    if (gloss !== undefined) {
+      rough.fillStyle = grey(gloss);
+      rough.fillRect(x * u, y * u, w * u, h * u);
     }
-    for (const bx of [0.06, w / u - 0.06]) for (const by of [0.06, h / u - 0.06]) bolt(height, paint, x + bx * u, y + by * u, u * 0.014);
   };
-  panel(0, 0, 2, 1, 'plain');
-  panel(2, 0, 1, 1, 'vent');
-  panel(3, 0, 1, 2, 'inset');
-  panel(0, 1, 1, 1, 'hatch');
-  panel(1, 1, 2, 2, 'inset');
-  panel(0, 2, 1, 2, 'ribs');
-  panel(3, 2, 1, 1, 'plain');
-  panel(1, 3, 1, 1, 'plain');
-  panel(2, 3, 2, 1, 'plain');
-  streaks(paint, size, 70, 0.1);
+  const plate = (x: number, y: number, w: number, h: number, tone: number, bolts = true) => {
+    const g = 0.018;
+    fill(x, y, w, h, 60, 78);
+    fill(x + g, y + g, w - g * 2, h - g * 2, 150, tone, 115 + rnd() * 40);
+    if (bolts) for (const bx of [0.08, w - 0.08]) for (const by of [0.08, h - 0.08]) bolt(height, paint, (x + bx) * u, (y + by) * u, u * 0.016);
+  };
+  const inset = (x: number, y: number, w: number, h: number, tone: number) => {
+    fill(x, y, w, h, 100, tone * 0.72);
+    fill(x + 0.025, y + 0.025, w - 0.05, h - 0.05, 130, tone * 0.96);
+  };
+  // Large plates
+  plate(0, 1, 2, 2, 207);
+  inset(0.18, 1.2, 1.64, 1.6, 207);
+  plate(2, 1, 1.5, 2, 203);
+  plate(3.5, 1, 0.5, 2, 197, false);
+  for (let i = 0; i < 3; i++) fill(3.6 + i * 0.12, 1.12, 0.05, 1.76, 185, 208);
+  // A hatch and a stamped serial on the second one
+  inset(2.55, 1.95, 0.6, 0.85, 200);
+  fill(2.62, 2.3, 0.1, 0.18, 200, 225);
+  paint.fillStyle = grey(148);
+  for (let s = 0; s < 6; s++) paint.fillRect((2.16 + s * 0.05) * u, 1.16 * u, u * (0.014 + rnd() * 0.02), u * 0.09);
+  // Kick plates, one with a vent
+  plate(0, 3, 1, 1, 190);
+  plate(1, 3, 3, 1, 194);
+  fill(0.16, 3.22, 0.68, 0.56, 50, 62);
+  for (let i = 0; i < 6; i++) fill(0.18, 3.25 + i * 0.088, 0.64, 0.045, 165, 165);
+  fill(1.03, 3.62, 2.94, 0.02, 100, 150);
+  // Service channel: two pipes in a recess, held by brackets
+  plate(0, 0, 4, 1, 201, false);
+  fill(0, 0.3, 4, 0.4, 80, 118, 150);
+  for (const [y, r] of [[0.41, 0.055], [0.57, 0.075]] as const) {
+    for (let k = -5; k <= 5; k++) fill(0, y + (k / 5) * r - 0.006, 4, r * 0.24, 95 + 95 * Math.sqrt(1 - (k / 5.4) ** 2), 176, 90);
+  }
+  for (const x of [0.5, 1.83, 3.16]) {
+    fill(x, 0.27, 0.13, 0.46, 205, 192);
+    for (const y of [0.31, 0.69]) bolt(height, paint, (x + 0.065) * u, y * u, u * 0.014);
+  }
+  streaks(paint, size, 34, 0.09);
+}
+
+/** Brickwork: courses of a quarter metre, a few bricks proud or burnt darker. */
+function bricks(paint: Pen, height: Pen, rough: Pen, size: number) {
+  const u = size / 4;
+  const rnd = seeded(19);
+  paint.fillStyle = grey(128);
+  paint.fillRect(0, 0, size, size);
+  height.fillStyle = grey(85);
+  height.fillRect(0, 0, size, size);
+  rough.fillStyle = grey(215);
+  rough.fillRect(0, 0, size, size);
+  for (let row = 0; row < 16; row++) {
+    // Every eighth course stands on end, as a band
+    const band = row % 8 === 7;
+    const n = band ? 32 : 8;
+    const w = 4 / n;
+    for (let i = 0; i <= n; i++) {
+      const x = (i - (row % 2 && !band ? 0.5 : 0)) * w;
+      const odd = rnd();
+      const tone = i === n ? 200 : 192 + odd * 16 - (odd > 0.94 ? 40 : 0);
+      const m = 0.013;
+      height.fillStyle = grey(band ? 172 : odd > 0.88 ? 178 : 150);
+      height.fillRect((x + m) * u, (row * 0.25 + m) * u, (w - m * 2) * u, (0.25 - m * 2) * u);
+      paint.fillStyle = grey(tone);
+      paint.fillRect((x + m) * u, (row * 0.25 + m) * u, (w - m * 2) * u, (0.25 - m * 2) * u);
+    }
+  }
+  streaks(paint, size, 26, 0.12);
+}
+
+/** Pressed steel: upright ribs between two rails. */
+function ribs(paint: Pen, height: Pen, rough: Pen, size: number) {
+  const u = size / 4;
+  rough.fillStyle = grey(120);
+  rough.fillRect(0, 0, size, size);
+  for (let i = 0; i < 16; i++) {
+    const x = i * 0.25;
+    for (const [from, to, level, shade] of [[0, 0.05, 110, 178], [0.05, 0.16, 185, 208], [0.16, 0.21, 120, 184], [0.21, 0.25, 80, 160]] as const) {
+      height.fillStyle = grey(level);
+      height.fillRect((x + from) * u, 0, (to - from) * u + 1, size);
+      paint.fillStyle = grey(shade);
+      paint.fillRect((x + from) * u, 0, (to - from) * u + 1, size);
+    }
+  }
+  for (const y of [0, 2]) {
+    height.fillStyle = grey(60);
+    height.fillRect(0, y * u, size, 0.26 * u);
+    height.fillStyle = grey(200);
+    height.fillRect(0, (y + 0.02) * u, size, 0.22 * u);
+    paint.fillStyle = grey(200);
+    paint.fillRect(0, (y + 0.02) * u, size, 0.22 * u);
+    for (let i = 0; i < 8; i++) bolt(height, paint, (i + 0.5) * 0.5 * u, (y + 0.13) * u, u * 0.022);
+  }
+  streaks(paint, size, 30, 0.12);
+}
+
+/** The side of a city block: a storey every four metres, with four windows in it. The red of its `orm` marks the glass. */
+function facade(paint: Pen, height: Pen, rough: Pen, size: number, glass: Pen) {
+  const u = size / 4;
+  const box = (x: number, y: number, w: number, h: number, level: number, shade: number, gloss = 140) => {
+    height.fillStyle = grey(level);
+    height.fillRect(x * u, y * u, w * u, h * u);
+    paint.fillStyle = grey(shade);
+    paint.fillRect(x * u, y * u, w * u, h * u);
+    rough.fillStyle = grey(gloss);
+    rough.fillRect(x * u, y * u, w * u, h * u);
+  };
+  box(0, 0, 4, 4, 140, 200);
+  // Ledge between storeys
+  box(0, 3.62, 4, 0.38, 185, 212);
+  box(0, 3.58, 4, 0.04, 70, 120);
+  for (let i = 0; i < 4; i++) {
+    box(i - 0.07, 0, 0.14, 3.58, 172, 206);
+    box(i + 0.16, 0.7, 0.68, 1.95, 90, 110);
+    box(i + 0.2, 0.74, 0.6, 1.87, 60, 70, 40);
+    box(i + 0.2, 1.62, 0.6, 0.05, 110, 130);
+    box(i + 0.13, 2.68, 0.74, 0.1, 190, 215);
+    glass.fillStyle = '#fff';
+    glass.fillRect((i + 0.2) * u, 0.74 * u, 0.6 * u, 0.88 * u);
+    glass.fillRect((i + 0.2) * u, 1.67 * u, 0.6 * u, 0.94 * u);
+    box(i + 0.2, 3.0, 0.6, 0.36, 128, 190);
+  }
+  streaks(paint, size, 30, 0.1);
 }
 
 /** Dirt running down a wall. */
@@ -236,21 +309,22 @@ function deck(paint: Pen, height: Pen, rough: Pen, size: number) {
   for (let j = 0; j < 2; j++) {
     for (let i = 0; i < 2; i++) {
       const [x, y, w] = [i * 2 * u, j * 2 * u, 2 * u];
-      const tone = 180 + rnd() * 35;
+      // Nearly the same tone all over: from far away differences would break the floor into blotches
+      const tone = 196 + rnd() * 6;
       const gap = u * 0.016;
       paint.fillStyle = grey(tone);
       paint.fillRect(x + gap, y + gap, w - gap * 2, w - gap * 2);
       height.fillStyle = grey(150);
       height.fillRect(x + gap, y + gap, w - gap * 2, w - gap * 2);
-      rough.fillStyle = grey(75 + rnd() * 45);
+      rough.fillStyle = grey(95 + rnd() * 20);
       rough.fillRect(x, y, w, w);
       if ((i + j) % 2 === 0) {
         const m = u * 0.2;
-        paint.fillStyle = grey(tone * 0.84);
+        paint.fillStyle = grey(tone * 0.95);
         paint.fillRect(x + m, y + m, w - m * 2, w - m * 2);
         height.fillStyle = grey(130);
         height.fillRect(x + m, y + m, w - m * 2, w - m * 2);
-        rough.fillStyle = grey(150);
+        rough.fillStyle = grey(125);
         rough.fillRect(x + m, y + m, w - m * 2, w - m * 2);
         height.strokeStyle = grey(200);
         height.lineWidth = u * 0.018;
@@ -318,15 +392,18 @@ function crate(paint: Pen, height: Pen, rough: Pen, size: number) {
   streaks(paint, s, 24, 0.12);
 }
 
-let made: { wall: Sheet; deck: Sheet; crate: Sheet } | undefined;
-/** Every map shares these, so they are made once and kept. */
-export function sheets() {
-  made ??= {
-    wall: sheet(1024, 0.32, 0.035, walls),
-    deck: sheet(1024, 0.4, 0.03, deck),
-    crate: sheet(512, 0.3, 0.03, crate),
-  };
-  return made;
+export type Kind = 'wall' | 'deck' | 'crate' | 'brick' | 'ribs' | 'facade';
+const made: Partial<Record<Kind, Sheet>> = {};
+/** Every map shares these, so each is made once, when a map first needs it, and kept. */
+export function sheetOf(kind: Kind) {
+  return (made[kind] ??= {
+    wall: () => sheet(1024, 0.32, 0.035, walls),
+    deck: () => sheet(1024, 0.4, 0.03, deck),
+    crate: () => sheet(512, 0.3, 0.03, crate),
+    brick: () => sheet(1024, 0.02, 0.035, bricks),
+    ribs: () => sheet(512, 0.45, 0.03, ribs),
+    facade: () => sheet(512, 0.2, 0.03, facade),
+  }[kind]());
 }
 
 /** Text or drawing on a see-through canvas. */

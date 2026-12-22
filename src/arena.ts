@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { boxes, boxesNear, current, type Box } from './world.ts';
 import { bakeLight, type Face, type Lamp } from './bake.ts';
 import { buildSky, free, lift, type Look, type Sky } from './sky.ts';
-import { noiseTexture, painted, seeded, sheets, type Sheet } from './textures.ts';
+import { floorPaint, signs } from './signs.ts';
+import { noiseTexture, painted, seeded, sheetOf, type Kind, type Sheet } from './textures.ts';
 
 export interface Arena {
   group: THREE.Group;
@@ -12,7 +13,6 @@ export interface Arena {
   dispose: () => void;
 }
 
-type Kind = 'wall' | 'deck' | 'crate';
 type Surface = Face & { kind: Kind; color: THREE.Color; whole: boolean; scale: number };
 
 const X = new THREE.Vector3(1, 0, 0);
@@ -41,8 +41,71 @@ function side(b: Box, i: number) {
 const inside = (p: THREE.Vector3, skip?: Box) =>
   p.y < 0 || boxesNear(p).some((b) => b !== skip && p.x > b.min.x && p.x < b.max.x && p.y > b.min.y && p.y < b.max.y && p.z > b.min.z && p.z < b.max.z);
 
+/** A frame round every wall: posts at its ends and a rail along its top, so walls end in something and doors have jambs. */
+const FRAME = `
+  {
+    vec2 side = vec2(min(vFace.x, vFace.z - vFace.x), vFace.w - vFace.y);
+    float px = max(fwidth(vSpot.x) + fwidth(vSpot.y) + fwidth(vSpot.z), 1e-4) * .6;
+    float seen = smoothstep(.09, .03, px) * step(1.4, vFace.z) * step(1.9, vFace.w) * upright;
+    float post = step(side.x, .2), rail = step(side.y, .3);
+    float w = max(.012, px * .7);
+    float line = max(smoothstep(w, w * .4, abs(side.x - .2)) * (1. - rail), smoothstep(w, w * .4, abs(side.y - .3)));
+    diffuseColor.rgb *= mix(1., 1.13, max(post, rail) * seen);
+    diffuseColor.rgb *= 1. - .7 * line * seen;
+  }`;
+
+const FINISH: Partial<Record<Kind, string>> = {
+  wall: FRAME,
+  ribs: FRAME,
+  facade: FRAME,
+  brick: `
+  {
+    // Stone at the foot and along the top
+    float top = vFace.w - vFace.y, px = max(fwidth(vSpot.x) + fwidth(vSpot.y) + fwidth(vSpot.z), 1e-4) * .6;
+    float seen = step(1.9, vFace.w) * step(1.2, vFace.z) * upright;
+    float w = max(.012, px * .7);
+    float line = smoothstep(w, w * .4, abs(top - .25)) * smoothstep(.09, .03, px);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.45))) * vec3(1.15, 1.02, .92) + .02, step(top, .25) * seen * .75);
+    diffuseColor.rgb *= 1. - .7 * line * seen;
+  }`,
+  deck: `
+  {
+    // Roofs and floors end in a pale kerb; the ground carries painted lanes
+    if (vSpot.y < .02) {
+      vec3 p = texture2D(paint, vSpot.xz / (HALF * 2.) + .5).rgb;
+      float w = max(fwidth(p.r) * .7, .06), v = max(fwidth(p.g) * .7, .06);
+      float worn = .55 + .45 * smoothstep(.3, .5, blotch.b);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .68, .8), smoothstep(.5 - w, .5 + w, p.r) * worn * .62);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .56, .12), smoothstep(.5 - v, .5 + v, p.g) * worn * .7);
+    } else {
+      vec2 e = min(vFace.xy, vFace.zw - vFace.xy);
+      float d = min(e.x, e.y), px = max(fwidth(vSpot.x) + fwidth(vSpot.z), 1e-4) * .6, w = max(.014, px * .7);
+      float seen = smoothstep(.12, .04, px);
+      diffuseColor.rgb *= 1. + .22 * step(d, .22) * seen;
+      diffuseColor.rgb *= 1. - .65 * smoothstep(w, w * .4, abs(d - .22)) * seen;
+    }
+  }`,
+};
+
+/** Some windows are lit, each in its own way; the glass of the rest stays dark. */
+const WINDOWS = `
+  {
+    float glass = texelRoughness.r;
+    vec2 room = floor(vec2(vMapUv.x * 4., vMapUv.y));
+    float block = floor(vSpot.x * .02 + 50.) + floor(vSpot.z * .02 + 50.) * 7.;
+    float luck = fract(sin(dot(room, vec2(12.99, 78.23)) + block * 3.7) * 4375.85);
+    float mood = fract(luck * 57.3);
+    float on = step(.7, luck);
+    // A blind drawn part of the way down
+    float up = fract(vMapUv.y), blind = step(up, .82 - .38 * fract(luck * 191.7));
+    vec3 tint = mood < .55 ? vec3(1., .62, .26) : mood < .85 ? vec3(.35, .75, 1.) : vColor.rgb * 2.4 + vec3(.25, .1, .35);
+    totalEmissiveRadiance += tint * glass * on * mix(.32, 1.15, blind);
+    totalEmissiveRadiance += vec3(.03, .05, .12) * glass * (1. - on);
+  }`;
+
 /** Adds rounded edges, dirt near the floor and large-scale colour changes to a tiled sheet. */
-function clad(sheet: Sheet, light: { lightMap: THREE.Texture; aoMap: THREE.Texture }) {
+function clad(kind: Kind, light: { lightMap: THREE.Texture; aoMap: THREE.Texture }, paint: THREE.Texture, half: number) {
+  const sheet: Sheet = sheetOf(kind);
   const mat = new THREE.MeshStandardMaterial({
     vertexColors: true,
     map: sheet.map,
@@ -57,6 +120,7 @@ function clad(sheet: Sheet, light: { lightMap: THREE.Texture; aoMap: THREE.Textu
   });
   mat.onBeforeCompile = (s) => {
     s.uniforms.cloud = { value: noiseTexture() };
+    s.uniforms.paint = { value: paint };
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 face; varying vec4 vFace; varying vec3 vSpot;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFace = face; vSpot = position;');
@@ -64,7 +128,7 @@ function clad(sheet: Sheet, light: { lightMap: THREE.Texture; aoMap: THREE.Textu
       .replace(
         '#include <common>',
         `#include <common>
-        varying vec4 vFace; varying vec3 vSpot; uniform sampler2D cloud;
+        varying vec4 vFace; varying vec3 vSpot; uniform sampler2D cloud, paint;
         const float BEVEL = .05;
         vec2 bevel() {
           vec2 lo = 1. - smoothstep(0., BEVEL, vFace.xy), hi = 1. - smoothstep(0., BEVEL, vFace.zw - vFace.xy);
@@ -79,15 +143,19 @@ function clad(sheet: Sheet, light: { lightMap: THREE.Texture; aoMap: THREE.Textu
         float upright = 1. - abs(normalize(cross(dFdx(vSpot), dFdy(vSpot))).y);
         diffuseColor.rgb *= mix(1., .7 + .3 * smoothstep(0., .9, vSpot.y + (blotch.g - .5) * .5), upright);
         vec2 rim = abs(bevel());
-        diffuseColor.rgb *= 1. + .9 * max(rim.x, rim.y) * smoothstep(.35, .6, blotch.b);`,
+        diffuseColor.rgb *= 1. + .9 * max(rim.x, rim.y) * smoothstep(.35, .6, blotch.b);
+        ${FINISH[kind] ?? ''}`,
       )
       .replace(
         '#include <normal_fragment_maps>',
         `vec3 mapN = texture2D(normalMap, vNormalMapUv).xyz * 2. - 1.;
         mapN.xy += bevel();
         normal = normalize(tbn * mapN);`,
-      );
+      )
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${kind === 'facade' ? WINDOWS : ''}`);
+    if (kind === 'deck') s.fragmentShader = s.fragmentShader.replace('HALF', half.toFixed(1));
   };
+  mat.customProgramCacheKey = () => `clad ${kind} ${half}`;
   return mat;
 }
 
@@ -105,19 +173,21 @@ function surfaces(look: Look, half: number) {
     // A little of the glow colour in the paint gives each kind of structure its own look
     const color = lift(b.color, crate ? 0.17 : 0.13, 0.9).lerp(lift(b.glow, 0.1, 0.25), 0.22);
     const edge = b.max.x > half + 0.5 || b.min.x < -half - 0.5 || b.max.z > half + 0.5 || b.min.z < -half - 0.5;
+    const passage = b.glow === 0x3ddc84;
+    const kind: Kind = look.clad?.[b.color] ?? (passage ? 'ribs' : !edge && size.y >= 9 && Math.min(size.x, size.z) >= 4.5 ? 'facade' : 'wall');
     for (let i = 0; i < 6; i++) {
       const f = side(b, i);
       const mid = f.o.clone().addScaledVector(f.u, f.w / 2).addScaledVector(f.v, f.h / 2).addScaledVector(f.n, 0.05);
       if (mid.y < 0 || Math.abs(mid.x) > half + 0.5 && f.n.x || Math.abs(mid.z) > half + 0.5 && f.n.z) continue;
-      out.push({ ...f, light: [0, 0, 1, 1], kind: crate ? 'crate' : i === 4 && Math.min(f.w, f.h) > 1.5 ? 'deck' : 'wall', color, whole: crate, scale: edge ? 2 : 1 });
+      out.push({ ...f, light: [0, 0, 1, 1], kind: crate ? 'crate' : i === 4 && Math.min(f.w, f.h) > 1.5 ? 'deck' : i > 3 ? (kind === 'brick' ? 'brick' : 'wall') : kind, color, whole: crate, scale: edge ? 2 : 1 });
     }
   }
   return out;
 }
 
-function meshes(faces: Surface[], mats: Record<Kind, THREE.Material>) {
+function meshes(faces: Surface[], mats: (kind: Kind) => THREE.Material) {
   const rnd = seeded(3);
-  return (Object.keys(mats) as Kind[]).map((kind) => {
+  return [...new Set(faces.map((f) => f.kind))].map((kind) => {
     const pos: number[] = [];
     const nor: number[] = [];
     const uv: number[] = [];
@@ -131,7 +201,9 @@ function meshes(faces: Surface[], mats: Record<Kind, THREE.Material>) {
       // Sheets are four metres wide; stretch slightly so seams land on the edges
       const units = (m: number) => (f.whole ? 1 : (m < 0.8 ? m : Math.max(1, Math.round(m / f.scale))) / 4);
       const [tu, tv] = [units(f.w), units(f.h)];
-      const [ou, ov] = f.whole ? [0, 0] : [Math.floor(rnd() * 4) / 4, Math.floor(rnd() * 4) / 4];
+      // Upright sheets start at the foot of the wall, so neighbours line up
+      const flat = f.n.y !== 0;
+      const [ou, ov] = f.whole ? [0, 0] : flat ? [Math.floor(rnd() * 2) / 2, Math.floor(rnd() * 2) / 2] : [Math.round(f.o.dot(f.u)) / 4, 0];
       const p = new THREE.Vector3();
       for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
         p.copy(f.o).addScaledVector(f.u, a * f.w).addScaledVector(f.v, b * f.h);
@@ -152,7 +224,7 @@ function meshes(faces: Surface[], mats: Record<Kind, THREE.Material>) {
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.setAttribute('face', new THREE.Float32BufferAttribute(face, 4));
     g.setIndex(idx);
-    const m = new THREE.Mesh(g, mats[kind]);
+    const m = new THREE.Mesh(g, mats(kind));
     m.receiveShadow = true;
     return m;
   });
@@ -419,9 +491,10 @@ export function buildArena(renderer: THREE.WebGLRenderer): Arena {
   const faces = surfaces(look, half);
   const strips = dress(half, look);
   const light = bakeLight(faces, boxes, strips.lamps, half);
-  const s = sheets();
-  const mats = { wall: clad(s.wall, light), deck: clad(s.deck, light), crate: clad(s.crate, light) };
-  group.add(...meshes(faces, mats), strips.mesh(), ...wallNumbers(half, look));
+  const paint = floorPaint(half);
+  group.add(...meshes(faces, (kind) => clad(kind, light, paint, half)), strips.mesh(), ...wallNumbers(half, look));
+  const ads = signs(half, inside);
+  if (ads) group.add(ads);
 
   // Plain boxes cast the shadows; the clad surfaces only receive them
   const solid = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), boxes.length);
@@ -444,7 +517,7 @@ export function buildArena(renderer: THREE.WebGLRenderer): Arena {
   const sky = buildSky(renderer, look, half);
   group.add(sky.group);
 
-  const shared = new Set([noiseTexture(), ...Object.values(s).flatMap((x) => [x.map, x.normalMap, x.orm])]);
+  const shared = new Set([noiseTexture(), ...faces.flatMap((f) => Object.values(sheetOf(f.kind)) as THREE.Texture[])]);
   return {
     group,
     sky,
@@ -456,6 +529,7 @@ export function buildArena(renderer: THREE.WebGLRenderer): Arena {
       group.removeFromParent();
       sky.group.removeFromParent();
       free(group, shared);
+      paint.dispose();
       sky.dispose();
     },
   };
