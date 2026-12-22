@@ -1,5 +1,5 @@
 // Switches arenas before and during a round, alone and in a room:  node playtest/maps.mjs [solo|room]
-import { open, ready, serve, state, wait } from './lib.mjs';
+import { createRoom, escape, open, ready, serve, state, wait } from './lib.mjs';
 
 const only = process.argv[2];
 const site = await serve();
@@ -34,9 +34,12 @@ const on = async (p, who, map) => {
   console.log(`  ${who} on ${map}, round ${v.round} ${v.phase}`);
   return v;
 };
+/** Picks a map the way a person would: through the pause menu when a game is on. */
 const pick = async (p, map) => {
-  await p.evaluate(() => document.exitPointerLock());
-  await wait(100);
+  if (!(await p.isVisible('#map'))) {
+    await escape(p);
+    await p.click('[data-do=match]');
+  }
   await p.selectOption('#map', map);
 };
 const same = (a, b, what) => {
@@ -65,26 +68,31 @@ async function solo() {
   await wait(200);
   await p.mouse.click(400, 300, { button: 'right' });
   const before = (await on(p, 'player', 'kiln')).round;
+  // The menu holds a solo game still, so the new arena loads when play goes on
   await pick(p, 'tower');
-  same((await on(p, 'player', 'tower')).round, before + 1, 'a switch starts a new round');
+  await p.click('#go');
+  await on(p, 'player', 'tower');
   const s = await state(p);
   same(s.suit, 'marine', 'suit after the switch');
   same(s.dead, false, 'dead after the switch');
-  await p.click('#go');
+  await until('a new round once the game goes on', async () => ((v) => v.phase === 'play' && v.round === before + 1)(await look(p)));
   await wait(2500);
   step('alone, while dead');
   await p.evaluate(() => exo.applyDamage(500, 'bot-rivet'));
   await p.evaluate(() => exo.applyDamage(500, 'bot-rivet'));
   await pick(p, 'kiln');
+  await p.click('#go');
   await on(p, 'player', 'kiln');
   same((await state(p)).dead, false, 'dead after the switch');
   step('alone, quick changes of mind');
   for (const m of ['tower', 'kiln', 'tower', 'kiln']) await pick(p, m);
+  await p.click('#go');
   await on(p, 'player', 'kiln');
   step('alone, while the results are up');
   await p.evaluate(() => (exo.S.match = { ...exo.S.match, phase: 'end', left: 20 }));
   const ended = (await look(p)).round;
   await pick(p, 'tower');
+  await p.click('#go');
   await on(p, 'player', 'tower');
   await until('the next round', async () => ((v) => v.phase === 'play' && v.round === ended + 1)(await look(p)));
   await pick(p, 'kiln');
@@ -97,7 +105,7 @@ async function solo() {
 async function room() {
   const [a, b, c] = [await page(), await page(), await page()];
   await a.goto(`${site.url}?dev&kills=50&seconds=300`);
-  await a.waitForFunction(() => location.hash.includes('r='), null, { timeout: 30000 });
+  await createRoom(a);
   await b.goto(a.url());
   await wait(1500);
   await Promise.all([ready(a), ready(b)]);
