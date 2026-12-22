@@ -205,6 +205,10 @@ export function drawHud() {
   el.reload.classList.toggle('on', busy);
   el.reload.style.setProperty('--k', String(me.reloadT));
   el.low.textContent = few && gun.mag > 1 && !me.dead ? String(left) : '';
+  // Flying on the last of the energy: how long it still lasts, before the thrusters go out
+  el.fuel.classList.toggle('on', me.flying && !me.dead && me.energy < 40);
+  el.fuel.classList.toggle('few', me.energy < 18);
+  el.fuel.style.setProperty('--k', String(me.energy / 40));
   el.keyE.textContent = S.gamepad ? buttonFor('ability') : key('KeyE');
   el.hint.textContent = S.gamepad ? `Hold ${buttonFor('info')} for what these do. Press ${buttonFor('pause')} to pause.` : S.touch ? '' : `Hold ${key('F1')} for what these do. Esc for the menu.`;
   const skill = (node: HTMLElement, name: string, cd: number) => {

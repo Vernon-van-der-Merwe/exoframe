@@ -395,3 +395,50 @@ test('nothing pressed is lost: slide held on the way down, jump pressed with a d
   };
   assert.ok(stick(0.9) > 17 && stick(0.5) < 10);
 });
+
+test('suits fly on along a roof or a wall they push against, and over an edge their feet almost cleared', () => {
+  for (const suit of CALLABLE) {
+    yard([-10, 10, 14, 15, -60, 10]);
+    const under = body(suit);
+    play(under, 60, 2, (c) => (c.up = true), { jump: [0] });
+    under.energy = 100;
+    play(under, 60, 1.5, (c) => (run(0, -1)(c), (c.up = true)));
+    assert.ok(flat(under) > SUITS[suit].fly!.cruise * 0.4, `${suit} under a roof at ${flat(under)}`);
+    yard([-10, 10, 0, 20, -40, -20]);
+    const over = body(suit, 0, 19.2, 0);
+    over.flying = true;
+    over.vel.z = -SUITS[suit].fly!.cruise;
+    let least = Infinity;
+    play(over, 60, 1.6, run(0, -1), {}, () => (least = Math.min(least, flat(over))));
+    assert.ok(least > SUITS[suit].fly!.cruise * 0.9, `${suit} over an edge at ${least}`);
+  }
+});
+
+test('thrusters that ran dry stay out until landing, unless jump is pressed again', () => {
+  yard();
+  const far = () => {
+    const b = body('wraith', 0, 70, 140);
+    b.energy = 20;
+    return b;
+  };
+  const seen = play(far(), 60, 5, run(0, -1), { jump: [0] });
+  assert.equal(seen.filter((m) => m === 'spent').length, 1, seen.join());
+  assert.equal(play(far(), 60, 5, run(0, -1), { jump: [0, 3.5] }).filter((m) => m === 'takeoff').length, 2);
+});
+
+test('a kick goes the way someone wants to go, and posts are not walls to run along', () => {
+  const kicked = (away: number) => {
+    yard([2, 4, 0, 30, -200, 200]);
+    const b = body('marine', 1.5, 0, 0);
+    b.vel.z = -12;
+    play(b, 60, 0.6, run(0.3, -1), { jump: [0.05] });
+    play(b, 60, 1 / 60, (c) => run(-Math.sin(away), -Math.cos(away))(c), { jump: [0] });
+    return b;
+  };
+  const [on, off] = [kicked(0.1), kicked(1.4)];
+  assert.ok(-off.vel.x > -on.vel.x + 3 && Math.abs(flat(on) - flat(off)) < 0.5, `${on.vel.x} ${off.vel.x}`);
+  yard([2, 4, 0, 30, -5, -3.6]);
+  const b = body('marine', 1.5, 0, 0);
+  b.vel.z = -12.75;
+  assert.ok(!play(b, 60, 1, run(0, -1), { jump: [0.02] }).includes('wallRun'));
+});

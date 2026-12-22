@@ -89,6 +89,8 @@ export function newBody() {
     flying: false,
     /** thrusters were cut on purpose, so held keys do not light them again */
     cut: false,
+    /** ran out of energy in the air: held keys do not light the thrusters again until it has landed */
+    dry: false,
     /** holds what is left of a dash, how long until the next, and the speed it goes back to */
     dashT: 0,
     dashRest: 0,
@@ -103,7 +105,7 @@ export type Body = ReturnType<typeof newBody>;
 export function settle(b: Body) {
   b.slideT = b.wallT = b.wallGrace = b.climbT = b.dashT = b.ride = b.thrown = b.jumpAsk = b.burstAsk = b.markT = b.airT = b.jumps = b.came = 0;
   b.lastWall.x = b.lastWall.z = 0;
-  b.flying = b.cut = b.thrusting = false;
+  b.flying = b.cut = b.dry = b.thrusting = false;
   b.move = 'none';
 }
 
@@ -232,7 +234,7 @@ function tick(b: Body, c: Controls, h: number) {
   } else {
     if (!wasGrounded) touchDown(b, c, def, falling);
     b.airT = b.jumps = 0;
-    b.flying = b.cut = false;
+    b.flying = b.cut = b.dry = false;
     b.wallT = b.climbT = 0;
     b.lastWall.x = b.lastWall.z = 0;
     const pad = padAt(b.pos);
@@ -293,8 +295,8 @@ function jumpOff(b: Body, up: number) {
 /** Whether it can jump from the ground: it is standing, or only just walked off an edge. */
 const footed = (b: Body) => b.grounded || (b.jumps === 0 && b.airT < FOOT.late);
 
-/** Pushes off the wall just touched, keeping the speed along it. */
-function kick(b: Body) {
+/** Pushes off the wall just touched, keeping the speed along it. Someone who wants to go straight away from it gets further out. */
+function kick(b: Body, c: Controls) {
   const { x, z } = b.wallN;
   const v = b.vel;
   const into = v.x * x + v.z * z;
@@ -304,6 +306,15 @@ function kick(b: Body) {
   const next = Math.max(along, Math.min(FOOT.top, along + FOOT.wall.gain));
   if (along > 2) (ax *= next / along), (az *= next / along);
   v.set(ax + x * FOOT.wall.out, FOOT.wall.kick, az + z * FOOT.wall.out);
+  const away = Math.max(0, Math.min(1, (c.wish.x * x + c.wish.z * z - 0.3) / 0.6));
+  if (away > 0) {
+    // The same speed, pointed further out
+    const whole = Math.hypot(v.x, v.z);
+    const out = Math.min(whole, FOOT.wall.out + away * FOOT.wall.aside);
+    const on = along > 0.1 ? Math.sqrt(whole * whole - out * out) / Math.hypot(ax, az) : 0;
+    v.x = ax * on + x * out;
+    v.z = az * on + z * out;
+  }
   // Kicks do not add up past the top speed
   const speed = Math.hypot(v.x, v.z);
   if (speed > FOOT.top) (v.x *= FOOT.top / speed), (v.z *= FOOT.top / speed);
@@ -358,7 +369,7 @@ function onFoot(b: Body, c: Controls, def: SuitDef, heavy: boolean, h: number) {
     const az = b.wallN.x * s;
     const speed = Math.abs(-b.wallN.z * v.x + b.wallN.x * v.z);
     const next = speed < w.speed ? Math.min(w.speed, speed + w.accel * h) : speed - w.bleed * h;
-    if (b.jumpAsk > 0) return kick(b);
+    if (b.jumpAsk > 0) return kick(b, c);
     if (b.wallT > 0 && speed > w.min * 0.7 && ax * c.wish.x + az * c.wish.z > 0.2 && !heavy) {
       v.set(ax * next - b.wallN.x, v.y - w.gravity * h, az * next - b.wallN.z);
       b.move = wallSide(b);
@@ -411,7 +422,7 @@ function onFoot(b: Body, c: Controls, def: SuitDef, heavy: boolean, h: number) {
   v.y -= gravity * h;
   if (b.jumpAsk > 0) {
     if (footed(b)) jumpOff(b, c.hop ?? def.jump);
-    else if (b.wallGrace > 0) kick(b);
+    else if (b.wallGrace > 0) kick(b, c);
     // Just above the ground, the press waits for the landing
     else if (b.jumps < 2 && !heavy && !(v.y < 0 && groundWithin(b.pos, -v.y * 0.09, SIZES[b.suit]))) {
       v.y = def.jump;
@@ -456,6 +467,9 @@ function walls(b: Body, c: Controls, heavy: boolean, h: number) {
   if (groundWithin(b.pos, 0.35, size)) return;
   const s = Math.sign(-nz * v.x + nx * v.z);
   if (s * (-nz * c.wish.x + nx * c.wish.z) < 0.3) return;
+  // Not on a post or the last bit of a wall, which it would only trip over
+  const on = wallBeside(probe.set(b.pos.x - nz * s * w.length, b.pos.y, b.pos.z + nx * s * w.length), 0.6, size);
+  if (on?.nx !== nx || on.nz !== nz) return;
   b.wallT = w.seconds;
   b.wallGap = 0;
   b.slideT = 0;
@@ -558,7 +572,7 @@ function inSuit(b: Body, c: Controls, def: SuitDef, f: Flight, heavy: boolean, h
   }
   if (b.jumpAsk > 0) {
     if (footed(b)) return jumpOff(b, c.hop ?? def.jump);
-    if (f.wallDash && b.wallGrace > 0) return kick(b);
+    if (f.wallDash && b.wallGrace > 0) return kick(b, c);
   }
   if (f.wallDash && !b.grounded) {
     const wall = wallBeside(b.pos, 0.3, SIZES[b.suit]);
@@ -569,7 +583,7 @@ function inSuit(b: Body, c: Controls, def: SuitDef, f: Flight, heavy: boolean, h
   }
   // ---- take off: press jump again, or keep a key held out of a jump
   const pressed = b.jumpAsk > 0;
-  const held = !b.cut && ((c.up && b.airT > FOOT.late + 0.2) || (c.fast && b.airT > FOOT.late + 0.08));
+  const held = !b.cut && !b.dry && ((c.up && b.airT > FOOT.late + 0.2) || (c.fast && b.airT > FOOT.late + 0.08));
   if (b.grounded || heavy || !(pressed || held) || b.energy < 6) return;
   b.flying = true;
   b.cut = false;
@@ -585,8 +599,8 @@ function fly(b: Body, c: Controls, def: SuitDef, f: Flight, over: number, loose:
   const flat = Math.hypot(v.x, v.z);
   b.jumpAsk = 0;
   if (b.energy <= 0) {
-    b.flying = false;
-    b.cut = false;
+    b.flying = b.cut = false;
+    b.dry = true;
     b.moments.push('spent');
     return;
   }

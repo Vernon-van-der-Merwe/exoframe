@@ -21,6 +21,7 @@ export const el = {
   other: $('other'),
   reload: $('reload'),
   low: $('low'),
+  fuel: $('fuel'),
   armor: $('armor'),
   hp: $('hp'),
   energy: $('energy'),

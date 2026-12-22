@@ -230,8 +230,9 @@ export const FOOT = {
   /** the most speed chaining moves can build */
   top: 22,
   slide: { push: 4.5, top: 19, seconds: 1.3, rest: 1.3, drag: 6, turn: 16, end: 6.5 },
-  /** `min` starts a run, `speed` is what it builds to; `out`, `kick` and `gain` are the push off: away, up and along */
-  wall: { min: 5, speed: 16, accel: 20, bleed: 0.4, seconds: 2, rise: 3, gravity: 3.6, gap: 0.22, out: 7, kick: 8.4, gain: 2 },
+  /** `min` starts a run, `speed` is what it builds to; `out`, `kick` and `gain` are the push off: away, up and along, and
+   *  `aside` how much further away for someone who wants that. `length` is how much wall there has to be ahead, in metres */
+  wall: { min: 5, speed: 16, accel: 20, bleed: 0.4, seconds: 2, rise: 3, gravity: 3.6, gap: 0.22, out: 7, kick: 8.4, gain: 2, aside: 5, length: 1.6 },
   /** the highest edge that can be reached, in metres above the feet, and the speed up to it */
   climb: { reach: 2.4, speed: 9 },
 };

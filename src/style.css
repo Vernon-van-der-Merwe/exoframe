@@ -25,7 +25,7 @@ kbd { font: 600 13px/1.4 var(--display); }
 #hud { position: fixed; inset: 0; pointer-events: none; }
 .fresh #hud { display: none; }
 /* Behind the pause menu only the clock and the scores stay up */
-.in-menu :is(#crosshair, #hitmark, #reload, #low, #backhit, #toast, #status, #suits, #dead, #results, #hurt, #hurtdir, #room) { display: none !important; }
+.in-menu :is(#crosshair, #hitmark, #reload, #low, #fuel, #backhit, #toast, #status, #suits, #dead, #results, #hurt, #hurtdir, #room) { display: none !important; }
 
 #crosshair { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px;
   border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px rgba(0,0,0,.5), 0 0 10px rgba(255,255,255,.6); }
@@ -70,6 +70,10 @@ kbd { font: 600 13px/1.4 var(--display); }
 #reload { position: absolute; left: 50%; top: calc(50% + 26px); width: 64px; height: 5px; margin-left: -32px; opacity: 0;
   background: linear-gradient(90deg, var(--amber) calc(var(--k, 0) * 100%), rgba(10,14,22,.7) 0); box-shadow: 0 0 0 1px rgba(0,0,0,.45); }
 #reload.on { opacity: 1; }
+#fuel { position: absolute; left: 50%; top: calc(50% + 40px); width: 64px; height: 3px; margin-left: -32px; opacity: 0; transition: opacity .2s;
+  background: linear-gradient(90deg, #f2ead0 calc(var(--k, 0) * 100%), rgba(10,14,22,.7) 0); box-shadow: 0 0 0 1px rgba(0,0,0,.45); }
+#fuel.on { opacity: 1; }
+#fuel.few { background-image: linear-gradient(90deg, #ff6b5a calc(var(--k, 0) * 100%), rgba(10,14,22,.7) 0); }
 #low { position: absolute; left: 50%; top: calc(50% + 18px); width: 60px; margin-left: -30px; text-align: center;
   font: 700 17px var(--display); color: #ff6b5a; text-shadow: 0 1px 4px #000, 0 0 2px #000; }
 #hint { font-size: 12px; color: #c6cedb; margin-top: 8px; white-space: nowrap; }
@@ -107,7 +111,7 @@ kbd { font: 600 13px/1.4 var(--display); }
 /* A replay: the picture sits in a film strip, so it is never taken for the game itself */
 #replay { position: absolute; inset: 0; display: none; box-shadow: inset 0 64px 0 rgba(8,11,17,.86), inset 0 -92px 0 rgba(8,11,17,.86); }
 .replay #replay { display: block; }
-.replay :is(#score, #match, #backhit, #crosshair, #hitmark, #reload, #low, #toast, #status, #suits, #dead, #results, #hurt, #hurtdir, #room, #info) { display: none !important; }
+.replay :is(#score, #match, #backhit, #crosshair, #hitmark, #reload, #low, #fuel, #toast, #status, #suits, #dead, #results, #hurt, #hurtdir, #room, #info) { display: none !important; }
 .in-menu #replay { display: none; }
 #replaytag { position: absolute; left: 24px; top: 17px; font: 700 22px var(--display); color: var(--amber); }
 #replaytag::before { content: ''; display: inline-block; width: 0; height: 0; margin-right: 23px; border: solid transparent; border-width: 9px 13px 9px 0; border-right-color: var(--amber); filter: drop-shadow(12px 0 0 var(--amber)); }
