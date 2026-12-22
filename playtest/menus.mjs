@@ -75,6 +75,7 @@ try {
     assert.equal(await screen(), 'settings');
     await p.focus('[data-tab=controls]');
     await p.keyboard.press('ArrowRight');
+    await p.keyboard.press('ArrowRight');
     assert.equal(await p.isVisible('#music'), true);
     await shot('settings-sound');
     await p.keyboard.press('ArrowRight');
