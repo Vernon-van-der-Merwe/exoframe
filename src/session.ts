@@ -4,8 +4,8 @@ import { loadMap, current } from './world.ts';
 import { MAPS } from './maps/index.ts';
 import { stepMatch, type Match } from './match.ts';
 import { Bots, LEVELS, type Actor, type BotState } from './bots.ts';
-import { isHost, getState, setState } from './online.ts';
-import { DEFAULTS, settings, me, remotes, rockets, standings, saveSettings, dev, rules, arr, S } from './state.ts';
+import { isHost, getState, restHost, setState, watchHost } from './online.ts';
+import { DEFAULTS, handheld, settings, me, remotes, rockets, standings, saveSettings, dev, rules, arr, S } from './state.ts';
 import { scene, showArena, fx } from './scene.ts';
 import { toast } from './hud.ts';
 import { el } from './dom.ts';
@@ -18,6 +18,7 @@ import { clearBodies, shotBy } from './bodies.ts';
 import { play } from './sound.ts';
 import { fields } from './rules.ts';
 import { SUITS } from './suits.ts';
+import { keptScore } from './profile.ts';
 
 /** One client runs the match and the bots: the room's host, or this one when offline. */
 export const hosting = () => S.session && (!S.online || isHost());
@@ -83,6 +84,8 @@ let waited = 0;
 
 /** Until then a new host leaves the round and the bots alone: a page that just loaded has not let the others in yet. */
 let settled = 0;
+/** since when this page has followed another host */
+let followed = 0;
 
 /**
  * On becoming the host, carries on with the room's map, round and bots as they stand, before anything overwrites them.
@@ -97,7 +100,8 @@ export function takeOver() {
     S.match = (getState('match') as Match | undefined) ?? S.match;
     // Joining a round that is under way does not start it again
     me.round ||= S.match.n;
-    settled = performance.now() + 1500;
+    if (!followed || performance.now() - followed < 1500) settled = performance.now() + 1500;
+    followed = 0;
     botStates = (getState('bots') as BotState[] | undefined) ?? botStates;
   }
   if (botStates.length) bots.adopt(botStates);
@@ -137,6 +141,7 @@ export function updateBots(dt: number) {
     }
   } else {
     ranBots = false;
+    followed ||= performance.now();
     bots.list = [];
     botStates = (getState('bots') as BotState[] | undefined) ?? [];
   }
@@ -201,10 +206,16 @@ export function tickMatch() {
     if (changed && S.online) setState('match', S.match, true);
   } else {
     S.match = (getState('match') as Match | undefined) ?? S.match;
+    if (me.deployed) watchHost();
   }
   if (before === 'play' && S.match.phase === 'end') play(S.match.win === me.id ? 'win' : 'lose');
   if (S.match.phase === 'play' && S.match.n !== me.round) startRound();
 }
+
+// A phone stops pages it does not show. Computers do not, and before a match the host may be sending the invite link in another app
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && handheld && S.online && [...remotes.values()].some((r) => !r.bot)) restHost();
+});
 
 /** Loads another arena. The host then starts a fresh round in it, unless the room was already playing there. */
 function switchMap(id: string, restart = hosting()) {
@@ -237,7 +248,9 @@ export function startRound() {
   if (hosting()) bots.reset();
   fields.length = 0;
   me.round = S.match.n;
-  me.kills = me.deaths = 0;
+  const kept = keptScore();
+  me.kills = kept?.k ?? 0;
+  me.deaths = kept?.d ?? 0;
   loseSuit(false);
   me.charge = dev ? 100 : 0;
   if (me.deployed) {

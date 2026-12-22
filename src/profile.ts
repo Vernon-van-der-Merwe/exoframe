@@ -1,5 +1,6 @@
 /** A small record of this browser's play: rounds won, kills and suits called. It never leaves the machine. */
 import { SUITS, type SuitId } from './suits.ts';
+import { isHere, roomNow } from './online.ts';
 import { me, restore, S } from './state.ts';
 
 const KEY = 'exoframe-profile';
@@ -38,4 +39,27 @@ export function profileLine() {
   const best = (Object.entries(profile.suits) as [SuitId, number][]).sort((a, b) => b[1] - a[1])[0]?.[0];
   if (best && SUITS[best]) parts.push(`Favourite suit: ${SUITS[best].name}`);
   return parts.join(' · ');
+}
+
+const SCORE = 'exoframe-score';
+
+/** Notes this player's score, for when they leave the room or lose it, and come back within the round. */
+export function keepScore() {
+  if (S.match.phase !== 'play' || me.round !== S.match.n || !(me.kills || me.deaths)) return;
+  try {
+    localStorage.setItem(SCORE, JSON.stringify({ room: roomNow(), id: me.id, n: me.round, left: S.match.left, at: Date.now(), k: me.kills, d: me.deaths }));
+  } catch {
+    // Storage blocked: they start again at zero
+  }
+}
+
+/** The score this player left the running round with, if they did. */
+export function keptScore() {
+  const note = { room: '', id: '', n: 0, left: 0, at: 0, k: 0, d: 0 };
+  restore(SCORE, note);
+  // The clock only runs down, so more time left means another round. Someone still here with that id is another tab
+  if (!S.online || note.room !== roomNow() || note.n !== S.match.n || S.match.left > note.left || Date.now() - note.at > 1800e3 || isHere(note.id)) return;
+  // Those kills are in the record already
+  kills = note.k;
+  return note;
 }

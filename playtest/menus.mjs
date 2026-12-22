@@ -281,6 +281,8 @@ try {
 
   const says = (page, id, what, timeout) => page.waitForFunction(([id, what]) => document.getElementById(id).textContent.includes(what), [id, what], { timeout });
   await test('another version of the game stays out, and says who has to reload', async () => {
+    await r.goto('about:blank');
+    await p.waitForFunction(async () => Object.keys((await import('/src/online.ts')).routes()).length === 1, null, { timeout: 15000 });
     const there = await p.evaluate(async () => Object.keys((await import('/src/online.ts')).routes()).join());
     const come = async (newest) => {
       r.build = 'another';

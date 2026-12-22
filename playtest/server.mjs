@@ -14,7 +14,7 @@ const come = async (room, { id = word(), key = word(), origin = 'http://localhos
   p.ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
     p.mail.push({ ...m, at: performance.now() });
-    if (!Object.keys(m).length) p.ws.send('{}');
+    if (Object.keys(m).join() === 'host') p.ws.send('{}');
   };
   p.ws.onclose = (e) => (p.closed = `${e.code} ${e.reason}`);
   p.ws.onerror = () => {};

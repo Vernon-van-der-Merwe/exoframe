@@ -70,8 +70,8 @@ function keep(into: Values, from: string, [, count, name, value]: Item) {
 export class Person {
   id: string;
   values: Values = new Map();
-  /** room values from someone the server has not named as the host yet */
-  claims: Item[] = [];
+  /** room values from someone the server has not named as the host yet, and when they came */
+  claims: { at: number; item: Item }[] = [];
   onQuit: () => void = () => {};
   link?: Link;
   linked = false;
@@ -83,6 +83,8 @@ export class Person {
   /** the shortest time anything took from them through the server, going by their clock and this one, and when that was worked out */
   lag = Infinity;
   laggedAt = 0;
+  /** when anything last came from them, whichever way */
+  tookAt = performance.now();
   /** when the server lost them, though they may still be there and come back */
   missing = 0;
 
@@ -94,10 +96,11 @@ export class Person {
 
   take(item: Item) {
     const [kind, count, name, value] = item;
+    this.tookAt = performance.now();
     if (kind === 'mine') keep(this.values, this.id, item);
     else if (kind === 'room') {
       if (host === this.id) keep(shared, this.id, item);
-      else this.claims = [...this.claims.filter((c) => c[2] !== name || c[1] > count), item];
+      else this.claims = [...this.claims.filter((c) => c.item[2] !== name || c.item[1] > count), { at: this.tookAt, item }];
       if (host === this.id) entering?.ok();
     } else if (kind === 'say' || kind === 'pass') {
       if (this.seen.has(count)) return;
@@ -360,6 +363,7 @@ interface FromServer {
   left?: boolean;
   from?: string;
   say?: Item[];
+  awake?: boolean;
 }
 
 function hear(m: FromServer) {
@@ -392,7 +396,9 @@ function hear(m: FromServer) {
       order = order.filter((id) => id !== m.out);
     } else part(m.out);
     setHost(m.host!);
-  } else if (heardServer - flushedAt > 1500) {
+  } else {
+    if (m.host && m.host !== host) setHost(m.host);
+    if (!m.awake && heardServer - flushedAt < 1500) return;
     flushedAt = heardServer;
     ws!.send('{}');
   }
@@ -401,7 +407,8 @@ function hear(m: FromServer) {
 function setHost(id: string) {
   host = id;
   const p = people.get(id);
-  for (const item of p?.claims.splice(0) ?? []) p!.take(item);
+  // Older ones are from a host who slept through being replaced
+  for (const c of p?.claims.splice(0) ?? []) if (performance.now() - c.at < 3000) p!.take(c.item);
 }
 
 function meet(id: string) {
@@ -434,9 +441,13 @@ function tellAll(p: Person) {
 }
 
 let timer = 0;
+let tickedAt = 0;
 /** Twice a second: is everyone still there, and is there still a way to each of them? */
 function tick() {
   const now = performance.now();
+  // This page was stopped for a while, and someone else may host by now
+  if (tickedAt && now - tickedAt > 2000 && isHost() && online()) ws!.send(JSON.stringify({ doubt: myId }));
+  tickedAt = now;
   if (retryAt && now > retryAt) {
     retryAt = 0;
     dial(false);
@@ -505,6 +516,31 @@ export async function joinRoom(code: string | undefined, onJoin: (p: Person) => 
 }
 
 export const isHost = () => host === myId;
+
+let doubts = 0;
+let doubtAt = 0;
+/**
+ * To be called often while this page plays and someone else hosts. When nothing comes from them, as from a phone that
+ * went to sleep, the server asks them, and without an answer this page hosts.
+ */
+export function watchHost() {
+  const p = people.get(host);
+  const now = performance.now();
+  if (!p || now - Math.max(p.tookAt, p.link?.heard ?? 0) < 1000) return void (doubts = 0);
+  if (!online() || now < doubtAt) return;
+  // They answer the server, so it is the way between that is broken: no hurry then
+  doubtAt = now + (++doubts > 4 ? 5000 : 650);
+  ws!.send(JSON.stringify({ doubt: host }));
+}
+
+/** This page is about to stop, so someone else should host. */
+export function restHost() {
+  if (isHost() && online()) ws!.send('{"rest":true}');
+}
+
+/** The room's code, and whether someone is in it. */
+export const roomNow = () => room;
+export const isHere = (id: string) => people.has(id);
 
 /** A value of the room, set by the host, or by this page a moment ago. */
 export const getState = (name: string) => shared.get(name)?.value;

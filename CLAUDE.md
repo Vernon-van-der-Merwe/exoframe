@@ -54,6 +54,7 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - Players send straight to each other and use the room server only where that is not possible: it counts every message, and it is far away. `setState` is for the host's values, `setMine` for a player's own. Both reach late joiners, so nothing needs repeating.
 - What goes through the server is sent in bundles, twice a second, and played back in its own time (`BUNDLE` in `online.ts`). Every message there costs allowance, so send nothing new another way.
 - Everyone in a room has the same build: the server turns others away, and the page says who has to reload. The build goes by `src/` and `index.html` as committed (`vite.config.ts`), so after any change to those, friends in an open room have to reload before someone new can join.
+- The host can change at any moment of a match: a phone that sleeps passes it on, and one that goes quiet is replaced in about 2 seconds. What the next host needs has to be in the room values.
 - A message (`send`) can overtake another. Values cannot go back to an older one.
 - `server/room.ts` and `src/online.ts` must fit together: when one changes so that older pages no longer work, deploy the server first.
 - Everything is original. No names, characters, looks, music or levels from existing games or films. No downloaded assets: models, textures and sound are made in code.
@@ -90,6 +91,7 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `node playtest/live.mjs` plays a short match through the live room server, from pages on this computer. It uses some hundreds of the 60,000 messages a day
 - `node playtest/online.mjs [players] [seconds] [clear|rough|server]` measures how late and how much players hear from each other
 - `node playtest/far.mjs [seconds] [people]` has a player whom nobody reaches directly: how many messages that costs in three hours, and how late and evenly they move
+- `node playtest/host.mjs` lets a phone that hosts fall asleep and a computer that hosts stop, and has someone leave and come back with their score
 - `node playtest/cut.mjs` cuts players off from the server and from each other during a match
 
 ## Test links
