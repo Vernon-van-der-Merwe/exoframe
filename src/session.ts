@@ -103,13 +103,27 @@ export function takeOver() {
   if (botStates.length) bots.adopt(botStates);
 }
 
+/**
+ * What this page last picked for the room as its host. Its own messages come back from the room service a moment later,
+ * so reading them there would undo a newer choice.
+ */
+let picked: BotSetup | undefined;
+
+/** Tells the room what to play. The time makes it worth sending again. */
+export function shareSetup(setup = picked) {
+  if (!setup || !S.online || !hosting()) return;
+  picked = { ...setup, host: me.id };
+  setState('setup', { ...picked, t: Date.now() }, true);
+}
+
 /** Keeps the right number of bots in the room and shows the setting to everyone. */
 export function tickBots() {
   const host = hosting();
   if (host) takeOver();
-  const shared = S.online ? (getState('setup') as BotSetup | undefined) : undefined;
+  if (!host) picked = undefined;
+  const shared = S.online ? (picked ?? (getState('setup') as BotSetup | undefined)) : undefined;
   const setup = shared ?? { count: settings.bots, level: settings.level, map: settings.map };
-  if (host && S.online && shared?.host !== me.id) setState('setup', { ...setup, host: me.id }, true);
+  if (host && !picked) shareSetup(setup);
   el.bots.disabled = el.level.disabled = el.map.disabled = !host;
   if (document.activeElement !== el.bots) el.bots.value = String(setup.count);
   if (document.activeElement !== el.level) el.level.value = String(setup.level);
@@ -172,7 +186,7 @@ for (const box of [el.bots, el.level, el.map]) {
     settings.level = Number(el.level.value);
     settings.map = el.map.value;
     saveSettings();
-    if (S.online) setState('setup', { count: settings.bots, level: settings.level, map: settings.map, host: me.id }, true);
+    shareSetup({ count: settings.bots, level: settings.level, map: settings.map });
   });
 }
 

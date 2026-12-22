@@ -4,10 +4,12 @@
  * everything sent comes back to everyone about 0.3 s later, and the host's full copy of the room is also kept for people
  * who join. The real one is slower at times, and sometimes leaves a guest out of those copies; this one never does.
  */
-const DELAY = 150;
 
-/** What the service does. Tests change `mode`: 'up', 'down' (turns everyone away), 'silent' (never answers) or 'quota' (allowance used up). */
-export const service = { mode: 'up', opened: 0 };
+/**
+ * What the service does. Tests change `mode`: 'up', 'down' (turns everyone away), 'silent' (never answers) or 'quota'
+ * (allowance used up). `delay` is the time each way in ms, `hostLate` how much later it says who the host is.
+ */
+export const service = { mode: 'up', opened: 0, delay: 150, hostLate: 0 };
 
 const rooms = new Map();
 
@@ -62,7 +64,7 @@ function connect(ws) {
   if (!room.people.has(id) && room.people.size >= Number(url.searchParams.get('maxPlayersPerRoom') ?? Infinity)) return refuse(4444, 'ROOM_LIMIT_EXCEEDED');
 
   const profile = Object.fromEntries([...url.searchParams].filter(([k]) => k.startsWith('profile_')).map(([k, v]) => [k.slice(8), v]));
-  const later = (to, message) => setTimeout(() => room.people.get(to.id) === to && to.ws.send(JSON.stringify(message)), DELAY);
+  const later = (to, message) => setTimeout(() => room.people.get(to.id) === to && to.ws.send(JSON.stringify(message)), service.delay);
   const everyone = (message) => [...room.people.values()].forEach((to) => later(to, { ...message, t: Date.now() }));
   const me = { id, ws };
   room.people.set(id, me);
@@ -74,7 +76,10 @@ function connect(ws) {
     later(me, room.sync);
   }
   everyone({ joined: id, profile });
-  if (!room.host) everyone({ hostUpdate: (room.host = id) });
+  if (!room.host) {
+    room.host = id;
+    setTimeout(() => everyone({ hostUpdate: room.host }), service.hostLate);
+  }
 
   ws.onMessage((text) => {
     // On its way to the service
@@ -88,7 +93,7 @@ function connect(ws) {
       } else if (message.beat) {
         if (message.syncO && room.sync && message.syncO !== room.sync.o) later(me, room.sync);
       } else everyone({ ...message, id });
-    }, DELAY);
+    }, service.delay);
   });
 
   const gone = () => {

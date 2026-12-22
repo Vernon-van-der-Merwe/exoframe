@@ -5,7 +5,7 @@ import { insertCoin, onDisconnect, onPlayerJoin, myPlayer, RPC, getRoomCode, get
 import { me, type Shared, myShared, arr, vec, remotes, S } from './state.ts';
 import { fx } from './scene.ts';
 import { el } from './dom.ts';
-import { hosting, bots } from './session.ts';
+import { hosting, bots, shareSetup } from './session.ts';
 import { removeFighter, addFighter, renameFighter } from './fighters.ts';
 import { spawnRocket, applyDamage, onBroke, onKill, showSlam } from './combat.ts';
 import { suitFx, dropField } from './skills.ts';
@@ -111,6 +111,8 @@ export async function connect(roomCode?: string) {
   S.online = true;
   setWho(me.name, me.color);
   share();
+  // Until it is known who the host is: a choice made sooner would be lost
+  el.bots.disabled = el.level.disabled = el.map.disabled = true;
   // Thrown out for good. Playroom reloads for most reasons but only shows a notice for some; loading again rejoins, or says why not
   onDisconnect(() => {
     S.online = false;
@@ -156,9 +158,8 @@ export async function connect(roomCode?: string) {
   setInterval(() => {
     tellWho();
     share();
-    const setup = getState('setup');
-    if (!hosting() || !setup) return;
-    setState('setup', { ...setup, t: Date.now() }, true);
+    if (!hosting()) return;
+    shareSetup();
     setState('match', { ...S.match, t: Date.now() }, true);
   }, 2000);
   return code;
