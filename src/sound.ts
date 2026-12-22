@@ -60,7 +60,7 @@ for (const e of ['pointerdown', 'keydown'] as const) addEventListener(e, unlockA
 // A hidden page draws no frames, so nothing would update the sound: pause it instead
 document.addEventListener('visibilitychange', () => {
   const ctx = mixer?.ctx;
-  if (!(ctx instanceof AudioContext)) return;
+  if (!ctx || !(ctx instanceof AudioContext)) return;
   if (document.hidden) ctx.suspend().catch(() => {});
   else unlockAudio();
 });

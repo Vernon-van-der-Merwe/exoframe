@@ -71,15 +71,32 @@ export const bots = new Bots({
 
 export let ranBots = false;
 
-/** On becoming the host, carries on with the last host's bots where they stood, before anything overwrites them. */
-export function takeOverBots() {
-  if (!ranBots && botStates.length) bots.adopt(botStates);
+/** Until then a new host leaves the round and the bots alone: a page that just loaded has not let the others in yet. */
+let settled = 0;
+
+/**
+ * On becoming the host, carries on with the room's map, round and bots as they stand, before anything overwrites them.
+ * A host who reloads the page is made host again at once, before this page has seen any of them.
+ */
+export function takeOver() {
+  if (ranBots) return;
   ranBots = true;
+  if (S.online) {
+    const map = (getState('setup') as BotSetup | undefined)?.map;
+    if (map && map !== current.id) switchMap(map, false);
+    S.match = (getState('match') as Match | undefined) ?? S.match;
+    // Joining a round that is under way does not start it again
+    me.round ||= S.match.n;
+    settled = performance.now() + 1500;
+    botStates = (getState('bots') as BotState[] | undefined) ?? botStates;
+  }
+  if (botStates.length) bots.adopt(botStates);
 }
 
 /** Keeps the right number of bots in the room and shows the setting to everyone. */
 export function tickBots() {
   const host = hosting();
+  if (host) takeOver();
   const shared = S.online ? (getState('setup') as BotSetup | undefined) : undefined;
   const setup = shared ?? { count: settings.bots, level: settings.level, map: settings.map };
   if (host && S.online && shared?.host !== me.id) setState('setup', { ...setup, host: me.id }, true);
@@ -89,10 +106,10 @@ export function tickBots() {
   if (document.activeElement !== el.map) el.map.value = setup.map;
   if (setup.map !== current.id) switchMap(setup.map);
   if (!host) return;
-  takeOverBots();
   const people = [...remotes.values()].filter((r) => !r.bot);
   const playing = me.deployed || people.some((r) => r.shared()?.deployed);
   bots.level = setup.level;
+  if (performance.now() < settled) return;
   bots.setCount(playing ? Math.min(setup.count, 7 - people.length) : 0);
 }
 
@@ -100,7 +117,7 @@ export function tickBots() {
 export function updateBots(dt: number) {
   if (!S.session) return;
   if (hosting()) {
-    takeOverBots();
+    takeOver();
     bots.fighting = S.match.phase !== 'end';
     bots.update(dt);
     botStates = bots.states();
@@ -166,7 +183,7 @@ export function tickMatch() {
   tickBots();
   if (hosting()) {
     const players = standings().filter((r) => r.deployed).map((r) => ({ id: r.id, kills: r.k, ready: r.ready }));
-    const next = stepMatch(S.match, players, dt, rules);
+    const next = t < settled ? S.match : stepMatch(S.match, players, dt, rules);
     const changed = next.phase !== S.match.phase || next.n !== S.match.n || Math.ceil(next.left) !== Math.ceil(S.match.left);
     S.match = next;
     if (changed && S.online) setState('match', S.match, true);
@@ -177,8 +194,8 @@ export function tickMatch() {
   if (S.match.phase === 'play' && S.match.n !== me.round) startRound();
 }
 
-/** Loads another arena and starts a fresh round in it. */
-function switchMap(id: string) {
+/** Loads another arena. The host then starts a fresh round in it, unless the room was already playing there. */
+function switchMap(id: string, restart = hosting()) {
   // A room can ask for a map this page does not have, when someone still has an older version open
   if (!MAPS.some((m) => m.id === id)) return;
   loadMap(id);
@@ -189,7 +206,7 @@ function switchMap(id: string) {
     (r.mesh.material as THREE.Material).dispose();
   }
   fields.length = 0;
-  if (hosting()) {
+  if (restart) {
     S.match = { ...S.match, phase: 'warmup', left: 0 };
     if (S.online) setState('match', S.match, true);
   }
