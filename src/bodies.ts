@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { act, animateAvatar, flinch, moments, recoil } from './animate.ts';
 import { startFall, stepFall, type Fall } from './falls.ts';
+import type { Fx } from './fx.ts';
 import { throwHand } from './hands.ts';
 import { FIGHTERS } from './post.ts';
 import type { Pose, Rig } from './rig.ts';
@@ -79,23 +80,34 @@ export function shotBy(id: string, from: THREE.Vector3, ends: THREE.Vector3[], w
 const tip = new THREE.Vector3();
 const ahead = new THREE.Vector3();
 const turned = new THREE.Quaternion();
-const rigOf = (b: Body) => b.avatar.userData.rig as Rig | undefined;
+const rigOf = (b: Pick<Body, 'avatar'>) => b.avatar.userData.rig as Rig | undefined;
 
-/** Shots start a little ahead of the chest, so the nearest fighter there is the one who fired. */
-fx.gun = (from, single) => {
-  let near: Body | undefined;
+/** The barrel a shot came out of. Shots start a little ahead of the chest, so the nearest fighter there is the one who fired. */
+export function barrelOf(all: Pick<Body, 'avatar' | 'pos' | 'suit'>[], from: THREE.Vector3, single: boolean) {
+  let near: (typeof all)[0] | undefined;
   let best = 3.2;
-  const look = (b: Body) => {
+  for (const b of all) {
     const d = Math.hypot(from.x - b.pos.x, from.z - b.pos.z);
     if (d < best && from.y > b.pos.y && from.y < b.pos.y + HITBOX[b.suit][1]) (best = d), (near = b);
-  };
-  for (const r of remotes.values()) if (!r.dead && r.seen) look(r);
-  if (!me.dead && me.suit !== 'marine') look(mine());
+  }
   const rig = near && rigOf(near);
   if (!near || !rig) return;
   const other = near.suit === 'marine' ? rig.held === 1 : near.suit === 'wraith' && single;
   return { p: rig.bones[other ? 'muzzleB' : 'muzzle'].getWorldPosition(tip).clone(), suit: near.suit };
+}
+fx.gun = (from, single) => {
+  const all: Body[] = [...remotes.values()].filter((r) => !r.dead && r.seen);
+  if (!me.dead && me.suit !== 'marine') all.push(mine());
+  return barrelOf(all, from, single);
 };
+
+/** The flame and smoke of a suit's launcher. */
+export function launcherFires(b: Pick<Body, 'avatar'>, kind: number, on: Fx) {
+  const rig = rigOf(b);
+  if ((kind !== 0 && kind !== 3) || !rig?.bones.muzzleB) return;
+  rig.bones.muzzleB.getWorldPosition(tip);
+  on.launch(tip, ahead.set(0, 0, -1).applyQuaternion(rig.bones.muzzleB.getWorldQuaternion(turned)), PROJ[kind].color, kind ? 0 : 1.7);
+}
 
 /** Someone let a projectile go. */
 export function launched(id: string, kind: number) {
@@ -104,11 +116,7 @@ export function launched(id: string, kind: number) {
   if (kind !== 2) recoil(b.avatar, kind === 1 ? 0.7 : 1.6);
   act(b.avatar, (['siege', 'salvo', 'throw', 'lob'] as Pose[])[kind] ?? 'throw');
   if (id === me.id && kind === 2) throwHand();
-  const rig = rigOf(b);
-  if ((kind === 0 || kind === 3) && rig?.bones.muzzleB) {
-    rig.bones.muzzleB.getWorldPosition(tip);
-    fx.launch(tip, ahead.set(0, 0, -1).applyQuaternion(rig.bones.muzzleB.getWorldQuaternion(turned)), PROJ[kind].color, kind ? 0 : 1.7);
-  }
+  launcherFires(b, kind, fx);
 }
 
 /** Someone set off heavy ground. */
