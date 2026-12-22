@@ -51,7 +51,7 @@ const watcher = () => {
         const q = o.clone().addScaledVector(d, s);
         off = Math.min(off, Math.hypot(Math.max(0, Math.abs(q.x - p.x) - half), Math.max(0, p.y - q.y, q.y - p.y - tall), Math.max(0, Math.abs(q.z - p.z) - half)));
       }
-      seen.at.push({ t: +(show.at - m.t).toFixed(3), view: show.clip.viewAt(show.at), off: +off.toFixed(2), mark: !document.querySelector('#replaymark').hidden });
+      seen.at.push({ t: +(show.at - m.t).toFixed(3), view: show.clip.viewAt(show.at), off: +off.toFixed(2), mark: !document.querySelector('#replaymark').hidden, cloaked: !!show.actors.get(m.killer)?.look.cloaked && show.actors.get(m.killer).holder.visible });
     }
     if (w.stops.length && show.at - m.t >= w.stops[0]) (w.held = w.stops.shift()), (since = performance.now());
   };
@@ -97,7 +97,7 @@ const score = (p) => p.evaluate(() => exo.standings().map((s) => `${s.name === e
 async function duo(site) {
   const [a, b] = await Promise.all([start(), start()]);
   try {
-    await a.goto(`${site.url}?dev&kills=5&seconds=300`);
+    await a.goto(`${site.url}?dev&kills=6&seconds=300`);
     await createRoom(a);
     await b.goto(a.url());
     await ready(b);
@@ -191,6 +191,21 @@ async function duo(site) {
     await until(b, () => exo.me.suit === 'marine');
     await b.keyboard.up('KeyX');
 
+    // Unseen in the fight, and shown as a faint shape in the replay
+    await b.evaluate(() => (exo.me.charge = 100));
+    await b.keyboard.press('Digit3');
+    await until(b, () => exo.me.suitT >= 1);
+    await b.evaluate(() => (exo.me.cdE = 0));
+    await b.keyboard.press('KeyE');
+    pics = pictures(a, 'cloaked', [-1.2]);
+    await shoot(9);
+    await pics;
+    await verify('cloaked', { how: 'shot', weapon: 'Scattergun', wait: 4.2 });
+    check((await last(a)).at.some((f) => f.cloaked), 'cloaked: the killer can be seen in the replay');
+    await b.keyboard.down('KeyX');
+    await until(b, () => exo.me.suit === 'marine');
+    await b.keyboard.up('KeyX');
+
     // Throws at the feet of someone standing still, then looks away
     await place(9, 12);
     pics = pictures(a, 'grenade', [-0.6, -0.1, 0.3]);
@@ -201,7 +216,7 @@ async function duo(site) {
     await b.evaluate(() => (watch.aim = true));
     await verify('with a grenade', { how: 'blast', weapon: 'Frag grenade', view: 'chase', wait: 4.4 });
 
-    // The fifth kill wins the round, and everyone sees it
+    // The sixth kill wins the round, and everyone sees it
     pics = Promise.all([pictures(a, 'winning-victim', [-1, 0.05]), pictures(b, 'winning-winner', [-0.02])]);
     await shoot(12);
     await Promise.all([a, b].map((p) => until(p, () => watch.replay.show?.final)));

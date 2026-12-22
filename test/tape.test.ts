@@ -141,7 +141,7 @@ test('a killing shot is found, and the crosshair is on the victim when it lands'
 });
 
 test('the view stays on the victim when the killer turns away at once', () => {
-  const tape = record({ k: (t) => ({ yaw: t < 2 ? 0 : (t - 2) * 6 }), v: () => ({ z: -20 }) }, 4, once(2, (tp, t) => tp.event('shot', t, 'k', [V(0, Y + 1.5, 0), V(0, Y + 1, -20)], RIFLE)));
+  const tape = record({ k: (t) => ({ x: Math.max(0, t - 2) * 9, yaw: t < 2 ? 0 : (t - 2) * 6 }), v: () => ({ z: -20 }) }, 4, once(2, (tp, t) => tp.event('shot', t, 'k', [V(0, Y + 1.5, 0), V(0, Y + 1, -20)], RIFLE)));
   const clip = new Clip(tape, pickMoment(tape, 'k', 'v', 2), 1.5, 0.5);
   assert.ok(off(clip, 2.5, V(0, Y + 1, -20)).angle < 0.65);
   assert.ok(off(clip, 2.2, V(0, Y + 1, -20)).angle < 0.3);

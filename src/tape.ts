@@ -489,7 +489,7 @@ export class Clip {
   killer = newLook();
   private fixes: { t: number; yaw: number; pitch: number }[] = [];
   private exact: Aim = { yaw: 0, pitch: 0 };
-  /** where the view was at the hit: afterwards it stays about there, so that the fall is seen */
+  /** how far the view was off that spot at the hit. Afterwards it stays on the victim, so that the fall is seen */
   private held?: Aim;
   /** the spot under the crosshair at the hit: a body is narrower than the box around it, so further in than the shot */
   private inside = new THREE.Vector3();
@@ -546,7 +546,10 @@ export class Clip {
         this.cut = m.flight ? m.flight.t0 + 0.1 : m.t - 0.55;
       }
     }
-    if (known && this.aim(m.t, w)) this.held = { yaw: w.yaw, pitch: w.pitch };
+    if (known && this.last === 'killer' && this.aim(m.t, w)) {
+      const a = aimAt(w, this.eye(m.t), this.inside);
+      this.held = { yaw: turn(a.yaw, w.yaw), pitch: w.pitch - a.pitch };
+    }
     if (this.last === 'outside') this.spot.copy(this.vantage());
   }
 
@@ -611,8 +614,11 @@ export class Clip {
     out.yaw += yaw / all + this.exact.yaw * k;
     out.pitch = clamp(out.pitch + pitch / all + this.exact.pitch * k, -1.5, 1.5);
     if (this.held && t > this.m.t) {
-      out.yaw = this.held.yaw + turn(this.held.yaw, out.yaw) * 0.2;
-      out.pitch = lerp(this.held.pitch, out.pitch, 0.2);
+      const a = aimAt(out, this.eye(t), this.inside);
+      const yaw = a.yaw + this.held.yaw;
+      const pitch = a.pitch + this.held.pitch;
+      out.yaw = yaw + turn(yaw, out.yaw) * 0.15;
+      out.pitch = lerp(pitch, out.pitch, 0.15);
     }
     return true;
   }
