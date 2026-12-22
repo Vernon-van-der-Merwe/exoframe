@@ -8,6 +8,9 @@
   <body>
     <canvas id="game"></canvas>
     <div id="hud">
+      <div id="hurt"></div>
+      <div id="hurtdir"></div>
+      <div id="match"></div>
       <div id="crosshair"></div>
       <div id="hitmark"></div>
       <div id="toast"></div>
@@ -32,7 +35,8 @@
         <div id="cards"></div>
       </div>
       <div id="info"></div>
-      <div id="dead">YOU DIED<small>Redeploying…</small></div>
+      <div id="dead">YOU DIED<small id="deadby"></small></div>
+      <div id="results"></div>
     </div>
     <div id="start">
       <h1>EXOFRAME</h1>
@@ -44,7 +48,14 @@
         <li><b>In a suit</b> (third person): hold <b>Space</b> to fly (Kestrel) or hover (Bastion) · <b>Shift</b> afterburner (Kestrel) or dash (Wraith)</li>
         <li>A suit lasts until its armor is gone, then you're back on foot · hold <b>X</b> to scrap it early and get part of the charge back</li>
       </ul>
-      <button id="go">Connecting…</button>
+      <div id="settings">
+        <label>Mouse sensitivity <input id="sens" type="range" min="0.2" max="3" step="0.05" /></label>
+        <label>Volume <input id="vol" type="range" min="0" max="2" step="0.05" /></label>
+      </div>
+      <div id="buttons">
+        <button id="go">Connecting…</button>
+        <button id="invite" hidden>COPY INVITE LINK</button>
+      </div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

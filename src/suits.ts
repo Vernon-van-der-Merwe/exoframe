@@ -122,6 +122,14 @@ export const SUITS: Record<SuitId, SuitDef> = {
   },
 };
 
+/** What shots can hit: half-width and height, matched to each model's bulk. */
+export const HITBOX: Record<SuitId, [number, number]> = {
+  marine: [0.45, 1.85],
+  kestrel: [0.55, 2],
+  bastion: [0.85, 2.2],
+  wraith: [0.5, 1.95],
+};
+
 export interface KitEntry {
   key: string;
   name: string;
@@ -136,10 +144,11 @@ export const KIT_INFO: Record<SuitId, KitEntry[]> = {
     { key: 'E', name: 'Frag grenade', desc: 'Lobbed explosive that goes off on impact. 8s cooldown.' },
     { key: 'Space', name: 'Parkour', desc: 'Double jump, kick off walls, and climb any ledge you run at.' },
     { key: 'Shift / C', name: 'Sprint and slide', desc: 'Sprint, then slide for a burst of speed. Jump out of a slide to keep it.' },
+    { key: 'Passive', name: 'Recover', desc: 'Health comes back after 5 seconds without being hit, in or out of a suit.' },
     { key: '1 / 2 / 3', name: 'Call a suit', desc: 'Available when the charge bar is full. Kills fill it fastest.' },
   ],
   kestrel: [
-    { key: 'Left click', name: 'Pulse repeater', desc: 'Fast, accurate energy rifle. Cannot fire while flying; shooting in the air makes you hover.' },
+    { key: 'Left click', name: 'Pulse repeater', desc: 'Fast, accurate energy rifle. Cannot fire while flying; shooting in the air makes you hover, which burns energy.' },
     { key: 'Right click', name: 'Missile salvo', desc: 'Four unguided missiles with splash damage. Cannot fire while flying. 7s cooldown.' },
     { key: 'E', name: 'Overdrive', desc: 'Unlimited flight energy and extra speed for 4s. 14s cooldown.' },
     { key: 'Space', name: 'Flight', desc: 'Hold in the air to climb. Drains energy, which refills on the ground. Weapons are locked while you fly.' },

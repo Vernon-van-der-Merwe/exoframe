@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { insertCoin, onPlayerJoin, myPlayer, RPC, getRoomCode, type PlayerState } from 'playroomkit';
-import { SUITS, SUIT_ORDER, CALLABLE, KIT_INFO, type SuitId, type Weapon } from './suits';
-import { buildArena, moveAndCollide, rayWorld, rayBox, contact, SPAWNS, GRAVITY } from './world';
+import { insertCoin, onPlayerJoin, myPlayer, RPC, getRoomCode, isHost, getState, setState, type PlayerState } from 'playroomkit';
+import { SUITS, SUIT_ORDER, CALLABLE, KIT_INFO, HITBOX, type SuitId, type Weapon } from './suits';
+import { buildArena, moveAndCollide, rayWorld, rayBox, contact, pickSpawn, GRAVITY } from './world';
+import { DEFAULT_RULES, newMatch, stepMatch, type Match, type Rules } from './match';
 import { buildAvatar, disposeAvatar, setFlames, setGhost, makeShield, makeViewGun } from './models';
 import { Fx } from './fx';
 import './style.css';
@@ -48,9 +49,19 @@ addEventListener('resize', () => {
 
 // ---------------------------------------------------------------- sound
 
+const settings = { sens: 1, vol: 1 };
+try {
+  Object.assign(settings, JSON.parse(localStorage.getItem('exoframe') ?? '{}'));
+} catch {
+  // Storage blocked or unreadable: keep the defaults
+}
+
 let actx: AudioContext | undefined;
-function blip(freq: number, dur: number, type: OscillatorType = 'square', vol = 0.04, slide = 0) {
-  if (!actx) return;
+/** Plays a synth sound. With `at`, it gets quieter the further away that point is. */
+function blip(freq: number, dur: number, type: OscillatorType = 'square', vol = 0.04, slide = 0, at?: THREE.Vector3) {
+  vol *= settings.vol;
+  if (at) vol /= 1 + at.distanceTo(me.pos) / 15;
+  if (!actx || vol <= 0.0001) return;
   const o = actx.createOscillator();
   const g = actx.createGain();
   o.type = type;
@@ -101,9 +112,20 @@ const me = {
   nextShot: 0,
   dead: false,
   respawnAt: 0,
+  /** false until the first Deploy click: not in the arena yet, cannot be hit */
+  deployed: false,
+  /** seconds of spawn protection left; firing ends it */
+  protT: 0,
+  hurtAt: -99,
+  /** round these kills and deaths belong to */
+  round: 0,
+  /** round this player asked a rematch for */
+  ready: 0,
   kills: 0,
   deaths: 0,
 };
+
+let match: Match = newMatch();
 
 interface Remote {
   state: PlayerState;
@@ -119,6 +141,7 @@ interface Remote {
   targetYaw: number;
   dead: boolean;
   seen: boolean;
+  protected: boolean;
 }
 
 interface Drone {
@@ -212,6 +235,14 @@ const el = {
   suits: $('suits'),
   cards: $('cards'),
   dead: $('dead'),
+  deadBy: $('deadby'),
+  match: $('match'),
+  results: $('results'),
+  hurt: $('hurt'),
+  hurtDir: $('hurtdir'),
+  invite: $('invite') as HTMLButtonElement,
+  sens: $('sens') as HTMLInputElement,
+  vol: $('vol') as HTMLInputElement,
 };
 
 CALLABLE.forEach((id, i) => {
@@ -255,7 +286,7 @@ function showInfo(on: boolean) {
 
 /** Flying suits cannot use weapons while their thrusters are firing; drifting or falling in the air is fine. */
 function weaponsLocked() {
-  return SUITS[me.suit].lift > 0 && me.thrusting;
+  return match.phase === 'end' || SUITS[me.suit].lift > 0 && me.thrusting;
 }
 
 let toastTimer = 0;
@@ -286,12 +317,73 @@ function nameOf(id: string) {
   return id === me.id ? me.name : (remotes.get(id)?.name ?? 'Someone');
 }
 
-function drawScore() {
-  const rows = [{ name: me.name, k: me.kills, d: me.deaths, mine: true }];
-  for (const r of remotes.values()) {
-    rows.push({ name: r.name, k: r.state.getState('k') ?? 0, d: r.state.getState('d') ?? 0, mine: false });
+/** What each player shares about their round. */
+interface Shared {
+  n: number;
+  k: number;
+  d: number;
+  ready: number;
+  deployed: boolean;
+}
+
+/** Everyone's numbers for the current round, best first. Numbers left over from an earlier round count as zero. */
+function standings() {
+  const row = (id: string, name: string, s: Shared | undefined, mine: boolean) => ({
+    id,
+    name,
+    mine,
+    k: s && s.n === match.n ? s.k : 0,
+    d: s && s.n === match.n ? s.d : 0,
+    ready: !!s && s.ready === match.n,
+    deployed: !!s?.deployed,
+  });
+  const rows = [row(me.id, me.name, myShared(), true)];
+  for (const [id, r] of remotes) rows.push(row(id, r.name, r.state.getState('p') as Shared | undefined, false));
+  return rows.sort((a, b) => b.k - a.k);
+}
+
+function myShared(): Shared {
+  return { n: me.round, k: me.kills, d: me.deaths, ready: me.ready, deployed: me.deployed };
+}
+
+function drawMatch() {
+  const small = (big: string, text: string) => el.match.replaceChildren(document.createTextNode(big), span(text));
+  if (match.phase === 'play') {
+    const s = Math.ceil(match.left);
+    if (s > 0) small(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, `FIRST TO ${rules.kills}`);
+    else small('NEXT KILL WINS', 'TIED AT TIME UP');
+  } else if (match.phase === 'warmup') {
+    small('WARM-UP', online ? 'the match starts when a second player deploys' : 'solo practice');
+  } else {
+    el.match.replaceChildren();
   }
-  rows.sort((a, b) => b.k - a.k);
+
+  el.results.classList.toggle('on', match.phase === 'end');
+  if (match.phase !== 'end') return;
+  el.toast.classList.remove('on');
+  const rows = standings();
+  const title = document.createElement('h2');
+  title.textContent = match.win === me.id ? 'YOU WIN' : `${nameOf(match.win)} WINS`;
+  const line = (cls: string, ...cells: string[]) => {
+    const d = document.createElement('div');
+    d.className = 'line ' + cls;
+    d.append(...cells.map(span));
+    return d;
+  };
+  const inGame = rows.filter((r) => r.deployed);
+  const foot = document.createElement('p');
+  const mine = me.ready === match.n ? 'Waiting for the others' : 'Press R for a rematch';
+  foot.textContent = `${mine} · ${inGame.filter((r) => r.ready).length}/${inGame.length} ready · next round in ${Math.ceil(match.left)}s`;
+  el.results.replaceChildren(
+    title,
+    line('head', 'PILOT', 'K / D', 'ROUNDS WON'),
+    ...inGame.map((r) => line(r.mine ? 'me' : '', r.name, `${r.k} / ${r.d}`, String(match.wins[r.id] ?? 0))),
+    foot,
+  );
+}
+
+function drawScore() {
+  const rows = standings();
   el.score.replaceChildren();
   const head = document.createElement('div');
   head.className = 'row head';
@@ -335,7 +427,12 @@ function drawHud() {
       : `SUIT CHARGE ${Math.floor(me.charge)}% · kills charge it fastest`;
   el.suits.classList.toggle('ready', !suited && me.charge >= 100);
   el.suits.classList.toggle('suited', suited);
-  el.dead.classList.toggle('on', me.dead);
+  el.dead.classList.toggle('on', me.dead && me.deployed && match.phase !== 'end');
+  // Red edges flash on each hit and stay faintly on at low health
+  const since = now - me.hurtAt;
+  const low = me.dead ? 0 : Math.max(0, 0.5 - me.hp / 100);
+  el.hurt.style.opacity = String(Math.max(low, 0.75 * (1 - since / 0.4)));
+  el.hurtDir.style.opacity = String(Math.max(0, 1 - since / 0.9));
   el.cross.classList.toggle('locked', weaponsLocked());
 }
 
@@ -360,6 +457,10 @@ addEventListener('keydown', (e) => {
   if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') dashPressed = true;
   if (e.code === 'KeyC') slidePressed = true;
   if (e.code === 'KeyE') abilityPressed = true;
+  if (e.code === 'KeyR' && match.phase === 'end') {
+    me.ready = match.n;
+    share();
+  }
   if (e.code === 'F1') showInfo(true);
   const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
   if (n >= 0 && locked) callSuit(CALLABLE[n]);
@@ -386,13 +487,19 @@ addEventListener('mouseup', (e) => {
 addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('mousemove', (e) => {
   if (!locked) return;
-  const sens = me.ads ? 0.0012 : 0.0022;
+  const sens = (me.ads ? 0.0012 : 0.0022) * settings.sens;
   me.yaw -= e.movementX * sens;
   me.pitch = Math.max(-1.45, Math.min(1.45, me.pitch - e.movementY * sens));
 });
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas;
   el.start.classList.toggle('hidden', locked);
+  if (locked && !me.deployed) {
+    me.deployed = true;
+    el.go.textContent = 'RESUME';
+    respawn();
+    share();
+  }
   if (!locked) {
     showInfo(false);
     firing = false;
@@ -404,11 +511,77 @@ el.go.addEventListener('click', () => {
   actx ??= new AudioContext();
   canvas.requestPointerLock();
 });
+el.invite.addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(location.href);
+    el.invite.textContent = 'LINK COPIED';
+  } catch {
+    el.invite.textContent = 'COPY THE ADDRESS BAR INSTEAD';
+  }
+  setTimeout(() => (el.invite.textContent = 'COPY INVITE LINK'), 2500);
+});
+for (const key of ['sens', 'vol'] as const) {
+  el[key].value = String(settings[key]);
+  el[key].addEventListener('input', () => {
+    settings[key] = Number(el[key].value);
+    try {
+      localStorage.setItem('exoframe', JSON.stringify(settings));
+    } catch {
+      // Storage blocked: the setting still applies until the page closes
+    }
+  });
+}
 
 // ---------------------------------------------------------------- net
 
 function send(name: string, data: unknown) {
   if (online) RPC.call(name, data, RPC.Mode.OTHERS).catch(() => {});
+}
+
+/** Shares this player's round numbers with the room. */
+function share() {
+  if (online) myPlayer().setState('p', myShared(), true);
+}
+
+// ?dev also allows a shorter match, for example ?dev&kills=2&seconds=60
+const query = new URLSearchParams(location.search);
+const dev = query.has('dev');
+const rules: Rules = {
+  ...DEFAULT_RULES,
+  ...(dev && Number(query.get('kills')) > 0 ? { kills: Number(query.get('kills')) } : {}),
+  ...(dev && Number(query.get('seconds')) > 0 ? { seconds: Number(query.get('seconds')) } : {}),
+};
+
+let lastTick = performance.now();
+/** The host runs the match and shares it; everyone else follows. Runs on a timer so it survives a hidden tab. */
+function tickMatch() {
+  const t = performance.now();
+  const dt = (t - lastTick) / 1000;
+  lastTick = t;
+  if (!online) return;
+  if (isHost()) {
+    const players = standings().filter((r) => r.deployed).map((r) => ({ id: r.id, kills: r.k, ready: r.ready }));
+    const next = stepMatch(match, players, dt, rules);
+    const changed = next.phase !== match.phase || next.n !== match.n || Math.ceil(next.left) !== Math.ceil(match.left);
+    match = next;
+    if (changed) setState('match', match, true);
+  } else {
+    match = (getState('match') as Match | undefined) ?? match;
+  }
+  if (match.phase === 'play' && match.n !== me.round) startRound();
+}
+
+function startRound() {
+  me.round = match.n;
+  me.kills = me.deaths = 0;
+  loseSuit(false);
+  me.charge = dev ? 100 : 0;
+  if (me.deployed) {
+    respawn();
+    toast(`ROUND ${match.n} · FIRST TO ${rules.kills}`);
+    blip(440, 0.4, 'triangle', 0.07, 440);
+  }
+  share();
 }
 
 const arr = (v: THREE.Vector3) => [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)];
@@ -438,6 +611,7 @@ function addRemote(state: PlayerState) {
     targetYaw: 0,
     dead: true,
     seen: false,
+    protected: false,
   });
   state.onQuit(() => {
     const r = remotes.get(state.id);
@@ -460,6 +634,8 @@ async function connect() {
     me.color = profile.color?.hex ?? me.color;
     myAvatar = swapAvatar(myHolder, myAvatar, me.suit, me.color);
     online = true;
+    el.invite.hidden = false;
+    share();
 
     onPlayerJoin((p) => {
       if (p.id !== me.id) addRemote(p);
@@ -468,7 +644,7 @@ async function connect() {
     RPC.register('shot', async (d: { o: number[]; e: number[][]; c: number }) => {
       const o = vec(d.o);
       for (const e of d.e) fx.tracer(o, vec(e), d.c);
-      blip(300, 0.05, 'square', 0.012, -150);
+      blip(300, 0.05, 'square', 0.03, -150, o);
     });
     RPC.register('rocket', async (d: { o: number[]; d: number[]; k?: number }, sender) => {
       spawnRocket(vec(d.o), vec(d.d), false, sender.id, d.k ?? 0);
@@ -501,7 +677,7 @@ interface Hit {
 }
 
 function dronesActive() {
-  return remotes.size === 0;
+  return match.phase === 'warmup';
 }
 
 /** Nearest thing along a ray: arena, other players, drones and (optionally) the local player. */
@@ -515,7 +691,8 @@ function castRay(o: THREE.Vector3, d: THREE.Vector3, max: number, skipId?: strin
   for (const [id, r] of remotes) {
     if (r.dead || !r.seen || id === skipId) continue;
     const p = r.pos;
-    const t = rayBox(o, d, p.x - 0.5, p.y, p.z - 0.5, p.x + 0.5, p.y + 1.95, p.z + 0.5);
+    const [w2, h] = HITBOX[r.suit];
+    const t = rayBox(o, d, p.x - w2, p.y, p.z - w2, p.x + w2, p.y + h, p.z + w2);
     if (t < hit.t) {
       hit.t = t;
       hit.kind = 'player';
@@ -536,7 +713,8 @@ function castRay(o: THREE.Vector3, d: THREE.Vector3, max: number, skipId?: strin
   }
   if (includeMe && !me.dead) {
     const p = me.pos;
-    const t = rayBox(o, d, p.x - 0.5, p.y, p.z - 0.5, p.x + 0.5, p.y + 1.95, p.z + 0.5);
+    const [w2, h] = HITBOX[me.suit];
+    const t = rayBox(o, d, p.x - w2, p.y, p.z - w2, p.x + w2, p.y + h, p.z + w2);
     if (t < hit.t) {
       hit.t = t;
       hit.kind = 'me';
@@ -550,6 +728,7 @@ function addCharge(amount: number) {
 }
 
 function damagePlayer(id: string, dmg: number) {
+  if (match.phase === 'end' || remotes.get(id)?.protected) return;
   send('hit', { t: id, d: dmg });
   hitmarker();
   addCharge(dmg * 0.15);
@@ -609,6 +788,7 @@ function takeAim(): THREE.Vector3 {
 }
 
 function fire(w: Weapon, spreadMul = 1) {
+  me.protT = 0;
   const base = takeAim();
   const spread = w.spread * spreadMul;
   const ends: number[][] = [];
@@ -634,6 +814,7 @@ function fire(w: Weapon, spreadMul = 1) {
 
 /** Fires an explosive projectile of the given kind at the crosshair. */
 function launch(kind: number, spread = 0) {
+  me.protT = 0;
   const d = takeAim();
   if (spread) {
     d.x += (Math.random() - 0.5) * 2 * spread;
@@ -664,7 +845,7 @@ function explode(p: THREE.Vector3, mine: boolean, kind: number) {
   const P = PROJ[kind] ?? PROJ[0];
   const radius = P.splash;
   fx.burst(p, 0xffa040, radius);
-  blip(90, 0.3 + radius * 0.03, 'sawtooth', 0.07, -55);
+  blip(90, 0.3 + radius * 0.03, 'sawtooth', 0.09, -55, p);
   if (!mine) return;
   const falloff = (dist: number) => Math.round(P.damage * (1 - 0.6 * (dist / radius)));
   for (const [id, r] of remotes) {
@@ -802,7 +983,7 @@ function loseSuit(announce: boolean) {
   me.charge = 0;
   me.fortT = me.cloakT = me.overT = me.salvo = 0;
   me.cd2 = 0;
-  me.cdE = Math.max(me.cdE, 0);
+  me.cdE = 0;
   myAvatar = swapAvatar(myHolder, myAvatar, 'marine', me.color);
   ghost = false;
   if (announce) {
@@ -814,7 +995,17 @@ function loseSuit(announce: boolean) {
 }
 
 function applyDamage(dmg: number, from: string) {
-  if (me.dead) return;
+  if (me.dead || me.protT > 0 || match.phase === 'end') return;
+  me.hurtAt = now;
+  blip(130, 0.12, 'sawtooth', 0.07, -70);
+  const src = remotes.get(from);
+  el.hurtDir.style.visibility = src ? 'visible' : 'hidden';
+  if (src) {
+    tmp.subVectors(src.pos, me.pos);
+    const ahead = -Math.sin(me.yaw) * tmp.x - Math.cos(me.yaw) * tmp.z;
+    const side = Math.cos(me.yaw) * tmp.x - Math.sin(me.yaw) * tmp.z;
+    el.hurtDir.style.transform = `rotate(${Math.atan2(side, ahead)}rad)`;
+  }
   if (me.fortT > 0) dmg = Math.round(dmg * 0.4);
   if (me.suit !== 'marine') {
     me.armor -= dmg;
@@ -830,9 +1021,13 @@ function die(from: string) {
   me.hp = 0;
   me.deaths++;
   me.respawnAt = now + 3;
+  const killer = remotes.get(from);
+  el.deadBy.textContent = killer
+    ? `${killer.name} got you${killer.suit === 'marine' ? ' on foot' : ` in the ${SUITS[killer.suit].name}`} · redeploying…`
+    : 'That one was on you · redeploying…';
   loseSuit(false);
   fx.burst(tmp.copy(me.pos).setY(me.pos.y + 1), 0xff4d4d, 2.5);
-  if (online) myPlayer().setState('d', me.deaths, true);
+  share();
   send('kill', { k: from, v: me.id });
   onKill(from, me.id);
 }
@@ -842,18 +1037,21 @@ function onKill(killer: string, victim: string) {
   if (killer === me.id && victim !== me.id) {
     me.kills++;
     addCharge(35);
-    if (online) myPlayer().setState('k', me.kills, true);
+    share();
+    toast(`YOU GOT ${nameOf(victim)}`);
     blip(660, 0.25, 'triangle', 0.07, 500);
   }
 }
 
 function respawn() {
-  const [x, z] = SPAWNS[Math.floor(Math.random() * SPAWNS.length)];
+  const enemies = [...remotes.values()].filter((r) => r.seen && !r.dead).map((r) => r.pos);
+  const [x, z] = pickSpawn(enemies);
   me.pos.set(x, 0, z);
   me.vel.set(0, 0, 0);
   me.yaw = Math.atan2(x, z);
   me.pitch = 0;
   me.hp = 100;
+  me.protT = 2;
   me.dead = false;
 }
 
@@ -881,6 +1079,9 @@ function updateMe(dt: number) {
     if (now >= me.respawnAt) respawn();
     return;
   }
+
+  me.protT -= dt;
+  if (now - me.hurtAt > 5) me.hp = Math.min(100, me.hp + 15 * dt);
 
   const f = locked ? (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0) : 0;
   const s = locked ? (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0) : 0;
@@ -947,7 +1148,11 @@ function updateMe(dt: number) {
       me.energy -= def.liftCost * dt;
       me.thrusting = true;
     }
-    if (me.suit === 'kestrel' && firing && !me.grounded && !me.thrusting && me.vel.y < -1.5) me.vel.y = -1.5;
+    // Shooting in mid-air hovers, paid for with flight energy so the Kestrel has to land eventually
+    if (me.suit === 'kestrel' && firing && !me.grounded && !me.thrusting && me.vel.y < -1.5 && me.energy > 0) {
+      me.vel.y = -1.5;
+      me.energy -= 14 * dt;
+    }
     // Suits with thrusters fall gently
     if (def.lift && me.vel.y < -9) me.vel.y = -9;
 
@@ -987,7 +1192,8 @@ function updateMe(dt: number) {
     }
   }
 
-  if (!me.thrusting) me.energy += (me.grounded ? def.regen : def.regen * 0.3) * dt;
+  if (me.grounded) me.energy += me.thrusting ? 0 : def.regen * dt;
+  else if (!me.thrusting && !(def.lift && firing)) me.energy += def.regen * (def.lift ? 0.12 : 0.3) * dt;
   me.energy = me.overT > 0 ? 100 : Math.max(0, Math.min(100, me.energy));
   if (isMarine) me.charge = Math.min(100, me.charge + (100 / 100) * dt);
 }
@@ -1072,6 +1278,7 @@ function updateRemotes(dt: number) {
     // Cloaked players (flag 8) are not drawn at all
     r.holder.visible = !r.dead && (s[6] & 8) === 0;
     r.shield.visible = (s[6] & 4) === 4;
+    r.protected = (s[6] & 16) === 16;
     r.holder.position.copy(r.pos);
     r.avatar.rotation.y = r.yaw;
     setFlames(r.avatar, (s[6] & 2) === 2, now);
@@ -1102,6 +1309,7 @@ function sync() {
   if (now - lastScore > 0.5) {
     lastScore = now;
     drawScore();
+    drawMatch();
   }
   if (!online || now - lastSend < 0.05) return;
   lastSend = now;
@@ -1112,7 +1320,7 @@ function sync() {
       +me.yaw.toFixed(2),
       +me.pitch.toFixed(2),
       SUIT_ORDER.indexOf(me.suit),
-      (me.dead ? 1 : 0) | (me.thrusting ? 2 : 0) | (me.fortT > 0 ? 4 : 0) | (me.cloakT > 0 ? 8 : 0),
+      (me.dead ? 1 : 0) | (me.thrusting ? 2 : 0) | (me.fortT > 0 || me.protT > 0 ? 4 : 0) | (me.cloakT > 0 ? 8 : 0) | (me.protT > 0 ? 16 : 0),
     ],
     false,
   );
@@ -1145,9 +1353,16 @@ function frame(t: number) {
 }
 
 // Testing shortcut: add ?dev to the address to start with a full suit charge
-if (location.search.includes("dev")) me.charge = 100;
+if (dev) {
+  me.charge = 100;
+  Object.assign(window, { exo: { me, remotes, standings, applyDamage, match: () => match } });
+}
 el.go.disabled = true;
 el.start.classList.add("hidden");
+// Pick a spot to look out from, but stay out of play until Deploy
 respawn();
+me.dead = true;
+me.respawnAt = Infinity;
 requestAnimationFrame(frame);
+setInterval(tickMatch, 250);
 connect();

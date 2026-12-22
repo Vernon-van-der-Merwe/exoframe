@@ -121,6 +121,14 @@ export const SPAWNS: [number, number][] = [
   [14, 38],
 ];
 
+/** A random pick among the three spawn points furthest from any enemy. */
+export function pickSpawn(enemies: THREE.Vector3[]): [number, number] {
+  if (!enemies.length) return SPAWNS[Math.floor(Math.random() * SPAWNS.length)];
+  const nearest = ([x, z]: [number, number]) => Math.min(...enemies.map((e) => Math.hypot(e.x - x, e.z - z)));
+  const best = [...SPAWNS].sort((a, b) => nearest(b) - nearest(a));
+  return best[Math.floor(Math.random() * 3)];
+}
+
 export function buildArena(scene: THREE.Scene) {
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(W, W),
@@ -191,6 +199,16 @@ export function moveAndCollide(p: THREE.Vector3, v: THREE.Vector3, dt: number): 
       p.z = v.z > 0 ? b.min.z - PR - EPS : b.max.z + PR + EPS;
       v.z = 0;
     }
+  }
+  // The arena edge carries on above the walls, so flying suits cannot leave
+  const edge = ARENA - PR;
+  if (Math.abs(p.x) > edge) {
+    p.x = Math.sign(p.x) * edge;
+    v.x = 0;
+  }
+  if (Math.abs(p.z) > edge) {
+    p.z = Math.sign(p.z) * edge;
+    v.z = 0;
   }
   let grounded = false;
   p.y += v.y * dt;
