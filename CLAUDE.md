@@ -72,7 +72,7 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `?dev` opens the main menu, `?dev&offline` the solo setup. Leaving a game reloads the page
 - `node playtest/maps.mjs [solo|room]` switches arenas before and during a round, with a guest and a late joiner
 - `node playtest/look.mjs map folder [x,y,z,yaw,pitch ...]` takes pictures of an empty arena from above and at eye height
-- `node playtest/gallery.mjs folder [group,group ...]` takes the same pictures of everything every time, for comparing the look before and after; `node playtest/spot.mjs folder [tower|kiln]` shows how well every fighter stands out at 5, 30 and 70 m; `node playtest/steps.mjs folder [tower|kiln]` one scene on several graphics steps and on a phone
+- `node playtest/gallery.mjs folder [group,group ...]` takes the same pictures of everything every time, for comparing the look before and after; `node playtest/spot.mjs folder [tower|kiln]` shows how well every fighter stands out at 5, 30 and 70 m; `node playtest/steps.mjs folder [tower|kiln]` one scene on several graphics steps and on a phone; `node playtest/cloak.mjs folder [tower|kiln]` how much of a cloaked Wraith others see, and the red light on every suit's back
 - `node playtest/soundfight.mjs` measures a real fight, `sound.mjs [folder]` and `soundpage.mjs` every sound. Listen with `npx vite --open /playtest/sounds.html`
 - `node playtest/pads.mjs [map] [folder]` rides every launch pad of an arena and flies the Kestrel over it
 - `node playtest/flow.mjs [map] [runs]` lets thousands of pretend people and suits loose on an arena, without a browser, and counts what stops them
