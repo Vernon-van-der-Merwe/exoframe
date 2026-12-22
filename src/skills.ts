@@ -12,7 +12,7 @@ import { weighed } from './bodies.ts';
 import { play } from './sound.ts';
 import { note } from './replay.ts';
 import { settle, suitUp } from './body.ts';
-import { rearm, stopReload } from './ammo.ts';
+import { EARLY, rearm, refill, stopReload } from './ammo.ts';
 import { fitNear } from './world.ts';
 import { mechOutside } from './nav.ts';
 import { addField, groundBelow, heavyAt, scrapped, tickFields } from './rules.ts';
@@ -26,6 +26,8 @@ export function dropField(p: THREE.Vector3, owner: string, at?: THREE.Vector3) {
 }
 
 let wasHeavy = false;
+let altAsk = 0;
+let abilityAsk = 0;
 
 /** Secondary fire (right mouse) and ability (E), per suit. */
 export function updateSkills(dt: number) {
@@ -43,7 +45,10 @@ export function updateSkills(dt: number) {
   const active = S.locked && !me.dead;
   me.ads = active && (me.suit === 'marine' || me.suitT < GAUNTLETS) && input.altHeld;
 
-  if (active && input.altPressed && me.cd2 <= 0 && me.suitT >= 1 && def.secondary.cd > 0 && !weaponsLocked()) {
+  if (active && input.altPressed) altAsk = S.now + EARLY;
+  if (active && input.abilityPressed) abilityAsk = S.now + EARLY;
+  if (active && S.now < altAsk && me.cd2 <= 0 && me.suitT >= 1 && def.secondary.cd > 0 && !weaponsLocked()) {
+    altAsk = 0;
     me.cd2 = def.secondary.cd;
     stopReload(me);
     if (me.suit === 'kestrel') {
@@ -58,7 +63,8 @@ export function updateSkills(dt: number) {
       launch(3);
     }
   }
-  if (active && input.abilityPressed && me.cdE <= 0 && me.suitT >= 1) {
+  if (active && S.now < abilityAsk && me.cdE <= 0 && me.suitT >= 1) {
+    abilityAsk = 0;
     me.cdE = def.ability.cd;
     if (me.suit !== 'marine') play('ability', { kind: me.suit });
     if (me.suit === 'marine') {
@@ -68,6 +74,7 @@ export function updateSkills(dt: number) {
     } else if (me.suit === 'kestrel') {
       me.overT = 4;
       me.energy = 100;
+      refill(me);
     } else if (me.suit === 'bastion') {
       me.fortT = 4;
     } else if (me.suit === 'wraith') {

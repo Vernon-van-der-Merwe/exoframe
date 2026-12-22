@@ -28,6 +28,10 @@ export const input = {
 /** Held keys, by their usual code: with jump moved to F, holding F puts 'Space' in here. */
 export const keys = new Set<string>();
 
+/** Keys that are really down, also while a menu is up, so that running on after a pause needs no second press. */
+const down = new Set<string>();
+const RUNNING = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft'];
+
 /** Keys the player can change, by their usual code. */
 export const ACTIONS: [code: string, label: string][] = [
   ['KeyW', 'Forward'],
@@ -82,14 +86,15 @@ function meaning(code: string) {
 }
 
 addEventListener('keydown', (e) => {
+  if (e.isTrusted) down.add(e.code);
   // Leave typing alone while a menu is up
   if (!S.locked) return;
   // With the mouse captured, the browser itself takes Escape
   if (e.code === 'Escape' && !captured()) return control(false);
   const code = meaning(e.code);
   if (e.code === 'Tab' || (ACTIONS.some(([a]) => a === code) && !e.ctrlKey && !e.metaKey)) e.preventDefault();
-  if (e.repeat) return;
   keys.add(code);
+  if (e.repeat) return;
   if (code === 'Space') input.jumpPressed = true;
   if (code === 'KeyC') input.burstPressed = true;
   if (code === 'KeyE') input.abilityPressed = true;
@@ -105,6 +110,7 @@ addEventListener('keydown', (e) => {
 });
 
 addEventListener('keyup', (e) => {
+  down.delete(e.code);
   const code = meaning(e.code);
   keys.delete(code);
   if (code === 'F1') showInfo(false);
@@ -112,6 +118,7 @@ addEventListener('keyup', (e) => {
 
 addEventListener('blur', () => {
   keys.clear();
+  down.clear();
   input.firing = false;
 });
 
@@ -145,7 +152,10 @@ export const captured = () => document.pointerLockElement === canvas;
 /** Gives the player control, or takes it away, which opens the pause menu. */
 export function control(on: boolean) {
   S.locked = on;
-  if (on) return enterArena();
+  if (on) {
+    for (const code of down) if (RUNNING.includes(meaning(code))) keys.add(meaning(code));
+    return enterArena();
+  }
   showInfo(false);
   input.firing = false;
   input.altHeld = false;

@@ -8,6 +8,10 @@ export const el = {
   // in the game
   hit: $('hitmark'),
   toast: $('toast'),
+  tip: $('tip'),
+  foe: $('foe'),
+  foeName: $('foename'),
+  foeArmor: $('foearmor'),
   room: $('room'),
   score: $('score'),
   feed: $('feed'),
@@ -21,6 +25,7 @@ export const el = {
   other: $('other'),
   reload: $('reload'),
   low: $('low'),
+  fuel: $('fuel'),
   armor: $('armor'),
   hp: $('hp'),
   energy: $('energy'),

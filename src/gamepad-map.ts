@@ -110,6 +110,12 @@ export function readPad(pad: RawPad, seen: Seen, android: boolean, swap: boolean
   return { buttons, left: [axis(0), axis(1)], right };
 }
 
+/** A stick for running: a little short of its edge still means flat out, since a worn one never quite gets there and going slower costs speed. */
+export function runStick(at: [number, number]): [x: number, y: number, far: number] {
+  const [x, y, far] = trim(at, 0.16);
+  return far > 0.82 ? [x / far, y / far, 1] : [x, y, far];
+}
+
 /** A stick without its slack middle and its last bit of travel: how far it is pushed, 0 to 1, in the same direction. */
 export function trim([x, y]: [number, number], dead: number, bend = 1): [x: number, y: number, far: number] {
   const far = Math.hypot(x, y);

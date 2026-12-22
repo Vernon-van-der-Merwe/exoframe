@@ -151,7 +151,7 @@ const BUTTONS: Button[] = [
     on: () => aiming,
   },
   { id: 'jump', label: () => (inAir() ? 'Rise' : 'Jump'), show: alive, down: () => (input.jumpPressed = true), key: 'Space' },
-  { id: 'burst', label: () => (onFoot() ? 'Slide' : 'Dash'), show: alive, down: () => (input.burstPressed = true) },
+  { id: 'burst', label: () => (onFoot() ? 'Slide' : 'Dash'), show: alive, down: () => (input.burstPressed = true), key: 'KeyC' },
   { id: 'ability', label: () => SUITS[me.suit].ability.name, show: () => alive() && me.suitT >= 1, down: () => (input.abilityPressed = true), wait: () => me.cdE },
   { id: 'reload', label: () => 'Reload', show: () => alive() && me.suitT >= 1 && me.reloadT >= 1 && roundsIn(me) < gunOf(me).mag, down: () => (input.reloadPressed = true) },
   { id: 'swap', label: () => (me.held ? SUITS.marine.weapon.name : PIERCER.name), show: () => alive() && onFoot(), down: () => (input.swapPressed = true) },
