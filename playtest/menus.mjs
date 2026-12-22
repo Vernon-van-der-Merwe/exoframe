@@ -49,11 +49,11 @@ try {
     await p.keyboard.press('ArrowRight');
     await p.focus('#fov');
     await p.keyboard.press('End');
-    await p.focus('#quality');
-    await p.keyboard.press('ArrowLeft');
+    await p.focus('#graphics');
+    await p.keyboard.press('ArrowRight');
     await shot('settings-video');
     const saved = await p.evaluate(() => JSON.parse(localStorage.exoframe));
-    assert.deepEqual([saved.fov, saved.quality, saved.keys], [105, 'low', { KeyE: 'KeyG' }]);
+    assert.deepEqual([saved.fov, saved.graphics, saved.keys], [105, 'low', { KeyE: 'KeyG' }]);
     await press('reset');
     assert.equal(await p.evaluate(() => JSON.parse(localStorage.exoframe).fov), 82);
     await p.keyboard.press('Escape');

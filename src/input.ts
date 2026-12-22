@@ -133,6 +133,12 @@ document.addEventListener('pointerlockchange', () => {
   openPause();
 });
 
+/**
+ * Ask for the mouse's own movement, without the speed-up the system adds for pointing. Not every system can,
+ * and in Firefox on Windows it makes fast mice jump (bug 2055058).
+ */
+let raw = !navigator.userAgent.includes('Firefox');
+
 function askForMouse() {
   return new Promise<boolean>((done) => {
     const settle = () => {
@@ -145,7 +151,10 @@ function askForMouse() {
     document.addEventListener('pointerlockchange', settle);
     document.addEventListener('pointerlockerror', settle);
     // Some browsers answer with a promise, others only with the events
-    Promise.resolve(canvas.requestPointerLock()).catch(settle);
+    Promise.resolve(canvas.requestPointerLock(raw ? { unadjustedMovement: true } : undefined)).catch((e) => {
+      if (e?.name === 'NotSupportedError') raw = false;
+      settle();
+    });
   });
 }
 
