@@ -100,7 +100,10 @@ export function choose(name: SoundName, kind?: string | number, mine = true): [i
       return [`jump:${Math.min(1, size)}`, size === 2 ? 0.75 : 1];
     case 'land':
       return [`land:${size}`, 1];
+    case 'hit':
+      return [kind ? 'hit:back' : 'hit', 1];
     case 'hurt':
+      if (kind) return ['hurt:back', 1];
       return [me.suit === 'marine' ? 'hurt:body' : 'hurt:suit', size === 2 ? 0.8 : 1];
     case 'death':
       return [mine ? 'death:me' : 'death:other', 1];

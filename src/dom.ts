@@ -40,6 +40,7 @@ export const el = {
   results: $('results'),
   hurt: $('hurt'),
   hurtDir: $('hurtdir'),
+  backHit: $('backhit'),
 
   // menus
   menu: $('menu'),

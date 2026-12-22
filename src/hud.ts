@@ -2,7 +2,7 @@
 import { SUITS, CALLABLE, KIT_INFO, PIERCER } from './suits.ts';
 import { inCore } from './world.ts';
 import { me, nameOf, standings, rules, S } from './state.ts';
-import { weaponsLocked, coreContested } from './combat.ts';
+import { weaponsLocked, coreContested, enemySuits } from './combat.ts';
 import { gunOf, lastRounds, roundsIn } from './ammo.ts';
 import { play } from './sound.ts';
 import { el } from './dom.ts';
@@ -64,11 +64,26 @@ export function toast(text: string) {
 
 export let hitTimer = 0;
 
-export function hitmarker() {
+/** `back` marks a hit on a suit's weak spot. */
+export function hitmarker(back = false) {
+  el.hit.classList.toggle('back', back);
   el.hit.classList.add('on');
   clearTimeout(hitTimer);
-  hitTimer = window.setTimeout(() => el.hit.classList.remove('on'), 60);
-  play('hit');
+  hitTimer = window.setTimeout(() => el.hit.classList.remove('on'), back ? 220 : 60);
+  play('hit', back ? { kind: 'back' } : {});
+}
+
+let backTimer = 0;
+/** This player's suit was hit from behind. */
+export function warnBack() {
+  el.backHit.classList.add('on');
+  el.hurtDir.classList.add('back');
+  clearTimeout(backTimer);
+  backTimer = window.setTimeout(() => {
+    el.backHit.classList.remove('on');
+    el.hurtDir.classList.remove('back');
+  }, 700);
+  play('hurt', { kind: 'back' });
 }
 
 export function feed(text: string) {
@@ -178,14 +193,16 @@ export function drawHud() {
   el.chargeLabel.textContent = suited
     ? me.ejectT > 0
       ? 'Ejecting…'
-      : `Suit active. Hold ${key('KeyX')} to scrap it`
+      : `${me.charge ? `Next suit ${Math.floor(me.charge)}%` : 'Break suits to charge the next one'}. Hold ${key('KeyX')} to scrap this one`
     : me.charge >= 100
       ? `Suit ready. Press 1 to ${CALLABLE.length}`
       : inCore(me.pos) && !me.dead
         ? coreContested()
           ? 'Core contested. Clear them out'
           : `Core charging your suit: ${Math.floor(me.charge)}%`
-      : `Suit charge ${Math.floor(me.charge)}%. Get kills or hold the core`;
+        : enemySuits()[0]
+          ? `Enemy suit out. Charging faster: ${Math.floor(me.charge)}%`
+          : `Suit charge ${Math.floor(me.charge)}%. Get kills or hold the core`;
   el.suits.classList.toggle('ready', !suited && me.charge >= 100);
   el.suits.classList.toggle('suited', suited);
   el.dead.classList.toggle('on', me.dead && me.deployed && S.match.phase !== 'end');

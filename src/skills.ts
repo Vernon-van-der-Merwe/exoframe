@@ -14,7 +14,7 @@ import { settle, suitUp } from './body.ts';
 import { rearm, stopReload } from './ammo.ts';
 import { fitNear } from './world.ts';
 import { mechOutside } from './nav.ts';
-import { addField, groundBelow, heavyAt, tickFields } from './rules.ts';
+import { addField, groundBelow, heavyAt, scrapped, tickFields } from './rules.ts';
 
 /** Sets off heavy ground. `at` is only given for someone else's, so it is heard from there. */
 export function dropField(p: THREE.Vector3, owner: string, at?: THREE.Vector3) {
@@ -88,9 +88,8 @@ export function updateSkills(dt: number) {
   if (active && me.suit !== 'marine' && me.suitT >= 1 && keys.has('KeyX')) {
     me.ejectT += dt;
     if (me.ejectT >= 0.7) {
-      const left = Math.max(0, me.armor / def.armor);
+      me.charge = scrapped(me);
       loseSuit(true);
-      me.charge = Math.round(left * 50);
       me.ejectT = 0;
       toast('SUIT SCRAPPED');
     }
@@ -141,7 +140,6 @@ export function loseSuit(announce: boolean) {
   me.armor = 0;
   settle(me);
   rearm(me);
-  me.charge = 0;
   me.fortT = me.cloakT = me.overT = me.salvo = 0;
   me.cd2 = 0;
   me.cdE = 0;
