@@ -28,8 +28,8 @@ const doubleJump = async (page) => {
 };
 /** Stands A in the open and B `gap` metres away, with the crosshair (which sits over the right shoulder) on A's feet. */
 const place = async (gap) => {
-  await a.evaluate(() => (exo.me.pos.set(34, 0, -10), exo.me.vel.set(0, 0, 0), (exo.me.yaw = Math.PI), Object.assign(exo.me, { hp: 100, protT: 0 })));
-  await b.evaluate((gap) => (exo.me.pos.set(34, 0, -10 + gap), exo.me.vel.set(0, 0, 0), Object.assign(exo.me, { yaw: Math.atan(1.45 / (gap + 4.7)), pitch: -Math.atan(2.4 / (gap + 4.7)), protT: 0, cd2: 0, cdE: 0 })), gap);
+  await a.evaluate(() => (exo.me.pos.set(42, 0, -8), exo.me.vel.set(0, 0, 0), (exo.me.yaw = Math.PI), Object.assign(exo.me, { hp: 100, protT: 0 })));
+  await b.evaluate((gap) => (exo.me.pos.set(42, 0, -8 + gap), exo.me.vel.set(0, 0, 0), Object.assign(exo.me, { yaw: Math.atan(2 / (gap + 6.9)), pitch: -Math.atan(3.6 / (gap + 6.9)), protT: 0, cd2: 0, cdE: 0 })), gap);
   await wait(500);
 };
 try {
@@ -46,7 +46,8 @@ try {
   const free = await doubleJump(a);
   await b.evaluate(() => (exo.me.charge = 100));
   await b.keyboard.press('Digit4');
-  await wait(300);
+  // The suit takes a moment to put itself on
+  await wait(1500);
   check((await b.evaluate(() => exo.me.suit)) === 'gyre', 'key 4 calls the Gyre');
 
   await place(5);

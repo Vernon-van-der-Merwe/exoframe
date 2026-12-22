@@ -57,10 +57,13 @@ test('heavy ground catches everyone but its owner, and runs out', () => {
 });
 
 test('a lift charge throws people away from it, and other blasts do not push', () => {
-  const hit = blast(3, v(0, 0, 0), v(2, 0, 0), false)!;
+  // In the open, away from walls that would stop it
+  const p = v(34, 0.05, -10);
+  const at = (x: number) => v(p.x + x, 0, p.z);
+  const hit = blast(3, p, at(2), false)!;
   assert.ok(hit.push!.x > 5 && hit.push!.y > 5 && Math.abs(hit.push!.z) < 0.01);
-  assert.equal(blast(0, v(0, 0, 0), v(2, 0, 0), false)!.push, undefined);
-  assert.equal(blast(3, v(0, 0, 0), v(PROJ[3].splash + 1, 0, 0), false), undefined);
+  assert.equal(blast(0, p, at(2), false)!.push, undefined);
+  assert.equal(blast(3, p, at(PROJ[3].splash + 1), false), undefined);
 });
 
 test('the Shear cutter fires a level line', () => {

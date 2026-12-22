@@ -60,6 +60,8 @@ part.slab(16.5, 26.5, -7.5, 7.5, 4, [24, 26.5, -2, 3], STEEL, TEAL);
 part.slab(16, 27, -8, 8, 8, undefined, PLASTER, TEAL);
 part.steps(25.25, 5, '-z', 2.5, 0, 4, STEEL, TEAL);
 part.wall('z', 21, -2, 4, 0, 3.6, [], PLASTER, TEAL, 0.4);
+part.wall('x', -2, 18.4, 21.2, 0, 3.6, [], PLASTER, TEAL, 0.4);
+part.wall('x', 0.8, 18.8, 22.4, 4, 7.6, [], PLASTER, TEAL, 0.4);
 part.block(18, 20, -4.5, -2.5, 4, 5.2, CLAY, SAND);
 part.block(21, 22, 1, 4, 4, 5.2, CLAY, SAND);
 part.block(17.5, 20.5, 3, 6, 8, 10.6, CLAY, TEAL);
@@ -69,12 +71,12 @@ part.block(10, 16, -1.5, -1.2, 4, 5, STEEL, EMBER);
 
 // ---- South-east: tunnel kilns with a walkable top and the tall chimney
 for (const [z0, z1] of [[14, 18], [20, 23]]) {
-  part.block(18, 20, z0, z1, 0, 3.1, BRICK, EMBER);
-  part.block(22, 24, z0, z1, 0, 3.1, BRICK, EMBER);
-  part.block(26, 27, z0, z1, 0, 3.1, BRICK, EMBER);
+  part.block(18, 20, z0, z1, 0, 2.7, BRICK, EMBER);
+  part.block(22, 24, z0, z1, 0, 2.7, BRICK, EMBER);
+  part.block(26, 27, z0, z1, 0, 2.7, BRICK, EMBER);
 }
-part.block(14, 16, 14, 23, 0, 3.1, BRICK, EMBER);
-part.slab(14, 27, 14, 23, 3.5, undefined, BRICK, EMBER);
+part.block(14, 16, 14, 23, 0, 2.7, BRICK, EMBER);
+part.slab(14, 27, 14, 23, 3.5, undefined, BRICK, EMBER, 0.8);
 part.steps(13, 24, '-z', 2, 0, 3.5, STEEL, EMBER);
 part.block(12, 14, 16, 18, 0, 3.5, STEEL, EMBER);
 part.block(17.5, 20.5, 19.5, 22.5, 3.5, 32, BRICK, EMBER);
@@ -90,6 +92,9 @@ part.wall('x', 19.25, -12, 10, 0, 3.1, [[-8, 2.4, 2.6], [0, 3, 2.6], [7, 2.4, 2.
 part.wall('x', 24.75, -12, 10, 0, 3.1, [[-4, 3, 2.6], [4, 2.4, 2.6]], PLASTER, SAND);
 part.wall('z', -5, 19.5, 24.5, 0, 3.1, [[21, 2.4, 2.6]], PLASTER, SAND, 0.4);
 part.wall('z', 3, 19.5, 24.5, 0, 3.1, [[23, 2.4, 2.6]], PLASTER, SAND, 0.4);
+part.wall('z', 9.75, 19.5, 24.5, 0, 3.1, [[21.5, 2.4, 2.6]], PLASTER, SAND);
+part.wall('z', -11.75, 19.5, 24.5, 0, 3.1, [[20.35, 1.7, 2.6]], PLASTER, SAND);
+part.block(-11, -7, 22.4, 22.7, 3.1, 3.5, STEEL, SAND);
 part.slab(-12, 10, 19, 25, 3.5, [-11, -7, 21, 24], PLASTER, SAND);
 part.block(-11, -9, 21, 23, 0, 1.2, CLAY, SAND);
 part.block(-11, -9, 23, 24.5, 0, 2.4, CLAY, SAND);
@@ -144,6 +149,8 @@ part.block(-20, -17, 30, 36, 0, 3.6, CLAY, SAND);
 part.block(-29, -25, 33, 37, 0, 30, BRICK, EMBER);
 part.block(27, 29, 30, 38, 0, 3.4, STEEL, EMBER);
 part.block(5, 7, 28, 30, 0, 14, BRICK, EMBER);
+// A screen to run along, from the far corner towards the hall
+part.block(31, 31.8, 40, 53, 0, 6.5, BRICK, SAND);
 part.room(-20, 14, 52, 62, 0, 5.5, { n: [[-14, 3, 3], [-2, 4, 3.4], [9, 3, 3]], s: [[-8, 3, 3], [5, 3, 3]], w: [[57, 3, 3]], e: [[57, 3, 3]] }, PLASTER, SAND);
 part.wall('z', -5, 52.5, 61.5, 0, 5.5, [[55, 3, 3]], PLASTER, SAND);
 part.wall('z', 5, 52.5, 61.5, 0, 5.5, [[59, 3, 3]], PLASTER, SAND);
@@ -180,6 +187,7 @@ part.block(61, 63.4, 36, 38, 0, 2.4, CLAY, SAND);
 part.room(42, 56, 14, 22, 0, 4, { n: [[45, 3, 2.8]], s: [[52, 3, 2.8]], w: [[18, 2.4, 2.8]], e: [[18, 2.4, 2.8]] }, PLASTER, TEAL);
 part.slab(42, 56, 14, 22, 4.4, undefined, PLASTER, TEAL);
 part.block(47, 52, 16, 20, 4.4, 11, PLASTER, TEAL);
+part.block(46.5, 51, 17.6, 18.2, 0, 4, PLASTER, TEAL);
 part.highrise(40, 48, -26, -16, 7, { n: [[44, 3, 3]], s: [[44, 3, 3]], e: [[-21, 3, 3]] }, BRICK, EMBER, 3.6);
 part.block(42.5, 45.5, -22.5, -19.5, 7, 25, BRICK, EMBER);
 part.highrise(54, 61, -30, -18, 9, { n: [[57, 3, 3]], w: [[-24, 3, 3]], e: [[-22, 3, 3]] }, BRICK, EMBER, 3.6);
@@ -256,9 +264,9 @@ const LAMPS: [number, number, number, number, number, number, number][] = [
   [18.8, 7.57, 0, 0.2, 0.06, 13, TEAL],
   [24, 7.57, 0, 0.2, 0.06, 13, TEAL],
   // Tunnels, the drying shed and the chimneys
-  [17, 3.07, 18.5, 0.2, 0.06, 8, EMBER],
-  [21, 3.07, 18.5, 0.2, 0.06, 8, EMBER],
-  [25, 3.07, 18.5, 0.2, 0.06, 8, EMBER],
+  [17, 2.67, 18.5, 0.2, 0.06, 8, EMBER],
+  [21, 2.67, 18.5, 0.2, 0.06, 8, EMBER],
+  [25, 2.67, 18.5, 0.2, 0.06, 8, EMBER],
   [-1, 3.07, 22, 6.5, 0.06, 0.25, SAND],
   [6.5, 3.07, 22, 5, 0.06, 0.25, SAND],
   [19, 30.6, 21, 3.08, 0.35, 3.08, EMBER],
@@ -300,9 +308,9 @@ export const kiln: MapDef = {
     [0, 0, 40],
     [40, 14, 32],
     [56, 22, 44],
-    [42, 0, 46],
-    [49, 0, 18],
-    [44, 0, -21],
+    [39.5, 0, 46],
+    [49, 0, 15.5],
+    [41.5, 0, -21],
     [50, 0, -50],
     [56, 5, -56],
     [40, 14, -50],

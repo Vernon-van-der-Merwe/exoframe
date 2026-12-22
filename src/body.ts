@@ -211,7 +211,7 @@ function tick(b: Body, c: Controls, h: number) {
   // Flying flat out along a floor skims it. Pointing down at it, or easing off, lands
   if (b.grounded && b.flying && c.fast && c.look.y > -0.35 && falling > -9) b.grounded = false;
   if (!b.grounded) {
-    if (suit === 'marine' && b.ride <= 0) walls(b, c, heavy, flat);
+    if (suit === 'marine' && b.ride <= 0) walls(b, c, heavy, flat, h);
   } else {
     if (!wasGrounded) touchDown(b, c, def, falling);
     b.airT = b.jumps = 0;
@@ -402,7 +402,7 @@ function onFoot(b: Body, c: Controls, def: SuitDef, heavy: boolean, h: number) {
 }
 
 /** Starts and ends wall runs and climbs, after moving. `came` is the speed before the wall stopped it. */
-function walls(b: Body, c: Controls, heavy: boolean, came: number) {
+function walls(b: Body, c: Controls, heavy: boolean, came: number, h: number) {
   const v = b.vel;
   if (b.climbT > 0) return;
   const w = FOOT.wall;
@@ -410,7 +410,7 @@ function walls(b: Body, c: Controls, heavy: boolean, came: number) {
   const wall = wallBeside(b.pos, b.wallT > 0 ? 0.6 : 0.3, size);
   if (b.wallT > 0) {
     // A door or a window in the wall does not end the run, but its corner does
-    b.wallGap = wall && wall.nx === b.wallN.x && wall.nz === b.wallN.z ? 0 : b.wallGap + 1 / 120;
+    b.wallGap = wall && wall.nx === b.wallN.x && wall.nz === b.wallN.z ? 0 : b.wallGap + h;
     if (b.wallGap < w.gap) return;
     leaveWall(b);
     b.wallGrace = 0.2;
@@ -537,7 +537,6 @@ function inSuit(b: Body, c: Controls, def: SuitDef, f: Flight, heavy: boolean, h
     }
   }
   // ---- take off: press jump again, or keep a key held out of a jump
-  if (b.cut && !c.up && !c.fast) b.cut = b.cut && b.jumpAsk <= 0;
   const pressed = b.jumpAsk > 0;
   const held = !b.cut && ((c.up && b.airT > FOOT.late + 0.2) || (c.fast && b.airT > FOOT.late + 0.08));
   if (b.grounded || heavy || !(pressed || held) || b.energy < 6) return;
