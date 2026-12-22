@@ -1,7 +1,7 @@
 /** Everything drawn over the game in HTML. */
 import { SUITS, CALLABLE, KIT_INFO, PIERCER } from './suits.ts';
 import { inCore } from './world.ts';
-import { me, nameOf, standings, rules, S } from './state.ts';
+import { me, nameOf, remotes, standings, rules, S } from './state.ts';
 import { weaponsLocked, coreContested, enemySuits } from './combat.ts';
 import { gunOf, lastRounds, roundsIn } from './ammo.ts';
 import { play } from './sound.ts';
@@ -77,13 +77,33 @@ export function toast(text: string) {
 
 export let hitTimer = 0;
 
-/** `back` marks a hit on a suit's weak spot. */
-export function hitmarker(back = false) {
-  el.hit.classList.toggle('back', back);
+/** A hit on a suit's weak spot or on someone's head shows and sounds stronger, and one that hardly scratches a suit weaker. */
+export function hitmarker(how: '' | 'back' | 'head' | 'weak' = '') {
+  const where = how === 'weak' ? '' : how;
+  el.hit.classList.toggle('weak', how === 'weak');
+  el.hit.classList.toggle('back', !!where);
+  el.hit.dataset.where = where === 'head' ? 'HEAD' : 'BACK HIT';
   el.hit.classList.add('on');
   clearTimeout(hitTimer);
-  hitTimer = window.setTimeout(() => el.hit.classList.remove('on'), back ? 220 : 60);
-  play('hit', back ? { kind: 'back' } : {});
+  hitTimer = window.setTimeout(() => el.hit.classList.remove('on'), where ? 220 : 60);
+  play('hit', where ? { kind: 'back' } : {});
+}
+
+let foe = '';
+let foeUntil = 0;
+/** Shows how much armour is left on the suit this player just hit. */
+export function showFoe(id: string) {
+  foe = id;
+  foeUntil = S.now + 2.5;
+}
+
+function drawFoe() {
+  const r = remotes.get(foe);
+  const on = !!r && r.seen && !r.dead && !r.cloaked && r.suit !== 'marine' && S.now < foeUntil;
+  el.foe.classList.toggle('on', on);
+  if (!on) return;
+  el.foeArmor.style.width = r.armor01 * 100 + '%';
+  el.foeName.textContent = `${r.name} · ${SUITS[r.suit].name}`;
 }
 
 let backTimer = 0;
@@ -205,6 +225,10 @@ export function drawHud() {
   el.reload.classList.toggle('on', busy);
   el.reload.style.setProperty('--k', String(me.reloadT));
   el.low.textContent = few && gun.mag > 1 && !me.dead ? String(left) : '';
+  // Flying on the last of the energy: how long it still lasts, before the thrusters go out
+  el.fuel.classList.toggle('on', me.flying && !me.dead && me.energy < 40);
+  el.fuel.classList.toggle('few', me.energy < 18);
+  el.fuel.style.setProperty('--k', String(me.energy / 40));
   el.keyE.textContent = S.gamepad ? buttonFor('ability') : key('KeyE');
   el.hint.textContent = S.gamepad ? `Hold ${buttonFor('info')} for what these do. Press ${buttonFor('pause')} to pause.` : S.touch ? '' : `Hold ${key('F1')} for what these do. Esc for the menu.`;
   const skill = (node: HTMLElement, name: string, cd: number) => {
@@ -245,4 +269,5 @@ export function drawHud() {
   el.hurt.style.opacity = String(Math.max(low, 0.75 * (1 - since / 0.4)));
   el.hurtDir.style.opacity = String(Math.max(0, 1 - since / 0.9));
   el.cross.classList.toggle('locked', weaponsLocked());
+  drawFoe();
 }

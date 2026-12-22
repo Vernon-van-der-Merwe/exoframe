@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { printedOn, readPad, trim, watchAxes, type RawPad } from '../src/gamepad-map.ts';
+import { printedOn, readPad, runStick, trim, watchAxes, type RawPad } from '../src/gamepad-map.ts';
 
 const pad = (id: string, mapping: string, count: number, axes: number[], ...down: number[]): RawPad => ({
   id, mapping, axes, buttons: Array.from({ length: count }, (_, i) => ({ pressed: down.includes(i), value: down.includes(i) ? 1 : 0 })),
@@ -59,4 +59,8 @@ test('a stick has a slack middle and reaches full before its edge', () => {
   assert.deepEqual(trim([0, 0.97], 0.15), [0, 1, 1]);
   const [x, y] = trim([0.4, 0.4], 0.15);
   assert.ok(x > 0 && Math.abs(x - y) < 1e-9);
+  // Running counts as flat out a little before that, and still slowly when pushed halfway
+  const [rx, ry, far] = runStick([0.6, -0.62]);
+  assert.ok(far === 1 && Math.abs(Math.hypot(rx, ry) - 1) < 1e-9 && ry < 0);
+  assert.ok(runStick([0, 0.5])[2] < 0.5);
 });

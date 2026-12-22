@@ -40,8 +40,8 @@ export const DEFAULTS = {
   /** name and colour shown to others online */
   name: '',
   color: 0,
-  /** how much the camera leans, dips and widens with movement, 0 to 1 */
-  motion: 1,
+  /** how much the camera leans, dips, shakes and widens with movement, 0 to 1. Starts low where the system asks for less motion */
+  motion: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.2 : 1,
   /** show a replay after dying */
   replays: true,
   /** what Continue goes back to: '' before the first game, 'solo', or a room code */

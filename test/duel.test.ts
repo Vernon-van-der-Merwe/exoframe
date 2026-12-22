@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { blast, CHARGE, chargeRate, INDOORS, isBehind, reward, scrapped, sheltered, shotHarm, soak, WEAK } from '../src/rules.ts';
+import { blast, CHARGE, chargeRate, INDOORS, isBehind, isHead, reward, scrapped, sheltered, shotHarm, soak, WEAK } from '../src/rules.ts';
 import { PIERCER, PROJ, SIZES, SUITS, SUIT_ORDER, type SuitId } from '../src/suits.ts';
 import { mechFits, mechOutside } from '../src/nav.ts';
 import { MAPS } from '../src/maps/index.ts';
@@ -48,10 +48,10 @@ test('half in a suit, the pieces that are on stop what they can', () => {
   assert.equal(soak(who('gyre', 0, 0.1, 20), { foot: 20, suit: 50 }), 'died');
 });
 
-test('a suit is answered within 15 seconds one against one, and slower the fewer enemies wear one', () => {
+test('a suit is answered within 20 seconds one against one, and slower the fewer enemies wear one', () => {
   assert.ok(100 / chargeRate(false, 0, 1) > 60, 'waiting around is no way to get a suit');
   const alone = 100 / chargeRate(false, 1, 1);
-  assert.ok(alone > 7 && alone < 15, `${alone} s`);
+  assert.ok(alone > 12 && alone < 20, `${alone} s`);
   const rates = [0, 1, 2, 4].map((n) => chargeRate(false, n, 4));
   assert.ok(rates.every((r, i) => !i || r > rates[i - 1]));
   assert.equal(chargeRate(false, 0, 0), CHARGE.slow, 'nobody else here');
@@ -61,7 +61,7 @@ test('a suit is answered within 15 seconds one against one, and slower the fewer
 test('breaking a suit pays, hunting people from inside one hardly does, and saved charge has a limit', () => {
   const foot = { suit: 'marine' as SuitId, charge: 0 };
   reward(foot, 'broke');
-  assert.ok(foot.charge >= 50);
+  assert.ok(foot.charge >= 30 && foot.charge < 50);
   for (let i = 0; i < 5; i++) reward(foot, 'kill');
   assert.equal(foot.charge, 100);
   const mech = { suit: 'bastion' as SuitId, charge: 0 };
@@ -74,11 +74,11 @@ test('breaking a suit pays, hunting people from inside one hardly does, and save
   assert.equal(scrapped({ suit: 'bastion', charge: 60, armor: SUITS.bastion.armor }), CHARGE.saved, 'never enough for the next suit at once');
 });
 
-test('no suit weapon is better against people than against suits, and the piercer breaks any suit in 3 to 6 hits', () => {
+test('no suit weapon is better against people than against suits, and the piercer breaks any suit in 4 to 6 hits, and in 3 or 4 from behind', () => {
   for (const s of mechs) {
     assert.ok(SUITS[s].weapon.vsSuit > SUITS[s].weapon.damage, s);
-    const hits = Math.ceil(SUITS[s].armor / PIERCER.vsSuit);
-    assert.ok(hits >= 3 && hits <= 6, `${s}: ${hits}`);
+    const [front, back] = [false, true].map((b) => Math.ceil(SUITS[s].armor / shotHarm(PIERCER, 1, b).suit));
+    assert.ok(front >= 4 && front <= 6 && back >= 3 && back <= 4, `${s}: ${front} and ${back}`);
   }
 });
 
@@ -196,4 +196,35 @@ test('bots take the piercer to a suit and the carbine to people, and get out of 
   assert.ok(held.bastion > 200, `${held.bastion}`);
   assert.equal(held.marine, 0);
   assert.ok(hid > 30, `${hid}`);
+});
+
+test('a shot to the head hurts more with a precise gun, only on foot, and lower on someone sliding', () => {
+  const gun = SUITS.marine.weapon;
+  assert.ok(shotHarm(gun, 1, false, 1).foot > gun.damage * 1.4);
+  assert.equal(shotHarm(gun, 1, false, 1).suit, gun.vsSuit);
+  assert.equal(shotHarm(SUITS.wraith.weapon, 9, false, 9).foot, SUITS.wraith.weapon.damage * 9, 'a wide shot has no aim to reward');
+  const at = (suit: SuitId, y: number, tall = 1) => isHead({ suit, pos: v(0, 2, 0) }, 2 + y, tall);
+  assert.ok(at('marine', 1.65) && !at('marine', 1.3) && at('marine', 1.2, 0.7) && !at('kestrel', 2.9));
+});
+
+test('a bot follows a steady runner, and a sudden turn throws it off for a moment', () => {
+  const runner = { id: 'x', pos: v(0, 0, 0) } as Actor;
+  const bots = new Bots({ actors: () => [runner] } as unknown as BotWorld);
+  const seen = () => (bots as unknown as { track(a: Actor, late: number): THREE.Vector3[] }).track(runner, 0.12)[0].distanceTo(runner.pos);
+  const run = (x: number, z: number, seconds: number) => {
+    for (let t = 0; t < seconds; t += 1 / 60) {
+      runner.pos.x += x / 60;
+      runner.pos.z += z / 60;
+      bots.update(1 / 60);
+    }
+  };
+  run(12, 0, 1);
+  assert.ok(seen() < 0.05, 'straight on');
+  run(0, 30, 0.1);
+  assert.ok(seen() > 1.5, 'just after a dash');
+  run(0, 12, 0.5);
+  assert.ok(seen() < 0.05, 'and it catches up');
+  runner.pos.set(50, 0, 50);
+  bots.update(1 / 60);
+  assert.ok(seen() < 0.05, 'a respawn is no movement');
 });

@@ -180,7 +180,7 @@ export function updateCamera() {
   goDown(dt);
   const fov = me.ads ? 46 : settings.fov - 10 * camOut;
   baseFov += (fov - baseFov) * ease(17);
-  const wide = baseFov + pose.run * 5 + widen * settings.motion - zoom.step(dt);
+  const wide = baseFov + widen * settings.motion - zoom.step(dt);
   if (Math.abs(camera.fov - wide) > 0.01) {
     camera.fov = wide;
     camera.updateProjectionMatrix();
@@ -202,12 +202,15 @@ export function updateCamera() {
     tmp.normalize();
     const blocked = rayWorld(pivot, tmp);
     dist = Math.max(Math.min(0.4, len), Math.min(len, blocked - 0.25));
+    // In at once, so it never looks through a wall, but out again gently, or passing posts would make it jump
+    dist = Math.min(dist, boom + (dist - boom) * ease(9) + 0.02);
     camPos.addScaledVector(tmp, dist);
   }
-  camPos.y += dip.x * settings.motion + Math.abs(Math.sin(stride)) * 0.035 * walking * (1 - pose.aim * 0.8);
+  boom = dist;
+  camPos.y += (dip.x + Math.sin(stride) ** 2 * 0.035 * walking * (1 - pose.aim * 0.8)) * settings.motion;
   camPos.y -= (camPos.y - me.pos.y - LYING.eye) * fall.k;
   // Shaking rolls and nudges the camera but never turns it, so the crosshair stays true
-  const s = fx.shake * fx.shake;
+  const s = fx.shake * fx.shake * settings.motion;
   const t = S.now;
   camPos.addScaledVector(right, wobble(t, 1) * s * 0.12);
   camPos.y += wobble(t, 2) * s * 0.12;
@@ -242,7 +245,9 @@ let widen = 0;
 let stretch = 0;
 let turning = 0;
 /** How hard each character's landings push the view down. */
-const LANDING: Record<SuitId, number> = { marine: 1, kestrel: 1.1, bastion: 2.4, wraith: 0.8, gyre: 0.5 };
+const LANDING: Record<SuitId, number> = { marine: 1, kestrel: 1, bastion: 1.9, wraith: 0.7, gyre: 0.5 };
+/** How far out the camera is behind a suit, in metres. */
+let boom = 0;
 let walking = 0;
 
 /** Smooth random movement between -1 and 1. */
@@ -253,7 +258,7 @@ function move(dt: number, ease: (rate: number) => number) {
   const speed = Math.hypot(me.vel.x, me.vel.z);
   const running = me.grounded && speed > 9.5 && me.slideT <= 0;
   const on = firstPerson() && !me.dead;
-  if (me.moments.includes('land')) dip.v -= Math.min(2, me.fell * 0.13) * LANDING[me.suit];
+  if (me.moments.includes('land')) dip.v -= Math.min(3, me.fell * 0.13) * LANDING[me.suit];
   if (me.hurtAt !== last.hurt) {
     fx.shake = Math.min(1, fx.shake + 0.22);
     twist.v += Math.random() > 0.5 ? 1.2 : -1.2;
@@ -271,10 +276,14 @@ function move(dt: number, ease: (rate: number) => number) {
   const wall = me.move === 'wallLeft' ? -0.2 : me.move === 'wallRight' ? 0.2 : 0;
   const tilt = me.dead ? 0 : wall + (flying ? bank - side * 0.004 : on ? -side * 0.0016 : 0) + (me.slideT > 0 ? 0.045 : 0);
   const all = me.dead ? 0 : me.vel.length();
-  const fast = firstPerson() ? THREE.MathUtils.clamp((all - 11) / 10, 0, 1) * 9 : THREE.MathUtils.clamp((all - 12) / 24, 0, 1) * 15;
+  // On foot by the speed over the ground, so that hopping along does not make the view breathe. Only long falls add to it
+  const fast = !firstPerson()
+    ? THREE.MathUtils.clamp((all - 12) / 24, 0, 1) * 15
+    : me.dead ? 0 : THREE.MathUtils.clamp((speed - 8.5) / 13.5, 0, 1) * 14 + THREE.MathUtils.clamp((-me.vel.y - 14) / 20, 0, 1) * 5;
   widen += (fast * (me.ads ? 0.2 : 1) + (me.dashT > 0 ? 6 : 0) - widen) * ease(me.dashT > 0 ? 20 : 6);
   stretch += (THREE.MathUtils.clamp((all - 10) / 25, 0, 1) * 1.4 - stretch) * ease(4);
-  lean.v += tilt * 120 * dt;
+  // Aiming down the sights, the view stays closer to level
+  lean.v += tilt * (me.ads ? 0.4 : 1) * 120 * dt;
 
   pose.aim += ((on && me.ads ? 1 : 0) - pose.aim) * ease(16);
   pose.run += ((on && running && !me.ads && S.now > me.nextShot + 0.15 ? 1 : 0) - pose.run) * ease(10);
