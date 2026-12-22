@@ -1,22 +1,27 @@
 import * as THREE from 'three';
-import { ARENA, PH, PR, boxes } from './world.ts';
+import { PH, PR, boxes, current } from './world.ts';
 
 /**
  * Walkable map for bots. The arena is a 1 m grid where each cell can hold several standing heights
  * (floor, crate, stair, roof), linked wherever a character can walk, hop up or drop down.
  */
 
-const R = ARENA - 1;
-const SIZE = R * 2 + 1;
+let R = 0;
+let SIZE = 1;
+let built = '';
 /** Highest step a bot can hop up. */
 const STEP = 1.3;
 
-const nx: number[] = [];
-const ny: number[] = [];
-const nz: number[] = [];
-const cells: number[][] = Array.from({ length: SIZE * SIZE }, () => []);
-const links: number[][] = [];
-const costs: number[][] = [];
+let nx: number[] = [];
+let ny: number[] = [];
+let nz: number[] = [];
+let cells: number[][] = [];
+let links: number[][] = [];
+let costs: number[][] = [];
+let g = new Float32Array();
+let came = new Int32Array();
+let seen = new Int32Array();
+let run = 0;
 
 const cellOf = (x: number, z: number) => (z + R) * SIZE + (x + R);
 const inside = (x: number, z: number) => Math.abs(x) <= R && Math.abs(z) <= R;
@@ -30,42 +35,56 @@ function clear(x: number, z: number, y: number) {
   );
 }
 
-for (let z = -R; z <= R; z++) {
-  for (let x = -R; x <= R; x++) {
-    const levels = new Set([0]);
-    for (const b of boxes) if (x >= b.min.x && x <= b.max.x && z >= b.min.z && z <= b.max.z) levels.add(b.max.y);
-    for (const y of levels) {
-      if (!clear(x, z, y)) continue;
-      cells[cellOf(x, z)].push(nx.length);
-      nx.push(x);
-      ny.push(y);
-      nz.push(z);
-    }
-  }
-}
+/** Maps out the loaded arena. */
+function build() {
+  built = current.id;
+  R = Math.floor(current.half) - 1;
+  SIZE = R * 2 + 1;
+  [nx, ny, nz, links, costs] = [[], [], [], [], []];
+  cells = Array.from({ length: SIZE * SIZE }, () => []);
 
-for (let i = 0; i < nx.length; i++) {
-  const out: number[] = [];
-  const cost: number[] = [];
-  const flatAt = (x: number, z: number) => cells[cellOf(x, z)].some((j) => Math.abs(ny[j] - ny[i]) < 0.3);
-  for (let dx = -1; dx <= 1; dx++) {
-    for (let dz = -1; dz <= 1; dz++) {
-      if ((!dx && !dz) || !inside(nx[i] + dx, nz[i] + dz)) continue;
-      const diagonal = dx !== 0 && dz !== 0;
-      for (const j of cells[cellOf(nx[i] + dx, nz[i] + dz)]) {
-        const up = ny[j] - ny[i];
-        if (up > STEP) continue;
-        // Cut corners only on open, level ground
-        if (diagonal && (Math.abs(up) > 0.3 || !flatAt(nx[i] + dx, nz[i]) || !flatAt(nx[i], nz[i] + dz))) continue;
-        if (up > 0.05 && !clear(nx[i], nz[i], ny[j])) continue;
-        if (up < -0.05 && !clear(nx[j], nz[j], ny[i])) continue;
-        out.push(j);
-        cost.push((diagonal ? 1.41 : 1) + Math.max(0, up));
+  for (let z = -R; z <= R; z++) {
+    for (let x = -R; x <= R; x++) {
+      const levels = new Set([0]);
+      for (const b of boxes) if (x >= b.min.x && x <= b.max.x && z >= b.min.z && z <= b.max.z) levels.add(b.max.y);
+      for (const y of levels) {
+        if (!clear(x, z, y)) continue;
+        cells[cellOf(x, z)].push(nx.length);
+        nx.push(x);
+        ny.push(y);
+        nz.push(z);
       }
     }
   }
-  links.push(out);
-  costs.push(cost);
+
+  for (let i = 0; i < nx.length; i++) {
+    const out: number[] = [];
+    const cost: number[] = [];
+    const flatAt = (x: number, z: number) => cells[cellOf(x, z)].some((j) => Math.abs(ny[j] - ny[i]) < 0.3);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        if ((!dx && !dz) || !inside(nx[i] + dx, nz[i] + dz)) continue;
+        const diagonal = dx !== 0 && dz !== 0;
+        for (const j of cells[cellOf(nx[i] + dx, nz[i] + dz)]) {
+          const up = ny[j] - ny[i];
+          if (up > STEP) continue;
+          // Cut corners only on open, level ground
+          if (diagonal && (Math.abs(up) > 0.3 || !flatAt(nx[i] + dx, nz[i]) || !flatAt(nx[i], nz[i] + dz))) continue;
+          if (up > 0.05 && !clear(nx[i], nz[i], ny[j])) continue;
+          if (up < -0.05 && !clear(nx[j], nz[j], ny[i])) continue;
+          out.push(j);
+          cost.push((diagonal ? 1.41 : 1) + Math.max(0, up));
+        }
+      }
+    }
+    links.push(out);
+    costs.push(cost);
+  }
+
+  g = new Float32Array(nx.length);
+  came = new Int32Array(nx.length);
+  seen = new Int32Array(nx.length);
+  run = 0;
 }
 
 /** The node closest to a point, favouring one at or below it. */
@@ -92,13 +111,9 @@ function nearest(p: THREE.Vector3): number {
   return best;
 }
 
-const g = new Float32Array(nx.length);
-const came = new Int32Array(nx.length);
-const seen = new Int32Array(nx.length);
-let run = 0;
-
 /** Waypoints from one place to another. If the goal cannot be walked to, leads as close as possible. */
 export function findPath(from: THREE.Vector3, to: THREE.Vector3): THREE.Vector3[] {
+  if (built !== current.id) build();
   const start = nearest(from);
   const goal = nearest(to);
   if (start < 0 || goal < 0) return [];

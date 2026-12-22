@@ -4,13 +4,19 @@ import * as THREE from 'three';
 import { Bots, type BotWorld } from '../src/bots.ts';
 import { findPath } from '../src/nav.ts';
 import { HITBOX, PROJ, SUIT_ORDER } from '../src/suits.ts';
-import { ARENA, SPAWNS, rayBox, rayWorld } from '../src/world.ts';
+import { MAPS } from '../src/maps/index.ts';
+import { boxes, current, inCore, loadMap, PH, PR, rayBox, rayWorld } from '../src/world.ts';
 
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
-test('bots can walk from every spawn to the core and into every building', () => {
-  const goals = [v(4, 5, 0), v(0, 5, -4), v(26, 0, 25), v(-26, 0, 25), v(26, 0, -25), v(-26, 0, -25), v(0, 0, 0), v(30, 0, -14)];
-  for (const [x, z] of SPAWNS) {
+for (const map of MAPS) test(`${map.name}: spawns are clear, and bots can walk from each to the core and every place`, () => {
+  loadMap(map.id);
+  assert.ok(map.spawns.length >= 8);
+  assert.ok(map.core.spots.every((s) => inCore(v(...s))), 'core spots are in the core');
+  const goals = [...map.core.spots, ...map.places].map((s) => v(...s));
+  for (const [x, z] of map.spawns) {
+    const blocked = boxes.some((b) => x + PR > b.min.x && x - PR < b.max.x && z + PR > b.min.z && z - PR < b.max.z && b.min.y < PH);
+    assert.ok(!blocked, `spawn ${x},${z} is inside something`);
     for (const goal of goals) {
       const path = findPath(v(x, 0, z), goal);
       const end = path.at(-1)!;
@@ -73,8 +79,8 @@ export function simulate(count: number, seconds: number, level = 1) {
       rockets.splice(r, 1);
     }
     for (const b of bots.list) {
-      assert.ok(Math.abs(b.pos.x) < ARENA && Math.abs(b.pos.z) < ARENA && Number.isFinite(b.pos.y), 'bot left the arena');
-      if (Math.abs(b.pos.x) < 5.4 && Math.abs(b.pos.z) < 5.4 && b.pos.y > 4.5) stats.core++;
+      assert.ok(Math.abs(b.pos.x) < current.half && Math.abs(b.pos.z) < current.half && Number.isFinite(b.pos.y), 'bot left the arena');
+      if (inCore(b.pos)) stats.core++;
     }
     if (i % 180 === 179) {
       for (const b of bots.list) {
@@ -86,7 +92,8 @@ export function simulate(count: number, seconds: number, level = 1) {
   return { ...stats, core: Math.round(stats.core / 60), bySuit: Object.fromEntries(SUIT_ORDER.map((s) => [s, kills.get(s) ?? 0])), bots };
 }
 
-test('a bot match is lively: kills, suits and trips to the core, and nobody stuck', () => {
+for (const map of MAPS) test(`${map.name}: a bot match is lively, and nobody gets stuck`, () => {
+  loadMap(map.id);
   const r = simulate(4, 480);
   assert.ok(r.kills > 15, `kills ${r.kills}`);
   assert.ok(r.suits > 5, `suits ${r.suits}`);

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { DEFAULT_RULES as R, newMatch, stepMatch } from '../src/match.ts';
-import { ARENA, moveAndCollide, pickSpawn, SPAWNS } from '../src/world.ts';
+import { current, moveAndCollide, pickSpawn } from '../src/world.ts';
 
 const p = (id: string, kills = 0, ready = false) => ({ id, kills, ready });
 
@@ -42,7 +42,7 @@ test('nobody can fly out over the walls', () => {
   for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1]]) {
     const pos = new THREE.Vector3(38 * x, 25, 38 * z);
     for (let i = 0; i < 300; i++) moveAndCollide(pos, new THREE.Vector3(x * 20, 0, z * 20), 1 / 60);
-    assert.ok(Math.abs(pos.x) < ARENA && Math.abs(pos.z) < ARENA, pos.toArray().join());
+    assert.ok(Math.abs(pos.x) < current.half && Math.abs(pos.z) < current.half, pos.toArray().join());
   }
 });
 
@@ -52,5 +52,5 @@ test('spawns keep away from enemies', () => {
     const [x, z] = pickSpawn([enemy]);
     assert.ok(Math.hypot(x - 38, z - 10) > 40);
   }
-  assert.ok(SPAWNS.includes(pickSpawn([])));
+  assert.ok(current.spawns.includes(pickSpawn([])));
 });

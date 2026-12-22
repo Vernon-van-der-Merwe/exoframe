@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CALLABLE, PROJ, SLUG, SUITS, SUIT_ORDER, type SuitId, type Weapon } from './suits.ts';
-import { GRAVITY, SPAWNS, inCore, moveAndCollide, pickSpawn, rayWorld } from './world.ts';
+import { GRAVITY, current, inCore, moveAndCollide, pickSpawn, rayWorld } from './world.ts';
 import { findPath } from './nav.ts';
 
 /** Computer-controlled fighters. They run on the room host only and play by the same rules as people. */
@@ -115,13 +115,8 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const toward = (cur: number, to: number, step: number) =>
   Math.abs(to - cur) <= step ? to : cur + Math.sign(to - cur) * step;
 
-/** Places worth wandering to: the corner buildings, the tunnel and the open lanes. */
-const PLACES = [
-  ...SPAWNS.map(([x, z]) => new THREE.Vector3(x, 0, z)),
-  ...[1, -1].flatMap((x) => [1, -1].map((z) => new THREE.Vector3(x * 26, 0, z * 25))),
-  new THREE.Vector3(0, 0, 0),
-];
-const CORE_SPOTS = [1, -1].flatMap((s) => [new THREE.Vector3(s * 4, 5, 0), new THREE.Vector3(0, 5, s * 4)]);
+/** Spots on the loaded map. */
+const spots = (list: [number, number, number][]) => list.map((p) => new THREE.Vector3(...p));
 const pick = <T>(list: T[]) => list[Math.floor(Math.random() * list.length)];
 
 export class Bots {
@@ -489,7 +484,7 @@ export class Bots {
     if (hurt && this.now < b.huntUntil) {
       if (this.now < b.goalUntil) return;
       // Break away towards the hideout furthest from the threat
-      const away = PLACES.reduce((x, y) => (y.distanceTo(b.lastSeen) > x.distanceTo(b.lastSeen) ? y : x));
+      const away = spots(current.places).reduce((x, y) => (y.distanceTo(b.lastSeen) > x.distanceTo(b.lastSeen) ? y : x));
       b.goal.copy(away);
       b.goalUntil = this.now + 4;
       b.repathAt = 0;
@@ -504,7 +499,7 @@ export class Bots {
     const arrived = Math.hypot(b.goal.x - b.pos.x, b.goal.z - b.pos.z) < 1.5;
     const holding = arrived && b.suit === 'marine' && inCore(b.pos) && b.charge < 100;
     if (this.now < b.goalUntil && (!arrived || holding)) return;
-    b.goal.copy(b.suit === 'marine' && Math.random() < 0.75 ? pick(CORE_SPOTS) : pick(PLACES));
+    b.goal.copy(b.suit === 'marine' && Math.random() < 0.75 ? pick(spots(current.core.spots)) : pick(spots(current.places)));
     b.goalUntil = this.now + 14;
     b.repathAt = 0;
   }

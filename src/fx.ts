@@ -28,14 +28,48 @@ export class Fx {
   private items: Item[] = [];
   private dir = new THREE.Vector3();
 
-  constructor(private scene: THREE.Scene) {}
+  private scene: THREE.Scene;
+
+  constructor(scene: THREE.Scene) {
+    this.scene = scene;
+  }
+
+  // ---- moments in the game
+
+  /** A weapon firing: one end point per pellet. */
+  shot(from: THREE.Vector3, ends: THREE.Vector3[], color: number) {
+    for (const e of ends) this.tracer(from, e, color);
+  }
+
+  /** `kind` is the projectile kind, or 'drone'. */
+  explosion(p: THREE.Vector3, radius: number, kind: number | 'drone') {
+    this.burst(p, kind === 'drone' ? 0xff6b4d : 0xffa040, radius);
+  }
+
+  death(feet: THREE.Vector3) {
+    this.burst(feet.clone().setY(feet.y + 1), 0xff4d4d, 2.5);
+  }
+
+  suitDrop(feet: THREE.Vector3, color: number) {
+    this.beam(feet, color);
+  }
+
+  suitBreak(feet: THREE.Vector3, color: number) {
+    this.burst(feet.clone().setY(feet.y + 1), color, 3.5);
+  }
+
+  airJump(feet: THREE.Vector3, color: number) {
+    this.burst(feet, color, 1.2);
+  }
+
+  // ---- building blocks
 
   private push(mesh: THREE.Mesh, life: number, tick: Item['tick']) {
     this.scene.add(mesh);
     this.items.push({ mesh, age: 0, life, tick });
   }
 
-  tracer(a: THREE.Vector3, b: THREE.Vector3, color: number) {
+  private tracer(a: THREE.Vector3, b: THREE.Vector3, color: number) {
     const len = a.distanceTo(b);
     if (len < 0.05) return;
     const m = new THREE.Mesh(tracerGeo, glow(color, 0.9));
@@ -47,7 +81,7 @@ export class Fx {
     });
   }
 
-  burst(p: THREE.Vector3, color: number, radius: number) {
+  private burst(p: THREE.Vector3, color: number, radius: number) {
     const m = new THREE.Mesh(sphereGeo, glow(color, 0.8));
     m.position.copy(p);
     this.push(m, 0.45, (k, mesh) => {
@@ -56,7 +90,7 @@ export class Fx {
     });
   }
 
-  beam(p: THREE.Vector3, color: number) {
+  private beam(p: THREE.Vector3, color: number) {
     const m = new THREE.Mesh(beamGeo, glow(color, 0.7));
     m.position.set(p.x, p.y + 30, p.z);
     m.scale.set(1.3, 60, 1.3);

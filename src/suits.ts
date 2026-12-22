@@ -42,6 +42,8 @@ export interface SuitDef {
   secondary: Skill;
   /** E key */
   ability: Skill;
+  /** third-person camera offset: right, back, up */
+  camera: [number, number, number];
 }
 
 export const SUIT_ORDER: SuitId[] = ['marine', 'kestrel', 'bastion', 'wraith'];
@@ -65,6 +67,7 @@ export const SUITS: Record<SuitId, SuitDef> = {
     weapon: { name: 'Carbine', damage: 6, rate: 8, spread: 0.014, pellets: 1, range: 160, color: 0xffe08a },
     secondary: { name: 'Aim', cd: 0 },
     ability: { name: 'Frag grenade', cd: 8 },
+    camera: [1.15, 4.2, 0.6],
   },
   kestrel: {
     id: 'kestrel',
@@ -83,6 +86,7 @@ export const SUITS: Record<SuitId, SuitDef> = {
     weapon: { name: 'Pulse repeater', damage: 7, rate: 11, spread: 0.016, pellets: 1, range: 180, color: 0x7fe3ff },
     secondary: { name: 'Missile salvo', cd: 7 },
     ability: { name: 'Overdrive', cd: 14 },
+    camera: [1.15, 4.2, 0.6],
   },
   bastion: {
     id: 'bastion',
@@ -101,6 +105,7 @@ export const SUITS: Record<SuitId, SuitDef> = {
     weapon: { name: 'Autocannon', damage: 13, rate: 5.5, spread: 0.02, pellets: 1, range: 150, color: 0xffa040 },
     secondary: { name: 'Siege rocket', cd: 5 },
     ability: { name: 'Fortify', cd: 12 },
+    camera: [1.6, 5, 0.9],
   },
   wraith: {
     id: 'wraith',
@@ -119,6 +124,7 @@ export const SUITS: Record<SuitId, SuitDef> = {
     weapon: { name: 'Scattergun', damage: 7, rate: 1.4, spread: 0.055, pellets: 9, range: 45, color: 0xd9a8ff },
     secondary: { name: 'Slug shot', cd: 3.5 },
     ability: { name: 'Cloak', cd: 14 },
+    camera: [1.15, 4.2, 0.6],
   },
 };
 

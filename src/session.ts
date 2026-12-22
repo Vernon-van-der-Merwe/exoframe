@@ -1,0 +1,191 @@
+/** Match flow, bots and room setup, run by the host. */
+import { loadMap, current } from './world.ts';
+import { MAPS } from './maps/index.ts';
+import { stepMatch, type Match } from './match.ts';
+import { Bots, LEVELS, type Actor, type BotState } from './bots.ts';
+import { isHost, getState, setState } from 'playroomkit';
+import { settings, me, remotes, rockets, standings, saveSettings, dev, rules, arr, S } from './state.ts';
+import { scene, showArena, fx } from './scene.ts';
+import { toast } from './hud.ts';
+import { el } from './dom.ts';
+import { send, share } from './net.ts';
+import { placeDrones, removeFighter, addFighter } from './fighters.ts';
+import { castRay, hurt, spawnRocket, onKill, respawn } from './combat.ts';
+import { suitFx, loseSuit } from './skills.ts';
+import { play } from './sound.ts';
+
+/** One client runs the match and the bots: the room's host, or this one when offline. */
+export const hosting = () => S.session && (!S.online || isHost());
+
+export interface BotSetup {
+  map: string;
+  count: number;
+  level: number;
+}
+
+export let botStates: BotState[] = [];
+
+export let lastBotSend = 0;
+
+export const bots = new Bots({
+  actors: () => {
+    const list: Actor[] = [...remotes].filter(([, r]) => r.seen).map(([id, r]) => ({ id, pos: r.pos, dead: r.dead, protected: r.protected, cloaked: r.cloaked }));
+    if (me.deployed) list.push({ id: me.id, pos: me.pos, dead: me.dead, protected: me.protT > 0, cloaked: me.cloakT > 0 });
+    return list;
+  },
+  ray: (o, d, max, skip) => {
+    const hit = castRay(o, d, max, skip, true);
+    return { t: hit.t, id: hit.kind === 'me' ? me.id : hit.id };
+  },
+  hurt: (id, dmg, from) => hurt(id, dmg, from),
+  shot: (o, ends, w) => {
+    fx.shot(o, ends, w.color);
+    play('shot', { kind: w.name, at: o });
+    send('shot', { o: arr(o), e: ends.map(arr), c: w.color, w: w.name });
+  },
+  launch: (o, d, kind, owner) => {
+    spawnRocket(o.clone(), d, true, owner, kind);
+    play('launch', { kind, at: o });
+    send('rocket', { o: arr(o), d: arr(d), k: kind, by: owner });
+  },
+  suitFx: (p, kind, color) => {
+    suitFx(p, kind, color);
+    send('suitfx', { p: arr(p), k: kind, c: color });
+  },
+  killed: (killer, victim) => {
+    send('kill', { k: killer, v: victim });
+    onKill(killer, victim);
+  },
+});
+
+export let ranBots = false;
+
+/** On becoming the host, carries on with the last host's bots where they stood, before anything overwrites them. */
+export function takeOverBots() {
+  if (!ranBots && botStates.length) bots.adopt(botStates);
+  ranBots = true;
+}
+
+/** Keeps the right number of bots in the room and shows the setting to everyone. */
+export function tickBots() {
+  const host = hosting();
+  const shared = S.online ? (getState('setup') as BotSetup | undefined) : undefined;
+  const setup = shared ?? { count: settings.bots, level: settings.level, map: settings.map };
+  if (host && S.online && !shared) setState('setup', setup, true);
+  el.bots.disabled = el.level.disabled = el.map.disabled = !host;
+  el.botHint.textContent = host ? '' : 'set by the room host';
+  if (document.activeElement !== el.bots) el.bots.value = String(setup.count);
+  if (document.activeElement !== el.level) el.level.value = String(setup.level);
+  if (document.activeElement !== el.map) el.map.value = setup.map;
+  if (setup.map !== current.id) switchMap(setup.map);
+  if (!host) return;
+  takeOverBots();
+  const people = [...remotes.values()].filter((r) => !r.bot);
+  const playing = me.deployed || people.some((r) => r.shared()?.deployed);
+  bots.level = setup.level;
+  bots.setCount(playing ? Math.min(setup.count, 7 - people.length) : 0);
+}
+
+/** Runs the bots on the host, and mirrors them as fighters on every client. */
+export function updateBots(dt: number) {
+  if (!S.session) return;
+  if (hosting()) {
+    takeOverBots();
+    bots.fighting = S.match.phase !== 'end';
+    bots.update(dt);
+    botStates = bots.states();
+    if (S.online && S.now - lastBotSend >= 0.05) {
+      lastBotSend = S.now;
+      setState('bots', botStates, false);
+    }
+  } else {
+    ranBots = false;
+    bots.list = [];
+    botStates = (getState('bots') as BotState[] | undefined) ?? [];
+  }
+  for (const b of botStates) {
+    if (remotes.has(b.id)) continue;
+    const find = () => botStates.find((x) => x.id === b.id);
+    addFighter(b.id, b.name, b.color, true, () => find()?.s, () => {
+      const s = find();
+      return s && { n: S.match.n, k: s.k, d: s.d, ready: S.match.n, deployed: true };
+    });
+  }
+  for (const [id, r] of remotes) if (r.bot && !botStates.some((b) => b.id === id)) removeFighter(id);
+}
+
+for (let i = 0; i <= 5; i++) el.bots.add(new Option(i ? String(i) : 'None', String(i)));
+
+LEVELS.forEach((name, i) => el.level.add(new Option(name, String(i))));
+
+for (const m of MAPS) el.map.add(new Option(m.name, m.id));
+if (!MAPS.some((m) => m.id === settings.map)) settings.map = MAPS[0].id;
+el.map.value = settings.map;
+
+el.bots.value = String(settings.bots);
+
+el.level.value = String(settings.level);
+
+for (const box of [el.bots, el.level, el.map]) {
+  box.addEventListener('change', () => {
+    if (!hosting()) return;
+    settings.bots = Number(el.bots.value);
+    settings.level = Number(el.level.value);
+    settings.map = el.map.value;
+    saveSettings();
+    if (S.online) setState('setup', { count: settings.bots, level: settings.level, map: settings.map }, true);
+    box.blur();
+  });
+}
+
+export let lastTick = performance.now();
+
+/** The host runs the match and shares it; everyone else follows. Runs on a timer so it survives a hidden tab. */
+export function tickMatch() {
+  const t = performance.now();
+  const dt = (t - lastTick) / 1000;
+  lastTick = t;
+  const before = S.match.phase;
+  if (!S.session) return;
+  tickBots();
+  if (hosting()) {
+    const players = standings().filter((r) => r.deployed).map((r) => ({ id: r.id, kills: r.k, ready: r.ready }));
+    const next = stepMatch(S.match, players, dt, rules);
+    const changed = next.phase !== S.match.phase || next.n !== S.match.n || Math.ceil(next.left) !== Math.ceil(S.match.left);
+    S.match = next;
+    if (changed && S.online) setState('match', S.match, true);
+  } else {
+    S.match = (getState('match') as Match | undefined) ?? S.match;
+  }
+  if (before === 'play' && S.match.phase === 'end') play(S.match.win === me.id ? 'win' : 'lose');
+  if (S.match.phase === 'play' && S.match.n !== me.round) startRound();
+}
+
+/** Loads another arena and starts a fresh round in it. */
+function switchMap(id: string) {
+  loadMap(id);
+  showArena();
+  placeDrones();
+  rockets.splice(0).forEach((r) => scene.remove(r.mesh));
+  if (hosting()) S.match = { ...S.match, phase: 'warmup', left: 0 };
+  bots.reset();
+  respawn();
+  if (!me.deployed) {
+    me.dead = true;
+    me.respawnAt = Infinity;
+  }
+}
+
+export function startRound() {
+  if (hosting()) bots.reset();
+  me.round = S.match.n;
+  me.kills = me.deaths = 0;
+  loseSuit(false);
+  me.charge = dev ? 100 : 0;
+  if (me.deployed) {
+    respawn();
+    toast(`ROUND ${S.match.n} · FIRST TO ${rules.kills}`);
+    play('round');
+  }
+  share();
+}

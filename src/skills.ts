@@ -1,0 +1,115 @@
+/** Suits: calling, losing, secondary fire and abilities. */
+import * as THREE from 'three';
+import { SUITS, SLUG, type SuitId } from './suits.ts';
+import { me, arr, S } from './state.ts';
+import { fx } from './scene.ts';
+import { toast } from './hud.ts';
+import { input, keys } from './input.ts';
+import { send } from './net.ts';
+import { weaponsLocked, fire, launch } from './combat.ts';
+import { showMySuit } from './view.ts';
+import { play } from './sound.ts';
+
+/** Secondary fire (right mouse) and ability (E), per suit. */
+export function updateSkills(dt: number) {
+  me.cd2 -= dt;
+  me.cdE -= dt;
+  me.fortT -= dt;
+  me.cloakT -= dt;
+  me.overT -= dt;
+  const def = SUITS[me.suit];
+  const active = S.locked && !me.dead;
+  me.ads = active && me.suit === 'marine' && input.altHeld;
+
+  if (active && input.altPressed && me.cd2 <= 0 && def.secondary.cd > 0 && !weaponsLocked()) {
+    me.cd2 = def.secondary.cd;
+    if (me.suit === 'kestrel') {
+      me.salvo = 4;
+      me.salvoNext = S.now;
+    } else if (me.suit === 'bastion') {
+      launch(0);
+    } else if (me.suit === 'wraith') {
+      me.cloakT = 0;
+      fire(SLUG);
+    }
+  }
+  if (active && input.abilityPressed && me.cdE <= 0) {
+    me.cdE = def.ability.cd;
+    if (me.suit !== 'marine') play('ability', { kind: me.suit });
+    if (me.suit === 'marine') {
+      launch(2);
+    } else if (me.suit === 'kestrel') {
+      me.overT = 4;
+      me.energy = 100;
+    } else if (me.suit === 'bastion') {
+      me.fortT = 4;
+    } else {
+      me.cloakT = 5;
+    }
+  }
+  if (me.salvo > 0 && S.now >= me.salvoNext) {
+    if (active && me.suit === 'kestrel' && !weaponsLocked()) launch(1, 0.035);
+    me.salvo--;
+    me.salvoNext = S.now + 0.11;
+  }
+  input.altPressed = false;
+  input.abilityPressed = false;
+
+  // Hold X to scrap the suit: you eject on foot and get back part of the charge for the armor that was left
+  if (active && me.suit !== 'marine' && keys.has('KeyX')) {
+    me.ejectT += dt;
+    if (me.ejectT >= 0.7) {
+      const left = Math.max(0, me.armor / def.armor);
+      loseSuit(true);
+      me.charge = Math.round(left * 50);
+      me.ejectT = 0;
+      toast('SUIT SCRAPPED');
+    }
+  } else {
+    me.ejectT = 0;
+  }
+}
+
+export function suitFx(p: THREE.Vector3, kind: string, color: number) {
+  if (kind === 'drop') {
+    fx.suitDrop(p, color);
+    play('suitDrop', { at: p });
+  } else {
+    fx.suitBreak(p, color);
+    play('suitBreak', { at: p });
+  }
+}
+
+export function callSuit(id: SuitId) {
+  if (me.dead || me.suit !== 'marine' || me.charge < 100) return;
+  const def = SUITS[id];
+  me.suit = id;
+  me.armor = def.armor;
+  me.energy = 100;
+  me.charge = 0;
+  me.cd2 = 0;
+  me.cdE = 0;
+  showMySuit();
+  suitFx(me.pos, 'drop', def.color);
+  send('suitfx', { p: arr(me.pos), k: 'drop', c: def.color });
+  toast(`${def.name.toUpperCase()} ONLINE`);
+}
+
+export function loseSuit(announce: boolean) {
+  if (me.suit === 'marine') return;
+  const color = SUITS[me.suit].color;
+  me.suit = 'marine';
+  me.armor = 0;
+  me.dashT = 0;
+  me.charge = 0;
+  me.fortT = me.cloakT = me.overT = me.salvo = 0;
+  me.cd2 = 0;
+  me.cdE = 0;
+  showMySuit();
+  if (announce) {
+    suitFx(me.pos, 'break', color);
+    send('suitfx', { p: arr(me.pos), k: 'break', c: color });
+    me.vel.y = 7;
+    toast("SUIT DESTROYED — YOU'RE ON FOOT");
+  }
+}
