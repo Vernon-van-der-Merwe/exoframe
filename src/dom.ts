@@ -47,6 +47,7 @@ export const el = {
   replayMark: $('replaymark'),
   replayCross: $('replaycross'),
   replayHint: $('replayhint'),
+  key2: $('key2'),
   backHit: $('backhit'),
 
   // menus
@@ -102,4 +103,16 @@ export const el = {
   motion: input('motion'),
   graphics: select('graphics'),
   keys: $('keys'),
+  padSens: input('padSens'),
+  padAimSens: input('padAimSens'),
+  vibrate: input('vibrate'),
+  padSwap: input('padSwap'),
+  padNames: select('padNames'),
+  padName: $('padname'),
+  padLights: $('padlights'),
+  padLeft: $('padleft'),
+  padRight: $('padright'),
+  padRaw: $('padraw'),
+  padTest: button('padtest'),
+  padKeys: $('padkeys'),
 };

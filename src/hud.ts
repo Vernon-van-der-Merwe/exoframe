@@ -7,6 +7,7 @@ import { gunOf, lastRounds, roundsIn } from './ammo.ts';
 import { play } from './sound.ts';
 import { el } from './dom.ts';
 import { keyFor, keyName } from './input.ts';
+import { buttonFor } from './gamepad.ts';
 
 CALLABLE.forEach((id, i) => {
   const def = SUITS[id];
@@ -32,6 +33,12 @@ const TOUCH: Record<string, string> = {
   'Left click': 'Fire', 'Right click': '', E: '', Q: '', R: 'Reload', Space: 'Jump', Shift: 'Stick all the way', C: '', 'Shift / C': 'Stick all the way', Forward: 'Stick forward', 'Hold X': 'Hold', '1 to 4': 'Suit buttons',
 };
 
+/** The same with a controller: what the button for it is called. */
+const PAD: Record<string, () => string> = {
+  'Left click': () => buttonFor('fire'), 'Right click': () => buttonFor('alt'), E: () => buttonFor('ability'), Q: () => buttonFor('swap'), R: () => buttonFor('reload'), Space: () => buttonFor('jump'), Shift: () => buttonFor('sprint'), C: () => buttonFor('burst'),
+  'Shift / C': () => `${buttonFor('sprint')} / ${buttonFor('burst')}`, Forward: () => 'Stick forward', 'Hold X': () => `Hold ${buttonFor('swap')}`, '1 to 4': () => 'D-pad',
+};
+
 /** Info panel (hold F1): the current character's weapons and abilities with a line on each. */
 export function showInfo(on: boolean) {
   el.info.classList.toggle('on', on);
@@ -45,7 +52,7 @@ export function showInfo(on: boolean) {
   role.textContent = def.armor ? def.role + ' · ' + def.armor + ' armor' : def.role + ' · 100 health, no armor';
   el.info.replaceChildren(title, role);
   for (const k of KIT_INFO[me.suit]) {
-    const button = S.touch ? (TOUCH[k.key] ?? k.key) : withKeys(k.key);
+    const button = S.gamepad ? (PAD[k.key]?.() ?? k.key) : S.touch ? (TOUCH[k.key] ?? k.key) : withKeys(k.key);
     const row = document.createElement('div');
     row.className = 'entry';
     const kbd = document.createElement('kbd');
@@ -53,7 +60,7 @@ export function showInfo(on: boolean) {
     const body = document.createElement('div');
     const name = document.createElement('b');
     name.textContent = k.name;
-    body.append(name, span(S.touch && k.name === 'Aim' ? 'Tap to zoom in and tighten your spread, and again to stop.' : k.desc));
+    body.append(name, span(S.touch && !S.gamepad && k.name === 'Aim' ? 'Tap to zoom in and tighten your spread, and again to stop.' : k.desc));
     row.append(kbd, body);
     el.info.append(row);
   }
@@ -115,7 +122,7 @@ export function drawMatch() {
     if (s > 0) small(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, S.touch ? shortScore() : `First to ${rules.kills}`);
     else small('NEXT KILL WINS', 'Tied at time up');
   } else if (S.match.phase === 'warmup') {
-    small('WARM-UP', (S.online ? 'Wait for a second player, or ' : '') + (S.touch ? 'add bots from the menu' : S.online ? 'press Esc to add bots' : 'Press Esc to add bots'));
+    small('WARM-UP', (S.online ? 'Wait for a second player, or ' : '') + (S.touch || S.gamepad ? 'add bots from the menu' : S.online ? 'press Esc to add bots' : 'Press Esc to add bots'));
   } else {
     el.match.replaceChildren();
   }
@@ -135,7 +142,7 @@ export function drawMatch() {
   const inGame = rows.filter((r) => r.deployed);
   const people = inGame.filter((r) => !r.bot);
   const foot = document.createElement('p');
-  const mine = me.ready === S.match.n ? 'Waiting for the others' : S.touch ? 'Tap Rematch to play again' : `Press ${key('KeyR')} for a rematch`;
+  const mine = me.ready === S.match.n ? 'Waiting for the others' : S.gamepad ? `Press ${buttonFor('reload')} for a rematch` : S.touch ? 'Tap Rematch to play again' : `Press ${key('KeyR')} for a rematch`;
   foot.textContent = `${mine}${people.length > 1 ? ` · ${people.filter((r) => r.ready).length} of ${people.length} ready` : ''} · next round in ${Math.ceil(S.match.left)}s`;
   el.results.replaceChildren(
     title,
@@ -186,14 +193,20 @@ export function drawHud() {
   el.mag.textContent = ` / ${gun.mag}`;
   el.arms.classList.toggle('few', few);
   el.swap.hidden = suited;
-  el.keyQ.textContent = key('KeyQ');
+  el.keyQ.textContent = S.gamepad ? buttonFor('swap') : key('KeyQ');
+  el.key2.textContent = S.gamepad ? buttonFor('alt') : 'RMB';
+  CALLABLE.forEach((id, i) => {
+    const kbd = el.cards.children[i].firstElementChild!;
+    const text = S.gamepad ? buttonFor(id) : String(i + 1);
+    if (kbd.textContent !== text) kbd.textContent = text;
+  });
   el.other.textContent = me.held ? SUITS.marine.weapon.name : PIERCER.name;
   // By the crosshair, where the eyes are: a bar while reloading, the count when it runs low
   el.reload.classList.toggle('on', busy);
   el.reload.style.setProperty('--k', String(me.reloadT));
   el.low.textContent = few && gun.mag > 1 && !me.dead ? String(left) : '';
-  el.keyE.textContent = key('KeyE');
-  el.hint.textContent = S.touch ? '' : `Hold ${key('F1')} for what these do. Esc for the menu.`;
+  el.keyE.textContent = S.gamepad ? buttonFor('ability') : key('KeyE');
+  el.hint.textContent = S.gamepad ? `Hold ${buttonFor('info')} for what these do. Press ${buttonFor('pause')} to pause.` : S.touch ? '' : `Hold ${key('F1')} for what these do. Esc for the menu.`;
   const skill = (node: HTMLElement, name: string, cd: number) => {
     node.textContent = cd > 0 ? `${name} ${Math.ceil(cd)}s` : name;
     node.parentElement!.classList.toggle('cool', cd > 0);
@@ -207,9 +220,9 @@ export function drawHud() {
   el.chargeLabel.textContent = suited
     ? me.ejectT > 0
       ? 'Ejecting…'
-      : `${me.charge ? `Next suit ${Math.floor(me.charge)}%` : 'Break suits to charge the next one'}${S.touch ? '' : `. Hold ${key('KeyX')} to scrap this one`}`
+      : `${me.charge ? `Next suit ${Math.floor(me.charge)}%` : 'Break suits to charge the next one'}${S.touch ? '' : `. Hold ${S.gamepad ? buttonFor('swap') : key('KeyX')} to scrap this one`}`
     : me.charge >= 100
-      ? S.touch ? 'Suit ready. Pick one' : `Suit ready. Press 1 to ${CALLABLE.length}`
+      ? S.touch || S.gamepad ? 'Suit ready. Pick one' : `Suit ready. Press 1 to ${CALLABLE.length}`
       : inCore(me.pos) && !me.dead
         ? coreContested()
           ? 'Core contested. Clear them out'

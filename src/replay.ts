@@ -15,6 +15,7 @@ import { makeGun, type Gun } from './gun.ts';
 import { makeVisor, muzzleOf, otherHands, plateOf, poseHands, seamOf, spentOf, throwHand, type Visor } from './hands.ts';
 import { span } from './hud.ts';
 import { keyFor, keyName } from './input.ts';
+import { buttonFor } from './gamepad.ts';
 import { addOutline, buildAvatar, disposeAvatar, fitShield, makeField, makeShield, setGhost } from './models.ts';
 import { packet } from './net.ts';
 import { burst } from './plates.ts';
@@ -299,11 +300,13 @@ function begin(from: Tape, kill: Kill, final: boolean) {
 }
 
 function hint() {
-  const key = (code: string) => {
+  const plate = (text: string) => {
     const k = document.createElement('kbd');
-    k.textContent = keyName(keyFor(code));
+    k.textContent = text;
     return k;
   };
+  const key = (code: string) => plate(keyName(keyFor(code)));
+  if (S.gamepad) return el.replayHint.replaceChildren(plate(buttonFor('jump')), 'Skip');
   // By touch there are buttons for it
   if (S.touch) return el.replayHint.replaceChildren();
   el.replayHint.replaceChildren(key('Space'), 'Skip');

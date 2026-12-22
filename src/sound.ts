@@ -54,6 +54,9 @@ export function unlockAudio() {
   }
 }
 
+/** The browser is still waiting for a click, a key or a tap. Buttons on a controller do not count. */
+export const silent = () => !!mixer && mixer.ctx instanceof AudioContext && mixer.ctx.state !== 'running';
+
 /** Builds the mixer on any audio context. Tests pass an offline one. */
 export function start(ctx: BaseAudioContext, seed?: number) {
   makeAll().catch(() => {});

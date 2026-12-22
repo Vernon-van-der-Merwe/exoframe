@@ -328,10 +328,10 @@ kbd { font: 600 13px/1.4 var(--display); }
 #menu input[type=range]:focus, #menu input[type=checkbox]:focus { outline: 2px solid var(--amber); outline-offset: 4px; }
 #menu input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--amber); }
 output { width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
-#keys { display: grid; grid-template-columns: 1fr 1fr; gap: 0 48px; border-top: 1px solid var(--line); padding-top: 8px; }
-#keys label { display: flex; justify-content: space-between; align-items: center; min-height: 40px; }
-#menu #keys button { min-width: 96px; padding: 5px 12px; font: 600 14px var(--display); background: rgba(190, 205, 230, .13); }
-#menu #keys button:focus { background: var(--amber); color: #1a1204; }
+:is(#keys, #padkeys) { display: grid; grid-template-columns: 1fr 1fr; gap: 0 48px; border-top: 1px solid var(--line); padding-top: 8px; }
+:is(#keys, #padkeys) label { display: flex; justify-content: space-between; align-items: center; min-height: 40px; }
+#menu :is(#keys, #padkeys) button { min-width: 96px; padding: 5px 12px; font: 600 14px var(--display); background: rgba(190, 205, 230, .13); }
+#menu :is(#keys, #padkeys) button:focus { background: var(--amber); color: #1a1204; }
 
 #suitlist { list-style: none; margin: 0; padding: 0; }
 #suitlist li { display: flex; gap: 12px; padding: 4px 0; }
@@ -342,7 +342,7 @@ output { width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 900px) {
   #menu { overflow-y: auto; justify-content: flex-start; background: rgba(8,11,17,.9) !important; }
-  #menu .cols, #keys { grid-template-columns: 1fr !important; }
+  #menu .cols, :is(#keys, #padkeys) { grid-template-columns: 1fr !important; }
   #menu #record { position: static; }
 }
 /* No room in the middle any more: beside the health bars instead of over them or the crosshair */
@@ -350,7 +350,7 @@ output { width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
   #suits { left: 320px; right: 20px; width: auto; min-width: 0; transform: none; }
 }
 /* ---- menus by touch: everything about as big as a thumb, and never under a notch */
-body:not(.touch) .fingers, .touch .mouse { display: none !important; }
+body:not(.touch) .fingers, body:not(.touch, .gamepad) .thumbs, .touch .mouse { display: none !important; }
 #installhint { display: flex; align-items: flex-start; gap: 6px; margin: 14px 0 0 !important; padding: 10px 4px 10px 14px; max-width: 420px; background: rgba(190, 205, 230, .12); clip-path: var(--cut); font-size: 14px; }
 #installhint .quiet { flex: none; width: 44px; height: 44px; padding: 0; margin: -6px 0; }
 .touch #menu { touch-action: pan-y; overflow-y: auto; justify-content: safe center; padding: calc(var(--st) + 18px) calc(var(--sr) + 20px) calc(var(--sb) + 18px) max(calc(var(--sl) + 20px), 5vw); }
@@ -392,6 +392,42 @@ body:not(.touch) .fingers, .touch .mouse { display: none !important; }
   .touch #menu .slim .cols { max-width: 420px; }
   .touch #menu { background: rgba(8,11,17,.84) !important; }
 }
+
+/* ---- with a controller */
+/* This page is a tall one */
+#menu:has([data-screen=settings]:not([hidden]) [data-panel=controller]:not([hidden])) { overflow-y: auto; justify-content: safe center; }
+#padkeys { grid-template-columns: repeat(3, 1fr); gap: 0 28px; }
+#menu #padkeys button { min-width: 64px; }
+#padkeys label { font-size: 14px; min-height: 36px; }
+.gamepad:not(.in-menu), .gamepad:not(.in-menu) * { cursor: none; }
+.gamepad #touch { display: none !important; }
+.gamepad #menu :focus { outline: 2px solid var(--amber); outline-offset: 3px; }
+#padlights { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 10px 0; }
+#padlights kbd { min-width: 28px; padding: 3px 6px 4px; text-align: center; color: var(--dim); background: rgba(190, 205, 230, .1); }
+#padlights kbd.on { background: var(--amber); color: #1a1204; }
+#padsticks { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+#padsticks span { flex: none; width: 44px; height: 44px; border: 1.5px solid var(--line); border-radius: 50%; display: grid; place-items: center; }
+#padsticks i { width: 12px; height: 12px; border-radius: 50%; background: var(--amber); }
+#padname { color: var(--ink) !important; margin-top: 0 !important; overflow-wrap: anywhere; }
+#padraw { font-size: 13px; min-height: 19px; margin: 0 !important; font-variant-numeric: tabular-nums; -webkit-user-select: text; user-select: text; }
+#menu #padtest { padding: 5px 16px 6px; font-size: 16px; }
+[data-panel=controller] input[type=range] { width: 0; }
+/* A phone with one clamped round it: the ammo and what the buttons do go in the corner where the touch buttons were */
+.gamepad.touch :is(#arms, #skills) { position: fixed; right: calc(var(--sr) + 14px); display: flex; margin: 0; }
+.gamepad.touch #skills { bottom: calc(var(--sb) + 8px); gap: 4px; }
+.gamepad.touch .skill { padding: 2px 6px 3px; font-size: 11px; background: rgba(14, 18, 26, .5); }
+.gamepad.touch .skill kbd { margin-right: 5px; font-size: 11px; }
+.gamepad.touch #arms { bottom: calc(var(--sb) + 34px); }
+.gamepad.touch #weapon { margin-right: 8px; font-size: 11px; }
+.gamepad.touch #ammo { font-size: 22px; }
+.gamepad.touch #mag { font-size: 12px; }
+.gamepad.touch #suits { left: calc(var(--sl) + 14px); transform: none; }
+.gamepad.touch #suits.ready { display: block; width: auto; }
+.gamepad.touch #suits.ready :is(#chargelabel, .bar) { display: none; }
+.gamepad.touch #suits.ready #cards { display: flex; gap: 4px; }
+.gamepad.touch .card { flex: none; margin: 0; padding: 3px 7px 4px; border-top-width: 2px; font-size: 0; background: rgba(14, 18, 26, .5) !important; }
+.gamepad.touch .card b { display: inline; font-size: 11px; }
+.gamepad.touch .card kbd { float: none; margin-right: 5px; padding: 0 4px; font-size: 11px; }
 
 /* Playroom's own notice covers the whole page. The menu says the same in our words */
 #full-room-popup {
