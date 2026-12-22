@@ -1,11 +1,12 @@
 // What someone who has never played sees: the tips, the armour bar and the marks of a hit:  node playtest/firstgame.mjs [folder] [touch]
 import { mkdirSync } from 'node:fs';
-import { open, outside, ready, serve, wait } from './lib.mjs';
+import { hand, open, outside, ready, serve, wait } from './lib.mjs';
 
 const [folder, touch] = process.argv.slice(2);
 if (folder) mkdirSync(folder, { recursive: true });
 const site = await serve();
 const p = await open(touch ? { width: 844, height: 390, touch: true } : {});
+const fingers = touch && (await hand(p));
 let n = 0;
 const shot = async (name) => folder && (await p.screenshot({ path: `${folder}/${n++}-${name}.png` }));
 const check = (ok, what) => {
@@ -40,18 +41,16 @@ const pose = (far, back, suit) =>
     },
     [far, back, suit],
   );
-const press = (code) => (touch ? p.evaluate((c) => exo.press?.(c), code) : p.keyboard.press(code));
 const fire = async (ms) => {
-  if (touch) return p.evaluate((ms) => { const b = document.querySelector('[data-touch=fire]'); const at = { bubbles: true, cancelable: true, pointerId: 5, pointerType: 'touch', isPrimary: true }; b.dispatchEvent(new PointerEvent('pointerdown', at)); return new Promise((r) => setTimeout(() => (b.dispatchEvent(new PointerEvent('pointerup', at)), r()), ms)); }, ms);
-  await p.mouse.down();
+  await (fingers ? fingers.down('fire', 'fire') : p.mouse.down());
   await wait(ms);
-  await p.mouse.up();
+  await (fingers ? fingers.up('fire') : p.mouse.up());
 };
 try {
   await p.goto(`${site.url}?dev&offline&kills=50`);
   await ready(p);
   await p.selectOption('#bots', '3');
-  await p.click('#go');
+  await (touch ? p.tap('#go') : p.click('#go'));
   await wait(1200);
   await p.evaluate(() => (exo.me.charge = 0));
   check(await until(async () => (await tip()).includes('core')), 'first it says how to earn a suit');
@@ -72,15 +71,15 @@ try {
   check((await tip()).includes('Piercer'), `and what to do instead: ${await tip()}`);
   check(await p.evaluate(() => !!document.querySelector('#foe.on') && document.querySelector('#foename').textContent.includes('Bastion')), 'the armour left on that suit is shown');
   await shot('carbine-on-suit');
+  await (fingers ? fingers.tap('swap') : p.keyboard.press('KeyQ'));
+  await wait(700);
+  await until(async () => !(await tip()));
+  await wait(1700);
+  await fire(80);
+  await wait(90);
+  await shot('piercer-on-suit');
+  check((await tip()).includes('back'), `then where it hurts most: ${await tip()}`);
   if (!touch) {
-    await press('KeyQ');
-    await wait(700);
-    await until(async () => !(await tip()));
-    await wait(1700);
-    await fire(80);
-    await wait(90);
-    await shot('piercer-on-suit');
-    check((await tip()).includes('back'), `then where it hurts most: ${await tip()}`);
     await pose(9, true, 'bastion');
     await wait(2600);
     await fire(80);

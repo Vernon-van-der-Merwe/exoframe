@@ -295,7 +295,7 @@ const FLIGHT: KitEntry[] = [
   { key: 'Space', name: 'Take off', desc: 'Jump, then press it again, or keep it held. Hold to rise, let go to hover. Flying uses energy, which comes back on the ground.' },
   { key: 'Shift', name: 'Fly fast', desc: 'Hold in the air to fly where you look. Diving adds speed, climbing costs it. Weapons work again when you let go.' },
 ];
-const BACK: KitEntry = { key: 'Behind', name: 'Weak spot', desc: 'The red light on every suit. Shots from behind do half as much again, explosions do not. Keep yours turned away.' };
+const BACK: KitEntry = { key: 'Behind', name: 'Weak spot', desc: 'The glowing light on every suit. Shots from behind do half as much again, explosions do not. Keep yours turned away.' };
 const SCRAP: KitEntry = { key: 'Hold X', name: 'Scrap suit', desc: 'Eject on foot. You keep what you saved for the next suit, and get up to half a charge for the armor left. Breaking suits saves the most.' };
 const dash = (text: string): KitEntry => ({ key: 'C', name: 'Dash', desc: `${text} With no direction held, it cuts the thrusters and you drop.` });
 
@@ -303,7 +303,7 @@ const dash = (text: string): KitEntry => ({ key: 'C', name: 'Dash', desc: `${tex
 export const KIT_INFO: Record<SuitId, KitEntry[]> = {
   marine: [
     { key: 'Left click', name: 'Carbine', desc: 'Light automatic rifle for people. Hits to the head do over half as much again. Weak against suits.' },
-    { key: 'Q', name: 'Piercer', desc: 'One-shot gun that breaks a suit in four to six hits, or in three or four from behind, where the red light is.' },
+    { key: 'Q', name: 'Piercer', desc: 'One-shot gun that breaks a suit in four to six hits, or in three or four from behind, where the light glows.' },
     { key: 'R', name: 'Reload', desc: 'Works on the move. Swapping guns or throwing a grenade stops it.' },
     { key: 'Right click', name: 'Aim', desc: 'Hold to zoom in and tighten your spread.' },
     { key: 'E', name: 'Frag grenade', desc: 'Lobbed explosive that goes off on impact. 8s cooldown.' },

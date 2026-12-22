@@ -40,7 +40,7 @@ const byTouch = () => S.touch && !S.gamepad;
 const TEXT: Record<Tip, () => [key: string, text: string]> = {
   earn: () => ['', 'Get kills or stand in the core to charge a suit'],
   piercer: () => (byTouch() ? ['', 'Tap Piercer. It breaks suits'] : [press('KeyQ', 'swap'), 'Swap to the Piercer. It breaks suits']),
-  back: () => ['', 'Hit the red light on its back for more damage'],
+  back: () => ['', 'Hit the glowing light on its back for more damage'],
   inside: () => ['', 'Suits do not fit indoors. Get inside'],
   outside: () => ['', 'Go outside to call your suit'],
   fly: () => (byTouch() ? ['', 'Tap Jump twice and hold to fly'] : [press('Space', 'jump'), 'Press twice and hold to fly']),
