@@ -112,6 +112,7 @@ kbd { font: 600 13px/1.4 var(--display); }
 #logo { display: block; width: 400px; max-width: 100%; fill: none; stroke: var(--ink); stroke-width: 3.2; stroke-linejoin: bevel; }
 #logo .core { stroke: var(--amber); }
 #menu .tag { margin: 18px 0 26px; color: var(--dim); }
+#menu #nocard { margin: 18px 0 0; max-width: 44ch; color: #ffb4a2; }
 #menu #record { position: absolute; bottom: 22px; margin: 0; font-size: 13px; color: var(--dim); }
 #menu h1 { margin: 0 0 18px; font: 700 40px/1.1 var(--display); }
 #menu h2 { margin: 0 0 8px; font: 600 16px var(--display); color: var(--ink); }

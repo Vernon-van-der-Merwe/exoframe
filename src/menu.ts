@@ -8,7 +8,7 @@ import { COLORS, connect, connectSolo, joinedAt, roster, setWho, share } from '.
 import { hosting } from './session.ts';
 import { respawn } from './combat.ts';
 import { current } from './world.ts';
-import { applyQuality } from './scene.ts';
+import { applyQuality, noCard } from './scene.ts';
 import { profileLine, watchProfile } from './profile.ts';
 import { play, unlockAudio } from './sound.ts';
 
@@ -220,6 +220,7 @@ function refresh() {
         ? ['Solo', el.map.selectedOptions[0]?.text, bots === 1 ? '1 bot' : bots ? `${bots} bots` : 'no bots', el.level.selectedOptions[0]?.text].join(' · ')
         : `Room ${last}`;
     el.record.textContent = profileLine();
+    el.nocard.hidden = !noCard();
   }
   if (screen === 'pause') {
     el.pauseTitle.textContent = S.online ? 'Menu' : 'Paused';
@@ -429,7 +430,7 @@ const SLIDERS = ['sens', 'aimSens', 'vol', 'music', 'fov'] as const;
 const TABS: Record<string, (keyof typeof DEFAULTS)[]> = {
   controls: ['sens', 'aimSens', 'invertY', 'keys'],
   sound: ['vol', 'music'],
-  video: ['fov', 'quality'],
+  video: ['fov', 'graphics'],
 };
 
 function drawSettings() {
@@ -439,7 +440,7 @@ function drawSettings() {
     out.textContent = key === 'fov' ? `${settings.fov}°` : key === 'vol' || key === 'music' ? `${Math.round(settings[key] * 100)}%` : settings[key].toFixed(2);
   }
   el.invertY.checked = settings.invertY;
-  el.quality.value = settings.quality;
+  el.graphics.value = settings.graphics;
   el.keys.replaceChildren(
     ...ACTIONS.map(([action, label]) => {
       const b = row('button', waiting === action ? 'Press a key' : keyName(keyFor(action))) as HTMLButtonElement;
@@ -465,8 +466,8 @@ el.invertY.addEventListener('change', () => {
   saveSettings();
 });
 
-el.quality.addEventListener('change', () => {
-  settings.quality = el.quality.value as 'low' | 'high';
+el.graphics.addEventListener('change', () => {
+  settings.graphics = el.graphics.value as typeof settings.graphics;
   saveSettings();
   applyQuality();
 });

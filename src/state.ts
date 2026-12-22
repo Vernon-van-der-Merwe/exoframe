@@ -14,7 +14,9 @@ export const DEFAULTS = {
   music: 0.6,
   /** field of view on foot; suits sit a little tighter */
   fov: 82,
-  quality: 'high' as 'low' | 'high',
+  graphics: 'auto' as 'auto' | 'low' | 'high',
+  /** what automatic graphics came down to, see pace.ts */
+  tier: 0,
   bots: 3,
   level: 1,
   map: 'tower',
