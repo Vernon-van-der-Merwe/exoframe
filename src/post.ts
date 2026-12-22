@@ -42,7 +42,7 @@ const COMIC = `
   ${HALO}
 
   void main(){
-    float self = who(vec2(0.)).r;
+    float self = smoothstep(.1, .5, who(vec2(0.)).r);
     vec2 q = vUv - .5;
     float away = near / (d(vec2(0.)) + near * .0014);
     float edge = dot(q, q);
