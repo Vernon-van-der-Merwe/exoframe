@@ -76,7 +76,8 @@ p.add(57, 0, 2, 2, 0, 1.2, CRATE, YELLOW);
 p.add(65, 9, 2.4, 2.4, 0, 1.2, CRATE, YELLOW);
 p.block(63, 67, -3, -1.5, 0, 2.4, STONE, BLUE);
 p.room(60, 70, -20, 20, 7, 13.6, { w: [[-12, 6, 4.5], [10, 6, 4.5]], n: [[65, 4, 4]], s: [[65, 4, 4]], e: null }, DECK, BLUE);
-p.slab(60, 70, -20, 20, 14, [66, 69.4, 5, 13], PANEL, BLUE);
+// The hole is short enough that no mech gets down the stairs
+p.slab(60, 70, -20, 20, 14, [66, 69.4, 5, 12], PANEL, BLUE);
 p.steps(67.75, 18, '-z', 3.3, 7, 14, STONE, BLUE);
 p.block(63, 64.5, -4, 4, 7, 9.4, STONE, BLUE);
 p.room(70, 80, -20, 20, 0, 13.6, { w: [[0, 3, 3], [-12, 4, 4, 7]], n: [[75, 4, 4]], s: [[75, 4, 4]], e: [[8, 3, 3]] }, DECK, BLUE);

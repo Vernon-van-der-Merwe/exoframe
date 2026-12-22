@@ -126,10 +126,10 @@ for (const map of MAPS) test(`${map.name}: the inside of buildings is closed to 
 });
 
 /** Every place a body this size can fly to from high above the middle: for each square, the heights its feet can be at. */
-function flyable({ half, height }: { half: number; height: number }, top: number, edge: number) {
-  const n = Math.floor((edge - half) / CELL);
+function flyable({ half, height }: { half: number; height: number }, top: number, edge: number, cell = CELL / 2) {
+  const n = Math.floor((edge - half) / cell);
   const w = 2 * n + 1;
-  const at = (i: number) => (i - n) * CELL;
+  const at = (i: number) => (i - n) * cell;
   const free: [number, number][][] = [];
   for (let c = 0; c < w * w; c++) {
     const [x, z] = [at(c % w), at(Math.floor(c / w))];
@@ -154,7 +154,7 @@ function flyable({ half, height }: { half: number; height: number }, top: number
         queue.push([to, k]);
       });
   return ([x, y, z]: [number, number, number]) => {
-    const c = (Math.round(z / CELL) + n) * w + Math.round(x / CELL) + n;
+    const c = (Math.round(z / cell) + n) * w + Math.round(x / cell) + n;
     return !!free[c]?.some(([low, high], k) => y > low - 0.6 && y < high + 0.6 && seen.has(`${c},${k}`));
   };
 }
@@ -166,6 +166,8 @@ for (const map of MAPS) test(`${map.name}: not even the smallest mech can fly in
   assert.ok(map.perches.every((q) => reach(q)), 'perches can be flown to');
   // The gallery in Tower's hangar is out of the Bastion's reach, but the hangar is meant for mechs
   assert.deepEqual(inside.filter((q) => reach(q) && q[1] !== 5), []);
+  // The second floor of Tower's terraces, where the stairs come up through a hole in the roof
+  if (map.id === 'tower') assert.deepEqual([[62, 7, -10], [68, 7, -10], [62, 7, 10], [65, 7, 16]].filter((q) => reach(q as [number, number, number])), []);
 });
 
 for (const map of MAPS) test(`${map.name}: solid all the way round, and nothing thin enough to pass through`, () => {
