@@ -31,11 +31,6 @@ export function look<T extends THREE.BufferGeometry>(geo: T, l: Look): T {
   geo.userData.look = l;
   return geo;
 }
-/** A small detail: left out of the outline around a fighter. */
-export function fine<T extends THREE.BufferGeometry>(geo: T): T {
-  geo.userData.fine = true;
-  return geo;
-}
 
 let sheet: THREE.Texture | undefined;
 function marks() {

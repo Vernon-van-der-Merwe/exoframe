@@ -78,6 +78,7 @@ function build() {
   plates.receiveShadow = true;
   climbers.frustumCulled = arrows.frustumCulled = false;
   group = new THREE.Group();
+  group.userData.scenery = true;
   group.add(plates, rims, arrows, climbers);
   scene.add(group);
 }

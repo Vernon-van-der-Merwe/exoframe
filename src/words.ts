@@ -10,8 +10,9 @@ const COLS = 2;
 const ROWS = WORDS.length / COLS;
 const LIFE = 0.6;
 
+let sheet: THREE.Texture | undefined;
 function atlas() {
-  return painted(1024, ROWS * 256, (g) => {
+  return (sheet ??= painted(1024, ROWS * 256, (g) => {
     WORDS.forEach((word, i) => {
       g.save();
       g.translate((i % COLS) * 512 + 256, Math.floor(i / COLS) * 256 + 132);
@@ -37,7 +38,7 @@ function atlas() {
       g.fillText(word, 0, 0);
       g.restore();
     });
-  });
+  }));
 }
 
 interface Pop {
@@ -60,7 +61,7 @@ export class Words {
   private eye = new THREE.Vector3();
   private ray = new THREE.Vector3();
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Object3D) {
     const map = atlas();
     for (let i = 0; i < 4; i++) {
       // Cut out rather than blended, so the ink lines wrap around the letters

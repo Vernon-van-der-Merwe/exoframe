@@ -262,7 +262,7 @@ test('cutting the thrusters drops a suit, a Bastion then shakes the ground, and 
   assert.ok(seen.includes('cut') && seen.includes('slam') && b.fell > SLAM.from, seen.join());
   assert.ok(!play(body('kestrel', 0, 22), 60, 3, () => {}, { jump: [0], burst: [0.6] }).includes('slam'));
   const near = slamAt(b.fell, b.pos, b.pos.clone().add(new THREE.Vector3(2, 0, 0)))!;
-  assert.ok(near.dmg > 5 && near.push!.x > 2 && near.push!.y > 2);
+  assert.ok(near.foot > 5 && near.push!.x > 2 && near.push!.y > 2);
   assert.equal(slamAt(b.fell, b.pos, b.pos.clone().add(new THREE.Vector3(2, 3, 0))), undefined, 'not in the air');
   assert.equal(slamAt(SLAM.from - 1, b.pos, b.pos), undefined, 'not after a hop');
   fields.length = 0;
@@ -286,9 +286,9 @@ test('armour comes with the pieces, momentum stays, and flight works the moment 
     c.jump = i === 60;
     if (suitUp(b, 1 / 60)) done = i;
     stepBody(b, c, 1 / 60);
-    if (i === 36) assert.ok(Math.abs(b.armor - 60) < 5 && flat(b) > 12, `${b.armor} armour at ${flat(b)} m/s`);
+    if (i === 36) assert.ok(Math.abs(b.armor / SUITS.kestrel.armor - 0.5) < 0.05 && flat(b) > 12, `${b.armor} armour at ${flat(b)} m/s`);
   }
-  assert.ok(done && b.flying && Math.round(b.armor) === 120);
+  assert.ok(done && b.flying && Math.round(b.armor) === SUITS.kestrel.armor);
 });
 
 test('a suit only goes where it fits, and never into a wall', () => {
@@ -309,4 +309,26 @@ test('a charging Bastion is hard to push over', () => {
   assert.equal(going.move, 'charge');
   shove(going, v);
   assert.ok(going.vel.x < still.vel.x * 0.4);
+});
+
+test('nobody climbs at a wall whose top is above the roof they stand under', () => {
+  // A wall with a roof on it, 3 m up
+  yard([-5, 5, 0, 3, -1.5, -1], [-5, 5, 3, 3.4, -1.5, 6]);
+  const b = body('marine', 0, 0, 0);
+  let hung = 0;
+  const seen = play(b, 60, 4, run(0, -1), { jump: [0.3] }, (t) => t > 1.5 && !b.grounded && hung++);
+  assert.ok(!seen.includes('climb'));
+  assert.equal(hung, 0, `${hung} frames in the air under the roof`);
+});
+
+test('jump still works in the air after sliding off an edge', () => {
+  for (const fps of RATES) {
+    yard([-3, 3, 0, 12, -4, 10]);
+    const b = body('marine', 0, 12, 2);
+    b.grounded = true;
+    // Off the edge about 0.4 s after the slide starts, and jump well after that
+    const seen = play(b, fps, 1.5, run(0, -1), { burst: [0.2], jump: [0.9] });
+    assert.ok(seen.includes('slide'));
+    assert.ok(seen.includes('doubleJump'), `${fps} fps: ${seen}`);
+  }
 });

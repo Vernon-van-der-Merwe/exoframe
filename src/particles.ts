@@ -556,7 +556,7 @@ export class Grounds extends Kept {
             vec3 c = tint * (teeth * .55 + stroke * .4 * smoothstep(.0, 1.5, r) * (1. - crack));${LAID_OUTPUT}
           }`,
       },
-      0.3,
+      0.25,
     );
     this.mesh.renderOrder = 1;
   }

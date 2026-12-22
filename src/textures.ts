@@ -235,7 +235,7 @@ function ribs(paint: Pen, height: Pen, rough: Pen, size: number) {
   rough.fillRect(0, 0, size, size);
   for (let i = 0; i < 16; i++) {
     const x = i * 0.25;
-    for (const [from, to, level, shade] of [[0, 0.05, 110, 178], [0.05, 0.16, 185, 208], [0.16, 0.21, 120, 184], [0.21, 0.25, 80, 160]] as const) {
+    for (const [from, to, level, shade] of [[0, 0.05, 120, 188], [0.05, 0.16, 175, 204], [0.16, 0.21, 125, 192], [0.21, 0.25, 95, 174]] as const) {
       height.fillStyle = grey(level);
       height.fillRect((x + from) * u, 0, (to - from) * u + 1, size);
       paint.fillStyle = grey(shade);
@@ -418,16 +418,6 @@ function paving(paint: Pen, height: Pen, rough: Pen, size: number) {
       x += w;
     }
   });
-  // Hairline cracks
-  height.strokeStyle = grey(110);
-  height.lineWidth = u * 0.008;
-  for (let i = 0; i < 5; i++) {
-    let [x, y] = [0.5 + rnd() * 3, 0.5 + rnd() * 3];
-    height.beginPath();
-    height.moveTo(x * u, y * u);
-    for (let k = 0; k < 4; k++) height.lineTo((x += (rnd() - 0.4) * 0.22) * u, (y += (rnd() - 0.4) * 0.22) * u);
-    height.stroke();
-  }
 }
 
 const made: Partial<Record<Kind, Sheet>> = {};

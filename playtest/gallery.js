@@ -1,7 +1,7 @@
 // Runs inside the game page for gallery.mjs: puts fighters, guns and effects in front of the game's own camera and picture.
 import * as THREE from 'three';
 import { act, animateAvatar, recoil } from '/src/animate.ts';
-import { addOutline, buildAvatar, disposeAvatar, fitShield, makeField, makeShield } from '/src/models.ts';
+import { buildAvatar, disposeAvatar, fitShield, makeField, makeShield } from '/src/models.ts';
 import { FIGHTERS } from '/src/post.ts';
 import { camera, canvas, fx, render, renderer, scene } from '/src/scene.ts';
 import { me, rockets, S } from '/src/state.ts';
@@ -23,7 +23,6 @@ export function add(suit, at, yaw = 0, o = {}) {
   const tint = o.tint ?? TINTS[suit];
   const holder = new THREE.Group();
   const avatar = buildAvatar(suit, tint);
-  if (!o.own) addOutline(avatar, tint);
   avatar.traverse((m) => !o.own && m.isMesh && !m.material.transparent && m.layers.enable(FIGHTERS));
   holder.add(avatar);
   scene.add(holder);
@@ -223,12 +222,8 @@ export function behind(suit, at, yaw = 0) {
 export function hit(f, at) {
   const from = f.who.pos.clone().setY(f.who.pos.y + 2.2);
   const end = v(...at).addScaledVector(from.clone().sub(v(...at)).normalize(), 0.45);
-  const target = cast.findIndex((c) => c !== f && Math.hypot(c.who.pos.x - end.x, c.who.pos.z - end.z) < 1.6);
   fx.gun = () => ({ p: f.avatar.userData.rig.bones.muzzle.getWorldPosition(v(0, 0, 0)), suit: f.suit });
-  const { struck } = fx;
-  fx.struck = () => 'stage' + target;
   fx.shot(from, [end], SUITS[f.suit].weapon.color);
-  fx.struck = struck;
 }
 
 /** Fires what a suit has in hand, as everyone sees it. */

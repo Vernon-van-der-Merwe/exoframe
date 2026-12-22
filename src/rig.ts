@@ -101,7 +101,6 @@ export interface Rig {
   dims: Dims;
   style: Style;
   skeleton: THREE.Skeleton;
-  hull: THREE.BufferGeometry;
   pieces: Piece[];
   /** light of the seams and heat of the plates, by bone */
   plates: Float32Array;
@@ -230,11 +229,10 @@ export function block(w: number, h: number, d: number, { top = [1, 1], shift = [
     .setAttribute('mark', new THREE.Float32BufferAttribute(mark, 3));
 }
 
-/** A plain box for small details: cheaper than a block, and not part of the outline. */
+/** A plain box for small details: cheaper than a block. */
 export function chip(w: number, h: number, d: number) {
   const geo = new THREE.BoxGeometry(w, h, d).toNonIndexed();
   for (const n of ['uv', 'normal']) geo.deleteAttribute(n);
-  geo.userData.fine = true;
   return geo;
 }
 
@@ -406,8 +404,8 @@ export class Body {
     return this;
   }
 
-  /** Merges some of the parts into one skinned geometry. `grow` pushes the surface out, for outlines. */
-  private merge(pick: (p: Part) => boolean, grow = 0, surfaced = false) {
+  /** Merges some of the parts into one skinned geometry, with what the armour surface needs if it is to have one. */
+  private merge(pick: (p: Part) => boolean, surfaced = false) {
     const parts = this.parts.filter(pick).map((p) => {
       const geo = p.geo.index ? p.geo.toNonIndexed() : p.geo;
       // Round parts come with their own, which are smooth
@@ -424,23 +422,6 @@ export class Body {
     for (const p of parts) {
       pos.set(p.pos, at);
       nor.set(p.nor, at);
-      if (grow) {
-        // Corners move out along the average of the faces that meet there, so the shell has no gaps
-        const corner = new Map<number, number[]>();
-        const keys: number[] = [];
-        for (let i = 0; i < p.pos.length; i += 3) {
-          const k = (Math.round(p.pos[i] * 1000) + 5000) * 1e8 + (Math.round(p.pos[i + 1] * 1000) + 5000) * 1e4 + Math.round(p.pos[i + 2] * 1000) + 5000;
-          keys.push(k);
-          const sum = corner.get(k);
-          if (sum) for (let c = 0; c < 3; c++) sum[c] += p.nor[i + c];
-          else corner.set(k, [p.nor[i], p.nor[i + 1], p.nor[i + 2]]);
-        }
-        keys.forEach((k, i) => {
-          const sum = corner.get(k)!;
-          const len = Math.hypot(...sum) || 1;
-          for (let c = 0; c < 3; c++) pos[at + i * 3 + c] += (sum[c] / len) * grow;
-        });
-      }
       for (let i = at / 3; i < (at + p.pos.length) / 3; i++) {
         bones[i * 4] = p.bone;
         weights[i * 4] = 1;
@@ -476,7 +457,7 @@ export class Body {
 
   /** The merged shapes, the same whoever is inside. */
   bake(): Baked {
-    return { solid: this.merge((p) => !p.glow, 0, true), glow: this.merge((p) => p.glow), hull: this.merge((p) => !p.geo.userData.fine, 0.045), flames: this.flames(), scrap: new Map() };
+    return { solid: this.merge((p) => !p.glow, true), glow: this.merge((p) => p.glow), flames: this.flames(), scrap: new Map() };
   }
 
   /** Every flame in one shape: a coloured cone around a white-hot one, each on its thruster's joint. */
@@ -516,14 +497,13 @@ export class Body {
       out.userData.shared = true;
       return out;
     };
-    return { solid: tinted(plain.solid, false), glow: tinted(plain.glow, true), hull: plain.hull, flames: plain.flames, scrap: new Map() };
+    return { solid: tinted(plain.solid, false), glow: tinted(plain.glow, true), flames: plain.flames, scrap: new Map() };
   }
 }
 
 export interface Baked {
   solid: THREE.BufferGeometry;
   glow: THREE.BufferGeometry;
-  hull: THREE.BufferGeometry;
   flames: THREE.BufferGeometry;
   /** single pieces, cut out the first time one comes off */
   scrap: Map<string, THREE.BufferGeometry>;
@@ -627,7 +607,7 @@ export function assemble(body: Body, baked: Baked): THREE.Group {
     parts: [p.name, ...body.joints.filter((j) => j.loose && j.name !== p.name && j.parent === p.name && !body.pieces.some((x) => x.name === j.name)).map((j) => j.name)],
   }));
   avatar.userData.rig = {
-    bones, rest, skeleton, dims: body.dims, style: body.style, hull: baked.hull, extra: body.extra, pieces, body, baked,
+    bones, rest, skeleton, dims: body.dims, style: body.style, extra: body.extra, pieces, body, baked,
     plates: plates.value, gone, cell: cell && new THREE.Vector3(...cell),
     jets: body.jets.map((f, i) => ({ bone: bones['jet' + i], kind: f.kind, size: f.size, index: i })),
     at: -9, vel: new THREE.Vector3(), slow: new THREE.Vector3(), phase: 0, feet: [newFoot(), newFoot()], airT: 0, air: 0, fallen: 0, landT: 9, landed: 0, recoil: 0, calm: 9,

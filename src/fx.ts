@@ -60,6 +60,10 @@ export interface Seen {
 
 /** How a fighter was a moment ago, to tell what has just begun. */
 interface Trail {
+  /** when they were last followed */
+  at: number;
+  suit: SuitId;
+  dead: boolean;
   was: THREE.Vector3;
   vel: THREE.Vector3;
   move: Move;
@@ -78,6 +82,9 @@ interface Beam {
   age: number;
 }
 
+/** Heavy ground starts to close this long before it ends, so none of it is shown once it is over. */
+export const CLOSES = 0.25;
+
 const CHUNKS = 170;
 const BEAM_LIFE = 0.75;
 
@@ -89,6 +96,9 @@ export class Fx {
 
   /** Where the first-person magazine sits, while it shows. Set by view.ts. */
   well: () => THREE.Vector3 | undefined = () => undefined;
+
+  /** What trails smoke behind it. The replay has its own. */
+  flying: { pos: THREE.Vector3; kind: number }[] = rockets;
 
   /** The barrel that a shot from `from` really comes out of, as drawn on whoever fired. Set by bodies.ts. */
   gun: (from: THREE.Vector3, single: boolean) => { p: THREE.Vector3; suit: string } | undefined = () => undefined;
@@ -107,12 +117,13 @@ export class Fx {
   private trails = new Map<string, Trail>();
   private seen: Seen = { suit: 'marine', pos: new THREE.Vector3(), move: 'none', grounded: true, dead: false, fort: false, over: false, cloaked: false };
   private falling = 0;
+  private clock = 0;
   private beams: Beam[] = [];
   private low = false;
-  private smoked = new WeakMap<object, THREE.Vector3>();
+  private smoked = new WeakMap<object, { last: THREE.Vector3; was: THREE.Vector3 }>();
   private camera: THREE.Camera;
 
-  constructor(scene: THREE.Scene, camera: THREE.Camera) {
+  constructor(scene: THREE.Object3D, camera: THREE.Camera) {
     this.camera = camera;
     scene.add(this.solid.mesh, this.glowing.mesh, this.marks.mesh, this.domes.mesh, this.grounds.mesh);
     this.words = new Words(scene);
@@ -355,6 +366,14 @@ export class Fx {
     this.toss(p, ahead.multiplyScalar(0.4).setY(gun ? -0.6 : 0), new THREE.Vector3(0.45, 1.4, 0.75).multiplyScalar(size), new THREE.Color(color), !!gun);
   }
 
+  /** The light on a suit's back, where hits do more. Drawn anew every frame, so it lasts for just this one. */
+  weakSpot(feet: THREE.Vector3, yaw: number, { half, height }: { half: number; height: number }, dt: number) {
+    const p = feet.clone().setY(feet.y + height * 0.64);
+    p.x += Math.sin(yaw) * (half + 0.3);
+    p.z += Math.cos(yaw) * (half + 0.3);
+    for (const [size, power] of [[0.36, 3], [0.17, 9]] as const) this.add({ shape: PUFF, light: true, p, color: hot(0xff3b1f, power), life: dt * 3, size: [size, size] });
+  }
+
   /** One small solid thing thrown from a gun. */
   private toss(p: THREE.Vector3, v: THREE.Vector3, size: THREE.Vector3, color: THREE.Color, near: boolean, round = false) {
     if (this.chunks.length >= CHUNKS) this.chunks.shift();
@@ -514,8 +533,7 @@ export class Fx {
       const [half, tall] = HITBOX[suit];
       return Math.abs(end.x - p.x) < half + 0.4 && Math.abs(end.z - p.z) < half + 0.4 && end.y > p.y - 0.2 && end.y < p.y + tall + 0.2;
     };
-    for (const [id, r] of remotes) if (!r.dead && r.seen && inside(r.pos, r.suit)) return id;
-    if (!me.dead && inside(me.pos, me.suit)) return me.id;
+    for (const [id, t] of this.trails) if (!t.dead && this.clock - t.at < 0.3 && inside(t.was, t.suit)) return id;
   }
 
   /** Where a shot lands: chips and dust off a wall, a slash of light on a fighter, a ripple on a shield. */
@@ -570,7 +588,7 @@ export class Fx {
 
   // ---- what fighters are doing, seen from where they are, so nothing has to be sent
 
-  /** Everyone in the arena, once a frame. */
+  /** Everyone in the fight going on now, once a frame. A replay calls `follow` and `weigh` for its own stand-ins. */
   private watch(dt: number) {
     const s = this.seen;
     for (const [id, r] of remotes) {
@@ -582,13 +600,13 @@ export class Fx {
       Object.assign(s, { suit: me.suitT < 1 ? 'marine' : me.suit, pos: me.pos, move: me.move, grounded: me.grounded, dead: me.dead, fort: me.fortT > 0, over: me.overT > 0, cloaked: me.cloakT > 0 });
       this.follow(me.id, s, dt);
     }
-    for (const f of fields) this.weigh(f.p, dt, f);
+    for (const f of fields) if (f.left > CLOSES) this.weigh(f.p, dt, f);
   }
 
   /** Shows what one fighter's suit does. */
   follow(id: string, who: Seen, dt: number) {
     let t = this.trails.get(id);
-    if (!t) this.trails.set(id, (t = { was: who.pos.clone(), vel: new THREE.Vector3(), move: 'none', fort: false, over: false, cloaked: false, next: 0, line: who.pos.clone(), drawn: 0 }));
+    if (!t) this.trails.set(id, (t = { at: 0, suit: who.suit, dead: who.dead, was: who.pos.clone(), vel: new THREE.Vector3(), move: who.move, fort: who.fort, over: who.over, cloaked: who.cloaked, next: 0, line: who.pos.clone(), drawn: 0 }));
     const { pos, suit, move } = who;
     const jumped = t.was.distanceToSquared(pos) > 100;
     if (dt > 0) t.vel.subVectors(pos, t.was).divideScalar(dt);
@@ -601,7 +619,8 @@ export class Fx {
     const tint = SUITS[suit].color;
     if (who.fort && !who.dead) {
       // The same size as the bubble in models.ts
-      if (this.domes.show(id, mid, (HITBOX[suit][0] + 0.62) * 1.41, tall * 0.66, hot(tint, 1.1))) this.fortify(pos, tint);
+      this.domes.show(id, mid, (HITBOX[suit][0] + 0.62) * 1.41, tall * 0.66, hot(tint, 1.1));
+      if (!t.fort) this.fortify(pos, tint);
     }
     if (near && !jumped && !who.dead) {
       if (who.cloaked !== t.cloaked) this.cloak(mid, tall, who.cloaked);
@@ -624,7 +643,7 @@ export class Fx {
       }
       this.flightLine(t, pos, mid, move, tint, who.over, dt);
     } else t.line.copy(mid);
-    Object.assign(t, { move, fort: who.fort && !who.dead, over: who.over && !who.dead, cloaked: who.cloaked });
+    Object.assign(t, { at: this.clock, suit, dead: who.dead, move, fort: who.fort && !who.dead, over: who.over && !who.dead, cloaked: who.cloaked });
   }
 
   /** A line left in the air behind a fast flyer, two for the Kestrel's wings. */
@@ -730,7 +749,7 @@ export class Fx {
   }
 
   /** Heavy ground: the floor is pressed in and arrows rain down all over it. */
-  private weigh(p: THREE.Vector3, dt: number, name: object) {
+  weigh(p: THREE.Vector3, dt: number, name: object) {
     const lime = hot(SUITS.gyre.color, 1.2);
     if (this.grounds.show(name, p, FIELD.radius, lime)) {
       this.jolt(p, 20, 0.35);
@@ -814,7 +833,8 @@ export class Fx {
 
   update(dt: number) {
     this.shake = Math.max(0, this.shake - dt * (0.6 + this.shake * 1.6));
-    this.watch(dt);
+    this.clock += dt;
+    if (this.flying === rockets) this.watch(dt);
     this.wakes();
     for (const l of this.lights) {
       l.age += dt;
@@ -837,11 +857,18 @@ export class Fx {
 
   /** What flies leaves a wake: flame and smoke for a rocket, a thin line for a missile, a dotted arc for what is thrown. */
   private wakes() {
-    for (const r of rockets) {
-      let last = this.smoked.get(r);
-      if (!last) this.smoked.set(r, (last = r.pos.clone()));
-      const way = r.vel.clone().normalize();
-      const back = way.clone().negate();
+    for (const r of this.flying) {
+      const wake = this.smoked.get(r);
+      // The first moment only tells where it starts
+      if (!wake) {
+        this.smoked.set(r, { last: r.pos.clone(), was: r.pos.clone() });
+        continue;
+      }
+      const { last, was } = wake;
+      const back = was.clone().sub(r.pos);
+      if (back.lengthSq() < 1e-6) continue;
+      back.normalize();
+      was.copy(r.pos);
       const step = new THREE.Vector3().subVectors(r.pos, last);
       const len = step.length();
       const tail = r.pos.clone().addScaledVector(back, 0.35);

@@ -13,6 +13,9 @@ import { updatePads } from './pads.ts';
 import { updateMe } from './movement.ts';
 import { updateCamera } from './view.ts';
 import { updateSound } from './sound.ts';
+import { updateTouch } from './touch.ts';
+import { updateGamepad } from './gamepad.ts';
+import { updateReplay } from './replay.ts';
 import './style.css';
 
 let lastScore = 0;
@@ -32,6 +35,7 @@ function step(dt: number) {
   updateDrones();
   updatePads(dt);
   updateRockets(dt);
+  updateReplay();
   fx.update(dt);
 }
 
@@ -39,6 +43,8 @@ function frame(t: number) {
   // Below zero for one frame after the page was hidden, see unseen()
   const gone = Math.max(0, t - last) / 1000;
   const dt = Math.min(gone, 1 / 30);
+  updateTouch();
+  updateGamepad(Math.min(gone, 0.1));
   if (!S.paused) {
     S.now += gone;
     step(dt);
