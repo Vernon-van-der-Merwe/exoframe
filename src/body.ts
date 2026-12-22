@@ -209,7 +209,9 @@ function tick(b: Body, c: Controls, h: number) {
   const falling = v.y;
   const wasGrounded = b.grounded;
   b.came = Math.max(Math.hypot(v.x, v.z), b.came - 30 * h);
-  b.grounded = moveAndCollide(b.pos, v, h, SIZES[b.suit], b.flying ? SIZES[b.suit].step : FOOT.climb.lip);
+  // The faster it flies, the higher an edge it is carried over. Hovering up to one, it has to rise by itself
+  const lift = b.flying ? Math.max(FOOT.climb.lip, Math.min(SIZES[b.suit].step, Math.hypot(v.x, v.z) * 0.1)) : FOOT.climb.lip;
+  b.grounded = moveAndCollide(b.pos, v, h, SIZES[b.suit], lift);
   b.rose += contact.step;
   b.blocked.x = contact.nx || toward(b.blocked.x, 0, h * 10);
   b.blocked.y = contact.roof ? -1 : toward(b.blocked.y, 0, h * 10);
