@@ -294,6 +294,7 @@ export function respawn() {
   const [x, z] = pickSpawn(enemies);
   me.pos.set(x, 0, z);
   me.vel.set(0, 0, 0);
+  me.slideT = me.dashT = 0;
   me.yaw = Math.atan2(x, z);
   me.pitch = 0;
   me.hp = 100;

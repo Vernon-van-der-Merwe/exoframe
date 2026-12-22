@@ -1,16 +1,12 @@
 /** A small record of this browser's play: rounds won, kills and suits called. It never leaves the machine. */
 import { SUITS, type SuitId } from './suits.ts';
-import { me, S } from './state.ts';
+import { me, restore, S } from './state.ts';
 
 const KEY = 'exoframe-profile';
 
 const profile = { wins: 0, kills: 0, suits: {} as Partial<Record<SuitId, number>> };
 
-try {
-  Object.assign(profile, JSON.parse(localStorage.getItem(KEY) ?? '{}'));
-} catch {
-  // Storage blocked or unreadable: start from nothing
-}
+restore(KEY, profile);
 
 let kills = 0;
 let suit: SuitId = 'marine';

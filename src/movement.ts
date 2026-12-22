@@ -38,6 +38,8 @@ export function updateMe(dt: number) {
   let floating = false;
 
   if (me.dead) {
+    // Keys pressed now are not saved up for the respawn
+    input.jumpPressed = input.dashPressed = input.slidePressed = false;
     if (S.now >= me.respawnAt) respawn();
     return;
   }

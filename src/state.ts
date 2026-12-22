@@ -27,11 +27,17 @@ export const DEFAULTS = {
 
 export const settings = { ...DEFAULTS, keys: {} as Record<string, string> };
 
-try {
-  Object.assign(settings, JSON.parse(localStorage.getItem('exoframe') ?? '{}'));
-} catch {
-  // Storage blocked or unreadable: keep the defaults
+/** Puts saved values over the defaults in `into`, skipping any of the wrong type. */
+export function restore(key: string, into: Record<string, unknown>) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) ?? '{}');
+    for (const k of Object.keys(into)) if (saved?.[k] != null && typeof saved[k] === typeof into[k]) into[k] = saved[k];
+  } catch {
+    // Storage blocked or unreadable: keep the defaults
+  }
 }
+restore('exoframe', settings);
+for (const [action, code] of Object.entries(settings.keys)) if (typeof code !== 'string') delete settings.keys[action];
 
 export const me = {
   id: 'solo',

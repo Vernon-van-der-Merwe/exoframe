@@ -1,10 +1,11 @@
 /** Match flow, bots and room setup, run by the host. */
+import type * as THREE from 'three';
 import { loadMap, current } from './world.ts';
 import { MAPS } from './maps/index.ts';
 import { stepMatch, type Match } from './match.ts';
 import { Bots, LEVELS, type Actor, type BotState } from './bots.ts';
 import { isHost, getState, setState } from 'playroomkit';
-import { settings, me, remotes, rockets, standings, saveSettings, dev, rules, arr, S } from './state.ts';
+import { DEFAULTS, settings, me, remotes, rockets, standings, saveSettings, dev, rules, arr, S } from './state.ts';
 import { scene, showArena, fx } from './scene.ts';
 import { toast } from './hud.ts';
 import { el } from './dom.ts';
@@ -14,6 +15,7 @@ import { castRay, hurt, spawnRocket, onKill, respawn } from './combat.ts';
 import { suitFx, loseSuit, dropField } from './skills.ts';
 import { recoil } from './animate.ts';
 import { play } from './sound.ts';
+import { fields } from './rules.ts';
 
 /** One client runs the match and the bots: the room's host, or this one when offline. */
 export const hosting = () => S.session && (!S.online || isHost());
@@ -128,6 +130,8 @@ LEVELS.forEach((name, i) => el.level.add(new Option(name, String(i))));
 
 for (const m of MAPS) el.map.add(new Option(m.name, m.id));
 if (!MAPS.some((m) => m.id === settings.map)) settings.map = MAPS[0].id;
+if (!LEVELS[settings.level]) settings.level = DEFAULTS.level;
+if (![...el.bots.options].some((o) => o.value === String(settings.bots))) settings.bots = DEFAULTS.bots;
 el.map.value = settings.map;
 
 el.bots.value = String(settings.bots);
@@ -180,7 +184,11 @@ function switchMap(id: string) {
   loadMap(id);
   showArena();
   placeDrones();
-  rockets.splice(0).forEach((r) => scene.remove(r.mesh));
+  for (const r of rockets.splice(0)) {
+    scene.remove(r.mesh);
+    (r.mesh.material as THREE.Material).dispose();
+  }
+  fields.length = 0;
   if (hosting()) {
     S.match = { ...S.match, phase: 'warmup', left: 0 };
     if (S.online) setState('match', S.match, true);

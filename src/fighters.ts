@@ -15,7 +15,10 @@ import { play } from './sound.ts';
 export const drones: Drone[] = [];
 /** Puts the practice drones where the current map wants them. */
 export function placeDrones() {
-  for (const d of drones.splice(0)) scene.remove(d.mesh);
+  for (const d of drones.splice(0)) {
+    scene.remove(d.mesh);
+    disposeAvatar(d.mesh);
+  }
   current.drones.forEach(([x, y, z], i) => {
     const mesh = new THREE.Mesh(
       new THREE.IcosahedronGeometry(0.7, 0),
@@ -34,6 +37,7 @@ export function removeFighter(id: string) {
   if (!r) return;
   scene.remove(r.holder);
   disposeAvatar(r.avatar);
+  disposeAvatar(r.shield);
   remotes.delete(id);
   feed(`${r.name} left`);
 }
