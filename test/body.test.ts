@@ -262,7 +262,7 @@ test('cutting the thrusters drops a suit, a Bastion then shakes the ground, and 
   assert.ok(seen.includes('cut') && seen.includes('slam') && b.fell > SLAM.from, seen.join());
   assert.ok(!play(body('kestrel', 0, 22), 60, 3, () => {}, { jump: [0], burst: [0.6] }).includes('slam'));
   const near = slamAt(b.fell, b.pos, b.pos.clone().add(new THREE.Vector3(2, 0, 0)))!;
-  assert.ok(near.dmg > 5 && near.push!.x > 2 && near.push!.y > 2);
+  assert.ok(near.foot > 5 && near.push!.x > 2 && near.push!.y > 2);
   assert.equal(slamAt(b.fell, b.pos, b.pos.clone().add(new THREE.Vector3(2, 3, 0))), undefined, 'not in the air');
   assert.equal(slamAt(SLAM.from - 1, b.pos, b.pos), undefined, 'not after a hop');
   fields.length = 0;

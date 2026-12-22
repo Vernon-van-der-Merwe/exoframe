@@ -47,6 +47,7 @@ export const el = {
   replayMark: $('replaymark'),
   replayCross: $('replaycross'),
   replayHint: $('replayhint'),
+  backHit: $('backhit'),
 
   // menus
   menu: $('menu'),

@@ -1,5 +1,5 @@
 /** Playroom connection and messages between players. */
-import { SUITS, SUIT_ORDER, weaponNamed } from './suits.ts';
+import { SUITS, SUIT_ORDER, weaponNamed, type SuitId } from './suits.ts';
 import { MOVES } from './moves.ts';
 import { insertCoin, onPlayerJoin, myPlayer, RPC, getRoomCode, getState, setState, type PlayerState } from 'playroomkit';
 import { me, type Shared, myShared, arr, vec, remotes, S } from './state.ts';
@@ -7,7 +7,7 @@ import { fx } from './scene.ts';
 import { el } from './dom.ts';
 import { hosting, bots } from './session.ts';
 import { removeFighter, addFighter } from './fighters.ts';
-import { spawnRocket, applyDamage, onKill, showSlam } from './combat.ts';
+import { spawnRocket, applyDamage, onBroke, onKill, showSlam } from './combat.ts';
 import { suitFx, dropField } from './skills.ts';
 import { shotBy } from './bodies.ts';
 import { showMySuit } from './view.ts';
@@ -121,15 +121,16 @@ export async function connect(roomCode?: string) {
     spawnRocket(o, vec(d.d), false, d.by ?? sender.id, d.k ?? 0);
     play('launch', { kind: d.k ?? 0, at: o.clone() });
   });
-  RPC.register('hit', async (d: { t: string; d: number; by?: string; v?: number[] }, sender) => {
+  RPC.register('hit', async (d: { t: string; d: number; a: number; by?: string; b?: number; v?: number[] }, sender) => {
     const from = d.by ?? sender.id;
-    const push = d.v && vec(d.v);
-    if (d.t === me.id) applyDamage(d.d, from, push);
-    else if (hosting()) bots.damage(d.t, d.d, from, push);
+    const harm = { foot: d.d, suit: d.a, back: !!d.b, push: d.v && vec(d.v) };
+    if (d.t === me.id) applyDamage(harm, from);
+    else if (hosting()) bots.damage(d.t, harm, from);
   });
   RPC.register('slam', async (d: { p: number[]; by: string }) => showSlam(vec(d.p), d.by));
   RPC.register('field', async (d: { p: number[]; by: string }) => dropField(vec(d.p), d.by, vec(d.p)));
   RPC.register('kill', async (d: { k: string; v: string }) => onKill(d.k, d.v));
+  RPC.register('broke', async (d: { k: string; v: string; s: SuitId }) => onBroke(d.k, d.v, d.s));
   RPC.register('suitfx', async (d: { p: number[]; k: string; c: number }) => suitFx(vec(d.p), d.k, d.c));
 
   const code = getRoomCode() ?? '';

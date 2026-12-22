@@ -290,7 +290,7 @@ for (const map of MAPS) test(`${map.name}: flying bots reach every perch, most o
     const bots = new Bots({
       actors: () => [],
       ray: () => ({ t: 1 }),
-      hurt: () => {}, shot: () => {}, launch: () => {}, slam: () => {}, field: () => {}, suitFx: () => {}, killed: () => {},
+      hurt: () => {}, shot: () => {}, launch: () => {}, slam: () => {}, field: () => {}, suitFx: () => {}, broke: () => {}, killed: () => {},
     });
     bots.setCount(1);
     const [b] = bots.list;

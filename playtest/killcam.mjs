@@ -222,7 +222,7 @@ async function duo(site) {
     check(win.final && hit.off < 0.05, `the winner sees it too, on target (${hit.off} m off): "${win.card}"`);
     check(slow > 25, `in slow motion at the hit: ${slow} frames for 0.2 s; ${(win.ended - win.began).toFixed(1)} s in all`);
     await a.keyboard.press('KeyR');
-    await until(a, () => exo.match().n === 2 && exo.match().phase === 'play');
+    await Promise.all([a, b].map((p) => until(p, () => exo.match().n === 2 && exo.match().phase === 'play')));
     await wait(500);
     check(await a.evaluate(() => !exo.me.dead && !document.body.classList.contains('replay')), 'the next round starts with everyone in play');
 
@@ -260,7 +260,7 @@ async function solo(site) {
     const kill = (by) =>
       p.evaluate((by) => {
         exo.me.protT = 0;
-        exo.applyDamage(999, by === 'me' ? exo.me.id : [...exo.remotes.keys()][0]);
+        exo.applyDamage({ foot: 999, suit: 999 }, by === 'me' ? exo.me.id : [...exo.remotes.keys()][0]);
       }, by);
     const alive = () => until(p, () => !exo.me.dead);
     const showing = () => until(p, () => watch.replay.show);
@@ -364,7 +364,8 @@ async function solo(site) {
         const l = watch.costs.filter((c) => c[1] === n).map((c) => c[0]).sort((a, b) => a - b);
         return { frames: l.length, middle: +l[l.length >> 1].toFixed(2), slow: +l[Math.floor(l.length * 0.95)].toFixed(2), worst: +l.at(-1).toFixed(1) };
       };
-      return { game: of(0), replay: of(1) };
+      const first = watch.costs.filter((c, i, l) => c[1] && i && !l[i - 1][1]).map((c) => c[0]).sort((a, b) => a - b);
+      return { game: of(0), replay: of(1), starting: { middle: +first[first.length >> 1].toFixed(1), worst: +first.at(-1).toFixed(1) } };
     });
     console.log('       ms of script per frame', JSON.stringify(costs));
     console.log('       recording', JSON.stringify(await p.evaluate(() => {

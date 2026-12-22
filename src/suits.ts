@@ -2,7 +2,9 @@ export type SuitId = 'marine' | 'kestrel' | 'bastion' | 'wraith' | 'gyre';
 
 export interface Weapon {
   name: string;
+  /** per pellet, to someone on foot and to a suit's armour */
   damage: number;
+  vsSuit: number;
   /** shots per second */
   rate: number;
   spread: number;
@@ -133,7 +135,7 @@ export const SUITS: Record<SuitId, SuitDef> = {
     jump: 9,
     grip: { accel: 62, brake: 48, bleed: 9, air: 34, airBrake: 5, airBleed: 0.8 },
     regen: 0,
-    weapon: { name: 'Carbine', damage: 6, rate: 8, spread: 0.014, pellets: 1, range: 160, color: 0xffe08a, mag: 32, reload: 1.5, casing: 0.05 },
+    weapon: { name: 'Carbine', damage: 6, vsSuit: 3, rate: 8, spread: 0.014, pellets: 1, range: 160, color: 0xffe08a, mag: 32, reload: 1.5, casing: 0.05 },
     secondary: { name: 'Aim', cd: 0 },
     ability: { name: 'Frag grenade', cd: 8 },
     camera: [1.15, 4.2, 0.6],
@@ -153,7 +155,7 @@ export const SUITS: Record<SuitId, SuitDef> = {
       cruise: 27, dive: 40, thrust: 26, turn: 46, pull: 17, scrub: 2, hover: 11, rise: 10, brake: 30, steady: 42, glide: 3.5, catch: 14,
       burn: 10, idle: 9, dash: { speed: 28, seconds: 0.2, cost: 22, rest: 0.8 }, weight: 0.8, fall: 14,
     },
-    weapon: { name: 'Pulse repeater', damage: 7, rate: 11, spread: 0.016, pellets: 1, range: 180, color: 0x7fe3ff, mag: 44, reload: 1.7 },
+    weapon: { name: 'Pulse repeater', damage: 5, vsSuit: 8, rate: 11, spread: 0.016, pellets: 1, range: 180, color: 0x7fe3ff, mag: 44, reload: 1.7 },
     secondary: { name: 'Missile salvo', cd: 7 },
     ability: { name: 'Overdrive', cd: 14 },
     camera: [1.9, 6.6, 0.9],
@@ -173,7 +175,7 @@ export const SUITS: Record<SuitId, SuitDef> = {
       cruise: 20, dive: 38, thrust: 17, turn: 17, pull: 20, scrub: 3, hover: 6.5, rise: 8, brake: 13, steady: 24, glide: 3, catch: 9,
       burn: 19, idle: 17, dash: { speed: 19, seconds: 0.24, cost: 30, rest: 1.3 }, weight: 1.15, fall: 26,
     },
-    weapon: { name: 'Autocannon', damage: 13, rate: 5.5, spread: 0.02, pellets: 1, range: 150, color: 0xffa040, mag: 30, reload: 2.4, casing: 0.13 },
+    weapon: { name: 'Autocannon', damage: 10, vsSuit: 15, rate: 5.5, spread: 0.02, pellets: 1, range: 150, color: 0xffa040, mag: 30, reload: 2.4, casing: 0.13 },
     secondary: { name: 'Siege rocket', cd: 5 },
     ability: { name: 'Fortify', cd: 12 },
     camera: [2.4, 7.6, 1.2],
@@ -193,7 +195,7 @@ export const SUITS: Record<SuitId, SuitDef> = {
       cruise: 21, dive: 29, thrust: 42, turn: 60, pull: 12, scrub: 1, hover: 10, rise: 9, brake: 46, steady: 55, glide: 9, catch: 18,
       burn: 20, idle: 15, dash: { speed: 34, seconds: 0.16, cost: 20, rest: 0.18 }, wallDash: 0.35, weight: 0.9, fall: 16,
     },
-    weapon: { name: 'Scattergun', damage: 7, rate: 1.4, spread: 0.055, pellets: 9, range: 45, color: 0xd9a8ff, mag: 6, reload: 1.8, casing: 0.11 },
+    weapon: { name: 'Scattergun', damage: 5, vsSuit: 8, rate: 1.4, spread: 0.055, pellets: 9, range: 45, color: 0xd9a8ff, mag: 6, reload: 1.8, casing: 0.11 },
     secondary: { name: 'Slug shot', cd: 3.5 },
     ability: { name: 'Cloak', cd: 14 },
     camera: [1.9, 6.6, 0.9],
@@ -213,7 +215,7 @@ export const SUITS: Record<SuitId, SuitDef> = {
       cruise: 18, dive: 27, thrust: 12, turn: 19, pull: 9, scrub: 0.5, hover: 9, rise: 7, brake: 8, steady: 18, glide: 1.2, catch: 10,
       burn: 10, idle: 4.5, dash: { speed: 22, seconds: 0.24, cost: 22, rest: 0.9 }, weight: 0.38, fall: 4.5,
     },
-    weapon: { name: 'Shear cutter', damage: 8, rate: 2.4, spread: 0.006, pellets: 5, range: 70, color: 0xd4ff6a, fan: 0.07, mag: 10, reload: 1.6 },
+    weapon: { name: 'Shear cutter', damage: 6, vsSuit: 10, rate: 2.4, spread: 0.006, pellets: 5, range: 70, color: 0xd4ff6a, fan: 0.07, mag: 10, reload: 1.6 },
     secondary: { name: 'Lift charge', cd: 6 },
     ability: { name: 'Dead weight', cd: 16 },
     camera: [2, 6.9, 1],
@@ -243,30 +245,34 @@ export const SUIT_UP = 1.2;
 export const GAUNTLETS = 0.5;
 
 /** The other gun carried on foot, against suits: one heavy dart, then a long reload. */
-export const PIERCER: Weapon = { name: 'Piercer', damage: 40, rate: 1, spread: 0.002, pellets: 1, range: 200, color: 0xff5ad1, mag: 1, reload: 1.9, casing: 0.12 };
+export const PIERCER: Weapon = { name: 'Piercer', damage: 15, vsSuit: 45, rate: 1, spread: 0.002, pellets: 1, range: 200, color: 0xff5ad1, mag: 1, reload: 1.9, casing: 0.12 };
 
 /** Wraith's secondary. */
-export const SLUG: Weapon = { name: 'Slug', damage: 45, rate: 1, spread: 0, pellets: 1, range: 220, color: 0xffffff, mag: 1, reload: 0 };
+export const SLUG: Weapon = { name: 'Slug', damage: 35, vsSuit: 55, rate: 1, spread: 0, pellets: 1, range: 220, color: 0xffffff, mag: 1, reload: 0 };
 
 export const weaponNamed = (name?: string) => [...Object.values(SUITS).map((s) => s.weapon), PIERCER, SLUG].find((w) => w.name === name);
 
 export interface Projectile {
   speed: number;
   gravity: number;
+  /** at the middle of the blast, to someone on foot and to a suit's armour */
   damage: number;
+  vsSuit: number;
   splash: number;
   size: number;
   color: number;
   /** throws whoever it catches away from the blast at this speed */
   push?: number;
+  /** fired by a suit, so it does little to people indoors */
+  heavy?: boolean;
 }
 
 /** Explosive projectiles, by kind: 0 siege rocket, 1 micro missile, 2 frag grenade, 3 lift charge. */
 export const PROJ: Projectile[] = [
-  { speed: 60, gravity: 0, damage: 60, splash: 5.5, size: 1, color: 0xffc27a },
-  { speed: 75, gravity: 0, damage: 22, splash: 2.8, size: 0.55, color: 0xffc27a },
-  { speed: 27, gravity: 20, damage: 45, splash: 4.5, size: 0.7, color: 0xffc27a },
-  { speed: 36, gravity: 14, damage: 24, splash: 6, size: 0.9, color: 0xd4ff6a, push: 12 },
+  { speed: 60, gravity: 0, damage: 45, vsSuit: 75, heavy: true, splash: 5.5, size: 1, color: 0xffc27a },
+  { speed: 75, gravity: 0, damage: 14, vsSuit: 26, heavy: true, splash: 2.8, size: 0.55, color: 0xffc27a },
+  { speed: 27, gravity: 20, damage: 45, vsSuit: 30, splash: 4.5, size: 0.7, color: 0xffc27a },
+  { speed: 36, gravity: 14, damage: 18, vsSuit: 30, heavy: true, splash: 6, size: 0.9, color: 0xd4ff6a, push: 12 },
 ];
 
 /** How much of its height a sliding marine keeps. */
