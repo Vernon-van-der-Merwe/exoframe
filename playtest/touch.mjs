@@ -1,10 +1,11 @@
-// Plays by touch, with real fingers:  node playtest/touch.mjs [foot|suit|laptop|room] [folder for screenshots]
-// Each part stands alone, so they can run side by side. `room` needs the room service.
+// Plays by touch, with real fingers:  node playtest/touch.mjs [foot|suit|laptop|room|asleep|cutoff] [folder for screenshots]
+// Each part stands alone, so they can run side by side. The last three put a phone and a computer in one room.
 import assert from 'node:assert/strict';
 import { createRoom, hand, open, outside, ready, serve, state, wait } from './lib.mjs';
+import { drop } from './rooms.mjs';
 
 const args = process.argv.slice(2);
-const only = ['foot', 'suit', 'laptop', 'room'].find((n) => args.includes(n));
+const only = ['foot', 'suit', 'laptop', 'room', 'asleep', 'cutoff'].find((n) => args.includes(n));
 const shots = args.find((a) => a !== only);
 const site = await serve();
 const pages = [];
@@ -380,10 +381,95 @@ async function room() {
     const to = (await other(pc)).pos;
     assert.ok(Math.hypot(to[0] - from[0], to[2] - from[2]) > 1.5, 'the computer does not see the phone move again');
   });
+  await test('the phone leaves, and comes back by typing the code', async () => {
+    const code = /#r=R(\w+)/.exec(pc.url())[1];
+    const f = await hand(p);
+    await f.tap('pause');
+    await p.tap('[data-do=leave]');
+    await p.tap('[data-do=leave]');
+    await p.waitForSelector('[data-do=friends]', { state: 'visible', timeout: 20000 });
+    await until(pc, () => ![...exo.remotes.values()].some((r) => !r.bot));
+    await p.tap('[data-do=friends]');
+    await p.fill('#code', code.toLowerCase());
+    await p.press('#code', 'Enter');
+    await ready(p);
+    assert.equal(await p.inputValue('#name'), 'Thumb');
+    await p.tap('#go');
+    await playing(p);
+    await Promise.all([pc, p].map((page) => until(page, () => [...exo.remotes.values()].some((r) => !r.bot && r.seen), 20000)));
+    await until(p, () => exo.me.round === exo.match().n && exo.match().phase === 'play');
+    assert.equal((await state(p)).round, (await state(pc)).round);
+    assert.deepEqual(Object.keys((await state(pc)).score).filter((n) => n === 'Desk' || n === 'Thumb').sort(), ['Desk', 'Thumb']);
+  });
+}
+
+/** The phone goes to the background for longer than a computer waits for someone silent, with or without losing its connection. */
+async function sleeps(cut) {
+  const [pc, p] = await Promise.all([open(), open({ width: 844, height: 390, touch: true })]);
+  pages.push(pc, p);
+  await pc.goto(`${site.url}?dev&kills=50`);
+  await createRoom(pc);
+  await pc.fill('#name', 'Desk');
+  // A bot keeps the round going meanwhile
+  await pc.selectOption('#bots', '1');
+  await p.goto(pc.url());
+  await ready(p);
+  await p.fill('#name', 'Thumb');
+  await wait(400);
+  await pc.click('#go');
+  await p.tap('#go');
+  await Promise.all([playing(pc), playing(p)]);
+  await Promise.all([pc, p].map(calm));
+  const id = await get(p, () => exo.me.id);
+  /** The phone's row in the score on both screens. */
+  const row = (page) => page.evaluate((id) => exo.standings().filter((s) => s.id === id).map((s) => `${s.name} ${s.k}/${s.d}`).join(), id);
+  const there = (page, who) => page.evaluate((id) => !!exo.remotes.get(id)?.seen, who);
+  const wire = await p.context().newCDPSession(p);
+  await wire.send('Debugger.enable');
+  await test(`the phone sleeps for 12 seconds${cut ? ' and loses its connection' : ''}, then plays on with its score`, async () => {
+    // Scores are only sent when something happens, so the last of these kills is a real one
+    await p.evaluate(() => (exo.me.kills = 2));
+    await pc.evaluate((id) => {
+      exo.me.protT = 0;
+      exo.applyDamage({ foot: 999, suit: 999 }, id);
+    }, id);
+    await until(p, () => exo.me.kills === 3);
+    await p.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await wait(2500);
+    assert.equal(await row(pc), await row(p));
+    const [before, round] = [await row(p), (await state(pc)).round];
+    // Stops everything in the page, as a phone does in the background
+    const stopped = new Promise((r) => wire.once('Debugger.paused', r));
+    await wire.send('Debugger.pause');
+    await stopped;
+    await wait(11500);
+    assert.equal(await there(pc, id), false, 'a sleeping phone still stands in the arena');
+    await wire.send('Debugger.resume');
+    // A page hears that its connection is gone when it wakes. Cut while it is stopped, it would never hear of it here
+    if (cut) drop(id);
+    await p.evaluate(() => {
+      delete document.hidden;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await p.waitForSelector('[data-do=resume]', { state: 'visible' });
+    await wait(600);
+    await shot(p, `awake${cut ? '-cut' : ''}-844`);
+    await p.tap('[data-do=resume]');
+    await playing(p);
+    const desk = await get(pc, () => exo.me.id);
+    for (let i = 0; i < 80 && !((await there(pc, id)) && (await there(p, desk))); i++) await wait(100);
+    assert.deepEqual([await there(pc, id), await there(p, desk)], [true, true], 'they do not see each other');
+    await wait(2500);
+    assert.deepEqual([(await state(pc)).round, (await state(p)).round], [round, round]);
+    assert.deepEqual([await row(pc), await row(p)], [before, before]);
+  });
 }
 
 try {
-  for (const [name, run] of Object.entries({ foot, suit, laptop, room })) if (!only || only === name) await run();
+  for (const [name, run] of Object.entries({ foot, suit, laptop, room, asleep: () => sleeps(false), cutoff: () => sleeps(true) })) if (!only || only === name) await run();
 } catch (e) {
   console.log('FAILED', e.stack.split('\n').slice(0, 12).join('\n'));
   for (const [i, page] of pages.entries()) await shot(page, `failed-${i}`).catch(() => {});

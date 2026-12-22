@@ -66,7 +66,7 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `node playtest/duo.mjs` plays two people through the real lobby, then drops the host
 - `node playtest/killcam.mjs [folder] [duo|solo]` checks and photographs kill cams, and measures their cost and memory
 - `node playtest/menus.mjs [solo] [screenshot folder]` goes through every menu path, solo and online
-- `node playtest/touch.mjs [foot|suit|laptop|room] [folder]` plays with real fingers on a pretend phone; `node playtest/gamepad.mjs [desk|suit|phone|menus] [folder]` with a pretend controller. Neither shows a real phone's speed, Safari's ways or what a real controller sends
+- `node playtest/touch.mjs [foot|suit|laptop|room|asleep|cutoff] [folder]` plays with real fingers on a pretend phone; `node playtest/gamepad.mjs [desk|suit|phone|menus] [folder]` with a pretend controller. Neither shows a real phone's speed, Safari's ways or what a real controller sends
 - `node playtest/app.mjs [folder]` builds the game and checks it as an installed app
 - `?dev` opens the main menu, `?dev&offline` the solo setup. Leaving a game reloads the page
 - `node playtest/maps.mjs [solo|room]` switches arenas before and during a round, with a guest and a late joiner
