@@ -47,6 +47,18 @@ export function removeFighter(id: string) {
   feed(`${r.name} left`);
 }
 
+/** Someone's name or colour turned out different: what others know of them can lag behind when they enter. */
+export function renameFighter(id: string, name: string, color: number) {
+  const r = remotes.get(id);
+  if (!r || (r.name === name && r.color === color)) return;
+  r.name = name;
+  names.set(id, name);
+  if (r.color === color) return;
+  r.color = color;
+  giveBack(id);
+  r.avatar = swapAvatar(r.holder, r.avatar, r.suit, color);
+}
+
 export function addFighter(id: string, name: string, color: number, bot: boolean, packet: Remote['packet'], shared: Remote['shared']) {
   const holder = new THREE.Group();
   const avatar = buildAvatar('marine', color);

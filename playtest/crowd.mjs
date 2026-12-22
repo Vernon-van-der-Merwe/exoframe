@@ -28,8 +28,8 @@ const enter = async (p, name) => {
 /** The score as a page shows it, and as its kill feed adds up. */
 const tally = (p) =>
   p.evaluate(() => {
-    const kills = {};
-    const deaths = {};
+    const kills = { ...before.k };
+    const deaths = { ...before.d };
     for (const l of lines) {
       const own = / blew themselves up$/.exec(l);
       const [by, who] = own ? ['', l.slice(0, own.index)] : l.split(' ▸ ');
@@ -51,6 +51,17 @@ const weak = (p) =>
       for (const f of [exo.me, ...exo.bots.list]) f.hp = Math.min(f.hp, 25);
     }, 100);
   });
+/** Nobody can be hurt meanwhile, so that everything under way arrives before the counting. */
+const peace = (p, on) =>
+  p.evaluate((on) => {
+    if (window.peace === undefined) {
+      const { damage } = exo.bots;
+      exo.bots.damage = (...hit) => peace || damage.apply(exo.bots, hit);
+      const guard = () => (peace && (exo.me.protT = 1), requestAnimationFrame(guard));
+      requestAnimationFrame(guard);
+    }
+    window.peace = on;
+  }, on);
 const fight = async (p) => {
   await autoaim(p);
   await weak(p);
@@ -59,9 +70,8 @@ const fight = async (p) => {
 };
 const agree = async (who, when) => {
   await Promise.all(who.map((p) => p.mouse.up()));
-  // Nobody can be hurt while the last messages arrive
-  await Promise.all(who.map((p) => p.evaluate(() => { const hold = () => ((exo.bots.fighting = false), requestAnimationFrame(hold)); exo.S.hold ??= (hold(), 1); })));
-  await wait(1500);
+  await Promise.all(who.map((p) => peace(p, true)));
+  await wait(3000);
   const t = await Promise.all(who.map(tally));
   const text = t.map((x) => JSON.stringify(x.score));
   check(new Set(text).size === 1, `${when}: every screen has the same score ${[...new Set(text)].join(' ')}`);
@@ -77,7 +87,16 @@ try {
   await Promise.all([b, c].map((p) => p.goto(a.url())));
   await Promise.all(pages.map((p, i) => enter(p, names[i])));
   await wait(2500);
-  await Promise.all(pages.map((p) => p.evaluate(() => (window.lines.length = 0))));
+  // Bots have been at it since the first one entered
+  await Promise.all(pages.map((p) => peace(p, true)));
+  await wait(3000);
+  for (const p of pages)
+    await p.evaluate(() => {
+      lines.length = 0;
+      window.before = { k: {}, d: {} };
+      for (const s of exo.standings()) (before.k[s.name] = s.k), (before.d[s.name] = s.d);
+    });
+  await Promise.all(pages.map((p) => peace(p, false)));
   await Promise.all(pages.map(fight));
   await wait(14000);
   await a.quit();

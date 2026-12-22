@@ -6,7 +6,7 @@ import { me, type Shared, myShared, arr, vec, remotes, S } from './state.ts';
 import { fx } from './scene.ts';
 import { el } from './dom.ts';
 import { hosting, bots } from './session.ts';
-import { removeFighter, addFighter } from './fighters.ts';
+import { removeFighter, addFighter, renameFighter } from './fighters.ts';
 import { spawnRocket, applyDamage, onBroke, onKill, showSlam } from './combat.ts';
 import { suitFx, dropField } from './skills.ts';
 import { shotBy } from './bodies.ts';
@@ -75,10 +75,14 @@ function tellWho() {
 /** Puts people into the game once they enter the arena, when their name and colour are settled. */
 function admitPeople() {
   for (const [id, p] of people) {
-    if (id === me.id || remotes.has(id) || !sharedBy(p)?.deployed) continue;
-    // Name and colour come separately and can be late. They are repeated, so wait: a fighter keeps the ones it starts with
+    if (id === me.id || !sharedBy(p)?.deployed) continue;
+    // Name and colour come separately and can be late, or old for a moment. They are repeated, so wait
     const who = whoOf(p);
     if (!who) continue;
+    if (remotes.has(id)) {
+      renameFighter(id, who.name || 'Pilot', who.color);
+      continue;
+    }
     addFighter(id, who.name || 'Pilot', who.color, false, smooth(() => p.getState('s') as number[] | undefined, () => S.now), () => sharedBy(p));
   }
 }
