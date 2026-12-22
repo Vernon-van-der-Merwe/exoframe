@@ -143,6 +143,16 @@ function meet(enemy: Partial<Actor>, seconds: number, each: (bots: Bots) => void
   for (let i = 0; i < seconds * 60; i++) (bots.update(1 / 60), each(bots));
 }
 
+test('a Bastion bot keeps Fortify for when its suit is on', () => {
+  for (const suitT of [0.5, 1])
+    meet({ dead: true }, 1 / 60, (bots) => {
+      const [b] = bots.list;
+      Object.assign(b, { suit: 'bastion', suitT, armor: 100, cdE: 0, protT: 0 });
+      bots.damage(b.id, { foot: 5, suit: 5 }, 'x');
+      assert.equal(b.fortT > 0, suitT === 1, `at ${suitT}`);
+    });
+});
+
 test('bots take the piercer to a suit and the carbine to people, and get out of sight to reload', () => {
   const held = { bastion: 0, marine: 0 };
   let hid = 0;

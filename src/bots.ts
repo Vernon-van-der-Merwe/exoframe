@@ -277,7 +277,7 @@ export class Bots {
         b.repathAt = 0;
       }
     }
-    if (b.suit === 'bastion' && b.cdE <= 0 && b.armor < SUITS.bastion.armor * 0.75) {
+    if (b.suit === 'bastion' && b.suitT >= 1 && b.cdE <= 0 && b.armor < SUITS.bastion.armor * 0.75) {
       b.fortT = 4;
       b.cdE = SUITS.bastion.ability.cd;
     }
