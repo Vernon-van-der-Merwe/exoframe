@@ -80,6 +80,7 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `node playtest/hands.mjs <folder> [what]` does the same for first person: moves, reloads, swaps and putting on each suit
 - Open test browsers only through `playtest/lib.mjs`. It fakes pointer lock; without that, tests capture the real mouse. It also brings its own room server (`playtest/rooms.mjs`, the same code as the real one), and can make connections slow, lossy or impossible.
 - `node playtest/server.mjs` and `node playtest/real.mjs` check the real room server, started on this computer (`npm install` in `server/` once): without a browser, and with two. With an address they check what is live
+- `node playtest/live.mjs` plays a short match through the live room server, from pages on this computer. It uses some hundreds of the 60,000 messages a day
 - `node playtest/online.mjs [players] [seconds] [clear|rough|server]` measures how late and how much players hear from each other
 - `node playtest/cut.mjs` cuts players off from the server and from each other during a match
 

@@ -54,6 +54,8 @@ export class RoomObject implements DurableObject {
   timer?: ReturnType<typeof setInterval>;
   /** up to when this room's use has been counted */
   counted = 0;
+  /** how often in a row the meter gave no answer */
+  unanswered = 0;
   ice?: { servers: unknown; until: number };
   env: Env;
 
@@ -96,8 +98,15 @@ export class RoomObject implements DurableObject {
     this.room.messages = 0;
     this.counted = Date.now();
     return this.count(messages + 1, seconds).then(
-      (left) => left || this.room.close('spent'),
-      () => this.room.close('spent'),
+      (left) => {
+        this.unanswered = 0;
+        if (!left) this.room.close('spent');
+      },
+      (e) => {
+        // One hiccup must not end a match, but nobody plays on for long uncounted
+        this.room.messages += messages;
+        if (/free tier/i.test(String(e)) || ++this.unanswered > 3) this.room.close('spent');
+      },
     );
   }
 

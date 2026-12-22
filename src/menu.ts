@@ -111,6 +111,7 @@ async function openRoom(code?: string, attempt = 1) {
   setWho(settings.name || `Pilot ${10 + Math.floor(Math.random() * 90)}`, COLORS[settings.color] ?? COLORS[0]);
   const slow = setTimeout(() => (el.busyText.textContent = 'The room service is slow right now. Still trying…'), 4000);
   try {
+    if (code && code.length !== 4) throw new Error('code');
     if (!navigator.onLine) throw new Error('offline');
     // Everyone in a room should have the same version
     if (await outdated()) return leaveTo(code ?? 'new');
@@ -131,6 +132,7 @@ async function openRoom(code?: string, attempt = 1) {
 
 /** Title and text for each reason a room did not open. */
 const FAILURES: Record<string, [string, string]> = {
+  code: ['That link is not complete', 'A room code has 4 letters or numbers. Ask for the link again, or type in the code.'],
   full: ['That room is full', 'A room holds 8 people. Ask them to make space, or create your own.'],
   spent: ['No rooms left today', 'Our rooms are free up to so many hours of play a day, and today is used up. Nothing is wrong on your side. It starts again at midnight UTC. You can play solo now.'],
   idle: ['The room was closed', 'It had been open for hours. Try again opens it anew.'],

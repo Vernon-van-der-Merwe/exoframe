@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { add, CAP, spent } from '../server/allowance.ts';
 import { Room, SIZE } from '../server/room.ts';
+import { RoomObject } from '../server/worker.ts';
 
 /** A room with a clock of its own, and people whose mail is kept. */
 function setUp() {
@@ -123,4 +124,26 @@ test('forgotten rooms close', () => {
   const a = come(ANN);
   pass(2 * 3600 + 2, a);
   assert.equal(a.closed, 'idle');
+});
+
+test('a counter that fails once does not end a match, one that stays silent does, and nothing goes uncounted', async () => {
+  let answer: () => Promise<Response>;
+  const counted: number[] = [];
+  const meter = { idFromName: () => 'all', get: () => ({ fetch: (_: string, { body }: { body: string }) => (counted.push(JSON.parse(body).messages), answer()) }) };
+  const object = new RoomObject({} as never, { METER: meter } as never);
+  const closed: string[] = [];
+  object.room.enter({ send() {}, close: (_: number, why: string) => closed.push(why) }, 'annannann', 'keykeykey');
+  const fails = async () => { throw new Error('Network connection lost.'); };
+
+  object.room.messages = 100;
+  answer = fails;
+  await object.report();
+  assert.deepEqual([closed, object.room.messages], [[], 100]);
+  answer = async () => new Response('left');
+  await object.report();
+  assert.deepEqual([closed, object.room.messages, counted], [[], 0, [101, 101]]);
+
+  answer = fails;
+  for (let i = 0; i < 4; i++) await object.report();
+  assert.deepEqual(closed, ['spent']);
 });
