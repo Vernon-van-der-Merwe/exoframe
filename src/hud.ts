@@ -77,13 +77,14 @@ export function toast(text: string) {
 
 export let hitTimer = 0;
 
-/** `back` marks a hit on a suit's weak spot. */
-export function hitmarker(back = false) {
-  el.hit.classList.toggle('back', back);
+/** A hit on a suit's weak spot or on someone's head shows and sounds stronger. */
+export function hitmarker(where: '' | 'back' | 'head' = '') {
+  el.hit.classList.toggle('back', !!where);
+  el.hit.dataset.where = where === 'head' ? 'HEAD' : 'BACK HIT';
   el.hit.classList.add('on');
   clearTimeout(hitTimer);
-  hitTimer = window.setTimeout(() => el.hit.classList.remove('on'), back ? 220 : 60);
-  play('hit', back ? { kind: 'back' } : {});
+  hitTimer = window.setTimeout(() => el.hit.classList.remove('on'), where ? 220 : 60);
+  play('hit', where ? { kind: 'back' } : {});
 }
 
 let backTimer = 0;

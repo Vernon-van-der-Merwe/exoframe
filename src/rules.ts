@@ -1,6 +1,6 @@
 /** Rules shared by people, bots and the simulation: how shots spread, what hits and blasts do, how suits are earned, and heavy ground. Pure. */
 import * as THREE from 'three';
-import { PROJ, SLAM, SUITS, type SuitId, type Weapon } from './suits.ts';
+import { PROJ, SIZES, SLAM, SUITS, type SuitId, type Weapon } from './suits.ts';
 import { rayWorld } from './world.ts';
 import { mechOutside } from './nav.ts';
 
@@ -30,6 +30,8 @@ export interface Harm {
   suit: number;
   /** it landed on the weak spot, which is already counted in `suit` */
   back?: boolean;
+  /** it landed on someone's head, which is already counted in `foot` */
+  head?: boolean;
   /** speed added to whoever is caught, for blasts that push */
   push?: THREE.Vector3;
 }
@@ -44,8 +46,18 @@ export function isBehind(yaw: number, feet: THREE.Vector3, from: THREE.Vector3) 
   return Math.sin(yaw) * dx + Math.cos(yaw) * dz > Math.cos((65 * Math.PI) / 180) * Math.hypot(dx, dz);
 }
 
-/** What so many pellets of a weapon do, from in front or from behind. */
-export const shotHarm = (w: Weapon, pellets: number, back: boolean): Harm => ({ foot: w.damage * pellets, suit: Math.round(w.vsSuit * pellets * (back ? WEAK : 1)), back });
+/** Where the head of someone on foot starts, as a share of their height. Suits have the weak spot instead. */
+const NECK = 0.83;
+/** Whether a hit at height `y` is one to the head. `tall` is less than 1 for someone sliding. */
+export const isHead = (who: { suit: SuitId; pos: THREE.Vector3 }, y: number, tall = 1) => who.suit === 'marine' && y - who.pos.y > SIZES.marine.height * NECK * tall;
+
+/** What so many pellets of a weapon do, from in front or from behind, and with so many of them to the head. */
+export const shotHarm = (w: Weapon, pellets: number, back: boolean, heads = 0): Harm => ({
+  foot: Math.round(w.damage * (pellets + heads * ((w.head ?? 1) - 1))),
+  suit: Math.round(w.vsSuit * pellets * (back ? WEAK : 1)),
+  back,
+  head: heads > 0 && !!w.head,
+});
 
 interface Tough {
   suit: SuitId;
@@ -80,20 +92,20 @@ export const CHARGE = {
   slow: 1,
   core: 9,
   /** more per second when everyone else wears a suit, less when only some do */
-  answer: 11,
+  answer: 5,
   /** per point of damage done on foot */
-  damage: 0.15,
+  damage: 0.05,
   /** for breaking a suit and for killing someone, on foot and from inside a suit */
-  broke: [50, 30],
-  kill: [35, 5],
+  broke: [35, 20],
+  kill: [25, 5],
   /** the most a suit's wearer can save up for the next one, and the most scrapping gives back */
   saved: 60,
   scrap: 50,
 } as const;
 
-/** Charge per second on foot. Every enemy in a suit speeds it up, so a suit can be answered with a suit. */
+/** Charge per second on foot. Enemies in suits speed it up by their share of all enemies: alone against one, a suit is soon answered, and a crowd does not get them for free. */
 export const chargeRate = (aloneInCore: boolean, suited: number, enemies: number) =>
-  (aloneInCore ? CHARGE.core : CHARGE.slow) + (suited ? CHARGE.answer * Math.sqrt(suited / enemies) : 0);
+  (aloneInCore ? CHARGE.core : CHARGE.slow) + (suited ? (CHARGE.answer * suited) / enemies : 0);
 
 /** Someone's charge after breaking a suit or killing someone. */
 export function reward(who: { suit: SuitId; charge: number }, what: 'broke' | 'kill') {

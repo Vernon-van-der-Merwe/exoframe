@@ -1,10 +1,11 @@
 // Bot matches with no graphics, to compare suits and guns and see how a match flows:
-//   node playtest/balance.mjs [runs] [bots] [difficulty 0-2] [map] [short] [number=value ...]
-// A number to try without editing files: PIERCER.vsSuit=80 SUITS.kestrel.armor=300 CHARGE.answer=6 PROJ.0.vsSuit=100 SLAM.damage.1=60
+//   node playtest/balance.mjs [runs] [bots] [difficulty 0-2] [map] [short|line] [number=value ...]
+// A number to try without editing files: PIERCER.vsSuit=80 SUITS.kestrel.armor=300 CHARGE.answer=6 PROJ.0.vsSuit=100 SKILL.1.err=0.05
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { simulate } from './simulate.ts';
 import * as numbers from '../src/suits.ts';
 import * as rules from '../src/rules.ts';
+import { SKILL } from '../src/bots.ts';
 import { loadMap } from '../src/world.ts';
 
 const { SUIT_ORDER } = numbers;
@@ -12,7 +13,7 @@ const change = (text) => {
   const [where, value] = text.split('=');
   const path = where.split('.');
   const last = path.pop();
-  const at = path.reduce((o, k) => o?.[k], { ...numbers, ...rules });
+  const at = path.reduce((o, k) => o?.[k], { ...numbers, ...rules, SKILL });
   if (typeof at?.[last] !== 'number' || !Number.isFinite(+value)) throw new Error(`no number called ${where}`);
   at[last] = +value;
 };
@@ -69,6 +70,16 @@ if (!isMainThread) {
   const per = (list, what) => (list.reduce((n, x) => n + sum[x][what], 0) / list.reduce((n, x) => n + sum[x].seconds, 0)) * 60;
   const suits = SUIT_ORDER.slice(1);
   const breaks = all.bySuits + all.byFoot;
+  if (more.includes('line')) {
+    // One row to compare many tries
+    const half = (list) => r1([...list].sort((a, b) => a - b)[list.length >> 1] ?? 0);
+    const { broken, deaths } = all;
+    console.log(changes.join(' ') || 'as it is');
+    console.log(
+      `  x${(per(suits, 'kills') / per(['marine'], 'kills')).toFixed(2)} | suited ${pct(all.suited, all.lived)} worn ${half(broken.map((x) => x.worn))} fight ${half(broken.map((x) => x.seconds))} by ${r1(broken.reduce((n, x) => n + x.by, 0) / broken.length)}, foot ${pct(broken.reduce((n, x) => n + x.onFoot, 0), broken.length)}, killed someone ${pct(broken.filter((x) => x.kills).length, broken.length)} | first ${half(all.first)} next ${half(all.gaps)}, each ${r1(all.suits / matches / count)} | foot fights ${half(deaths.map((x) => x.seconds))} | kills ${r1(all.kills / matches)}, best ${r1(all.rounds.reduce((n, [a]) => n + a, 0) / matches)}, 15 at ${half(all.won.filter(Boolean).map((x) => x / 60))} | core ${r1(all.core / matches)} | per minute ${SUIT_ORDER.map((s) => `${s.slice(0, 1)} ${((sum[s].kills / sum[s].seconds) * 60).toFixed(2)}`).join(' ')} | worn ${suits.map((s) => `${s.slice(0, 1)} ${r1(sum[s].seconds / sum[s].called)}`).join(' ')}`,
+    );
+    process.exit();
+  }
   console.log(`${matches} matches of 8 minutes on ${map}, ${count} bots, difficulty ${level}${changes.length ? `, with ${changes.join(' ')}` : ''}`);
   console.log(`a suit kills ${(per(suits, 'kills') / per(['marine'], 'kills')).toFixed(2)} times as fast as someone on foot`);
   console.log(`suits broken by people on foot: ${pct(all.byFoot, breaks)} of ${breaks}. With another suit out, by suits: ${pct(all.answeredBySuits, all.answered)}`);

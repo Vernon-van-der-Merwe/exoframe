@@ -1,7 +1,7 @@
 /** Shooting, projectiles, damage, death and respawning. */
 import * as THREE from 'three';
 import { SIZES, SUITS, HITBOX, SLIDE_HEIGHT, PROJ, type SuitId, type Weapon } from './suits.ts';
-import { blast, CHARGE, FIELD, heavyAt, isBehind, pelletDir, reward, shotHarm, slamAt, soak, worth, type Harm } from './rules.ts';
+import { blast, CHARGE, FIELD, heavyAt, isBehind, isHead, pelletDir, reward, shotHarm, slamAt, soak, worth, type Harm } from './rules.ts';
 import { rayWorld, rayBox, inCore, pickSpawn } from './world.ts';
 import { me, type Drone, type Remote, remotes, rockets, nameOf, arr, S } from './state.ts';
 import { beats, canFire, gunOf, lastRounds, PAUSE, rearm, roundsIn, spend, startReload, SWAP, swap, tickReload, type Beat } from './ammo.ts';
@@ -106,7 +106,7 @@ export function damagePlayer(id: string, harm: Harm) {
   const r = remotes.get(id);
   if (!r || S.match.phase === 'end' || r.protected) return;
   hurt(id, harm, me.id);
-  hitmarker(!!harm.back && r.suit !== 'marine');
+  hitmarker(harm.back && r.suit !== 'marine' ? 'back' : harm.head && r.suit === 'marine' ? 'head' : '');
   addCharge(worth(harm, r.suit, r.suitT) * CHARGE.damage);
 }
 
@@ -204,7 +204,7 @@ export function fire(w: Weapon, spreadMul = 1) {
   me.protT = 0;
   const base = takeAim();
   const ends: THREE.Vector3[] = [];
-  const dealt = new Map<string, number>();
+  const dealt = new Map<string, [pellets: number, heads: number]>();
   // Close up the gun can be past the middle of whoever it hits, so what counts is where the shooter stands
   const behind = (id: string) => isBehind(remotes.get(id)!.yaw, remotes.get(id)!.pos, me.pos);
   for (let i = 0; i < w.pellets; i++) {
@@ -212,10 +212,14 @@ export function fire(w: Weapon, spreadMul = 1) {
     const hit = castRay(muzzle, d, w.range);
     const end = muzzle.clone().addScaledVector(d, hit.t);
     ends.push(end);
-    if (hit.kind === 'player') dealt.set(hit.id!, (dealt.get(hit.id!) ?? 0) + 1);
+    if (hit.kind === 'player') {
+      const r = remotes.get(hit.id!)!;
+      const [pellets, heads] = dealt.get(hit.id!) ?? [0, 0];
+      dealt.set(hit.id!, [pellets + 1, heads + (isHead(r, end.y, r.slideT > 0 ? SLIDE_HEIGHT : 1) ? 1 : 0)]);
+    }
     else if (hit.kind === 'drone') damageDrone(hit.drone!, w.damage);
   }
-  for (const [id, pellets] of dealt) damagePlayer(id, shotHarm(w, pellets, behind(id)));
+  for (const [id, [pellets, heads]] of dealt) damagePlayer(id, shotHarm(w, pellets, behind(id), heads));
   fx.shot(muzzle, ends, w.color, w.casing);
   send('shot', { o: arr(muzzle), e: ends.map(arr), c: w.color, w: w.name });
   shotBy(me.id, muzzle, ends, w.name);
