@@ -82,6 +82,9 @@ export function soak(who: Tough, harm: Harm, cut = 1): 'held' | 'broke' | 'died'
   return who.hp <= 0 ? 'died' : 'held';
 }
 
+/** How close a Kestrel has to be to see someone who is cloaked, in metres. */
+export const SPOT = 12;
+
 /** Fortify: the share of damage and of shoves that still gets through. */
 export const FORTIFY = { damage: 0.5, push: 0.4 };
 

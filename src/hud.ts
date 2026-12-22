@@ -99,7 +99,7 @@ export function showFoe(id: string) {
 
 function drawFoe() {
   const r = remotes.get(foe);
-  const on = !!r && r.seen && !r.dead && !r.cloaked && r.suit !== 'marine' && S.now < foeUntil;
+  const on = !!r && r.seen && !r.dead && (!r.cloaked || r.spotted) && r.suit !== 'marine' && S.now < foeUntil;
   el.foe.classList.toggle('on', on);
   if (!on) return;
   el.foeArmor.style.width = r.armor01 * 100 + '%';
