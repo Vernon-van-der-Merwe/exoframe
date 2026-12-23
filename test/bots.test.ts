@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { findPath } from '../src/nav.ts';
 import { MAPS } from '../src/maps/index.ts';
-import { boxes, inCore, loadMap, PH, PR } from '../src/world.ts';
+import { inCore, loadMap, roomAt } from '../src/world.ts';
 import { simulate } from '../playtest/simulate.ts';
 import { addField, blast, FIELD, fields, heavyAt, pelletDir, tickFields } from '../src/rules.ts';
 import { PROJ, SUITS } from '../src/suits.ts';
@@ -21,10 +21,9 @@ for (const map of MAPS) test(`${map.name}: spawns are clear, and bots can walk f
   };
   const [middle, ...spots] = map.core.spots.map((s) => v(...s));
   for (const goal of [...spots, ...map.places.map((s) => v(...s))]) reach(middle, goal);
-  for (const [x, z] of map.spawns) {
-    const blocked = boxes.some((b) => x + PR > b.min.x && x - PR < b.max.x && z + PR > b.min.z && z - PR < b.max.z && b.min.y < PH);
-    assert.ok(!blocked, `spawn ${x},${z} is inside something`);
-    reach(v(x, 0, z), middle);
+  for (const [x, z, y = 0] of map.spawns) {
+    assert.ok(roomAt(v(x, y, z)), `spawn ${x},${z} is inside something`);
+    reach(v(x, y, z), middle);
   }
 });
 
@@ -32,7 +31,8 @@ for (const map of MAPS) test(`${map.name}: a bot match is lively, and nobody get
   loadMap(map.id);
   const r = simulate(4, 480);
   assert.ok(r.kills > 15, `kills ${r.kills}`);
-  assert.ok(r.suits > 5, `suits ${r.suits}`);
+  if (map.onFoot) assert.equal(r.suits, 0, 'a bot called a suit where there are none');
+  else assert.ok(r.suits > 5, `suits ${r.suits}`);
   // How long the core is held swings a lot from match to match
   const core = r.core + simulate(4, 480).core + simulate(4, 480).core;
   assert.ok(core > 15, `core seconds in three matches ${core}`);
