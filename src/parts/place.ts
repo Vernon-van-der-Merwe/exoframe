@@ -23,6 +23,11 @@ export function buildPlace(renderer: THREE.WebGLRenderer): Arena {
   const sun = look.light?.sunAt ?? [30, 60, 20];
   const out = surroundings(renderer, built.outside, sun, look.light?.down ?? 0x8b7d74, half, handheld ? 512 : 768);
   const core = powerCore(look), motes = dust(half, look), solid = casters();
+  // Boxes that only cast shadows: nothing of them in the picture itself
+  const all = solid.count;
+  solid.count = 0;
+  solid.onBeforeShadow = () => { solid.count = all; };
+  solid.onAfterShadow = () => { solid.count = 0; };
   const group = new THREE.Group();
   group.add(town.group, ground.mesh, out.group, solid, core.g, motes.m);
   cost.built = b.size();

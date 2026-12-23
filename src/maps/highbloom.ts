@@ -462,7 +462,8 @@ export const highbloom: MapDef = {
     },
     draw(b) {
       b.paint = { 0xe88a62: 0x3f9a94, 0xd9694a: 0x3f8f8a };
-      skin(b, boxes, SKINS);
+      // The boxes cast the shadows of walls and rock, so their skin does not have to
+      b.flat(() => skin(b, boxes, SKINS));
       flower(b);
       b.both(() => { for (const f of extra) f(b); nets(b); });
       b.both(() => {
