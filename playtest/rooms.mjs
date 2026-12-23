@@ -93,7 +93,8 @@ function connect(ws, build) {
     service.bytes += text.length;
     up(text.includes('candidate') ? JSON.stringify(detour(id, JSON.parse(text))) : text);
   });
-  ws.onClose((code) => c.lost(code === 1000 || code === 1001));
+  // Without a code the page may just have gone. `leave` finds that out some milliseconds later, and then it was a goodbye
+  ws.onClose((code) => (code ? c.lost(code === 1000 || code === 1001) : setTimeout(() => c.lost(false), 100)));
   return c;
 }
 
