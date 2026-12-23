@@ -96,7 +96,7 @@ export const ROUND = {
 
 export const BOTS = [
   /** seconds to be sure of a spy in plain view close by, to aim, how far off shots go, and how well spies plan */
-  { name: 'Easy', notice: 0.9, aim: 0.75, miss: 0.075, hearing: 0.75, care: 0.5 },
+  { name: 'Easy', notice: 0.58, aim: 0.55, miss: 0.052, hearing: 0.95, care: 0.5 },
   { name: 'Normal', notice: 0.5, aim: 0.47, miss: 0.045, hearing: 1, care: 1 },
-  { name: 'Hard', notice: 0.35, aim: 0.32, miss: 0.028, hearing: 1.15, care: 1.4 },
+  { name: 'Hard', notice: 0.42, aim: 0.4, miss: 0.038, hearing: 1.1, care: 1.4 },
 ];
