@@ -18,6 +18,7 @@ Browser arena shooter: fight on foot, earn a mech suit, lose it, keep fighting. 
 | `src/tips.ts` | One short line when it helps someone new; each stops for good once they have done it |
 | `src/net.ts`, `src/smooth.ts`, `src/session.ts` | What players tell each other; steady paths from position packets; rounds, bots and room setup, run by the host |
 | `src/online.ts`, `src/address.ts`, `server/` | How it gets there: rooms, direct connections between players, and the server that introduces them, see `server/README.md`; the server's address |
+| `src/notes.ts` | What a page writes down for the next one, in its tab and in the browser. Imports nothing |
 | `src/match.ts` | Round rules, pure |
 | `src/combat.ts`, `src/skills.ts`, `src/movement.ts` | Shooting and damage; suits and abilities; keys to moves to sounds |
 | `src/body.ts` | How a body moves, on foot and in every suit, for people and bots alike. Pure |
@@ -59,6 +60,7 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - What goes through the server is sent in bundles, twice a second, and played back in its own time (`BUNDLE` in `online.ts`). Every message there costs allowance, so send nothing new another way.
 - Everyone in a room has the same build: the server turns others away, and the page says who has to reload. The build goes by `src/` and `index.html` as committed (`vite.config.ts`), so after any change to those, friends in an open room have to reload before someone new can join.
 - The host can change at any moment of a match: a phone that sleeps passes it on, and one that goes quiet is replaced in about 2 seconds. What the next host needs has to be in the room values.
+- Who someone is in a room (`myId`) outlives the page: whoever comes back in the same browser gets their old id, with the score and rounds won that belong to it, and first says goodbye for the old self a crash may have left there. Go by ids, never by names: two players can have the same one.
 - A message (`send`) can overtake another. Values cannot go back to an older one.
 - `server/room.ts` and `src/online.ts` must fit together: when one changes so that older pages no longer work, deploy the server first.
 - Everything is original. No names, characters, looks, music or levels from existing games or films. No downloaded assets: models, textures and sound are made in code.
@@ -98,6 +100,8 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `node playtest/online.mjs [players] [seconds] [clear|rough|server]` measures how late and how much players hear from each other
 - `node playtest/far.mjs [seconds] [people]` has a player whom nobody reaches directly: how many messages that costs in three hours, and how late and evenly they move
 - `node playtest/host.mjs` lets a phone that hosts fall asleep and a computer that hosts stop, and has someone leave and come back with their score
+- `node playtest/back.mjs [real|quiet]` crashes a player's page and has them come back, next to someone else with the same name; with `real` through the real room server, with `quiet` while the host says nothing for a while
+- `node playtest/wake.mjs` has a page that was hidden take over the bots, which starts with a frame of no length (`dt` 0): whatever divides by `dt` must allow for that
 - `node playtest/cut.mjs [arena]` cuts players off from the server and from each other during a match, with `arena` just as the host picks another arena
 
 ## Test links

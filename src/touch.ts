@@ -4,7 +4,8 @@
  */
 import { gunOf, roundsIn } from './ammo.ts';
 import { weaponsLocked } from './combat.ts';
-import { showInfo } from './hud.ts';
+import { showInfo, span } from './hud.ts';
+import { icon, iconFor, type IconName } from './icons.ts';
 import { turnPace } from './aim.ts';
 import { captured, control, input, keys, takeMouse } from './input.ts';
 import { asApp } from './install.ts';
@@ -117,6 +118,8 @@ document.addEventListener('pointerlockchange', () => {
 interface Button {
   id: string;
   label: () => string;
+  /** stands over the label */
+  icon?: () => IconName | undefined;
   /** whether it can be used now */
   show: () => boolean;
   down?: () => void;
@@ -138,25 +141,27 @@ let altUntil = 0;
 
 const alive = () => !me.dead && S.match.phase !== 'end';
 const onFoot = () => me.suit === 'marine';
+const otherGun = () => (me.held ? SUITS.marine.weapon.name : PIERCER.name);
 const inAir = () => !!SUITS[me.suit].fly && !me.grounded;
 
 const BUTTONS: Button[] = [
-  { id: 'fire', label: () => 'Fire', count: () => roundsIn(me), show: alive, down: () => ((input.firePressed = true), (fireUntil = S.now + 0.06)) },
+  { id: 'fire', label: () => 'Fire', icon: () => iconFor(gunOf(me).name), count: () => roundsIn(me), show: alive, down: () => ((input.firePressed = true), (fireUntil = S.now + 0.06)) },
   {
     id: 'alt',
     label: () => SUITS[me.suit].secondary.name,
+    icon: () => iconFor(SUITS[me.suit].secondary.name),
     show: () => alive() && me.suitT >= 1,
     down: () => (onFoot() ? (aiming = !aiming) : (altUntil = S.now + 0.4)),
     wait: () => me.cd2,
     on: () => aiming,
   },
-  { id: 'jump', label: () => (inAir() ? 'Rise' : 'Jump'), show: alive, down: () => (input.jumpPressed = true), key: 'Space' },
-  { id: 'burst', label: () => (onFoot() ? 'Slide' : 'Dash'), show: alive, down: () => (input.burstPressed = true), key: 'KeyC' },
-  { id: 'ability', label: () => SUITS[me.suit].ability.name, show: () => alive() && me.suitT >= 1, down: () => (input.abilityPressed = true), wait: () => me.cdE },
-  { id: 'reload', label: () => 'Reload', show: () => alive() && me.suitT >= 1 && me.reloadT >= 1 && roundsIn(me) < gunOf(me).mag, down: () => (input.reloadPressed = true) },
-  { id: 'swap', label: () => (me.held ? SUITS.marine.weapon.name : PIERCER.name), show: () => alive() && onFoot(), down: () => (input.swapPressed = true) },
-  ...CALLABLE.map((id) => ({ id, label: () => SUITS[id].name, show: () => alive() && onFoot() && me.charge >= 100, down: () => callSuit(id), color: SUITS[id].color })),
-  { id: 'scrap', label: () => 'Hold to scrap', show: () => alive() && !onFoot() && me.suitT >= 1, key: 'KeyX' },
+  { id: 'jump', label: () => (inAir() ? 'Rise' : 'Jump'), icon: () => 'rise', show: alive, down: () => (input.jumpPressed = true), key: 'Space' },
+  { id: 'burst', label: () => (onFoot() ? 'Slide' : 'Dash'), icon: () => 'dash', show: alive, down: () => (input.burstPressed = true), key: 'KeyC' },
+  { id: 'ability', label: () => SUITS[me.suit].ability.name, icon: () => iconFor(SUITS[me.suit].ability.name), show: () => alive() && me.suitT >= 1, down: () => (input.abilityPressed = true), wait: () => me.cdE },
+  { id: 'reload', label: () => 'Reload', icon: () => 'reload', show: () => alive() && me.suitT >= 1 && me.reloadT >= 1 && roundsIn(me) < gunOf(me).mag, down: () => (input.reloadPressed = true) },
+  { id: 'swap', label: otherGun, icon: () => iconFor(otherGun()), show: () => alive() && onFoot(), down: () => (input.swapPressed = true) },
+  ...CALLABLE.map((id) => ({ id, label: () => SUITS[id].name, icon: () => id, show: () => alive() && onFoot() && me.charge >= 100, down: () => callSuit(id), color: SUITS[id].color })),
+  { id: 'scrap', label: () => 'Hold to scrap', icon: () => 'scrap', show: () => alive() && !onFoot() && me.suitT >= 1, key: 'KeyX' },
   {
     id: 'rematch',
     label: () => 'Rematch',
@@ -327,8 +332,15 @@ export function updateTouch() {
       continue;
     }
     const wait = b.wait?.() ?? 0;
-    const text = wait > 0 ? `${b.label()} ${Math.ceil(wait)}` : b.label();
-    if (node.textContent !== text) node.textContent = text;
+    const mark = b.icon?.();
+    const text = b.label();
+    if (node.dataset.look !== mark + text) {
+      node.dataset.look = mark + text;
+      node.replaceChildren(...(mark ? [icon(mark)] : []), span(text));
+    }
+    // The seconds left stand where the icon was
+    const left = wait > 0 ? String(Math.ceil(wait)) : '';
+    if (node.dataset.cd !== left) node.dataset.cd = left;
     node.classList.toggle('cool', wait > 0);
     if (b.count) {
       const n = String(b.count());

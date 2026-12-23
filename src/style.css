@@ -165,7 +165,10 @@ kbd { font: 600 13px/1.4 var(--display); }
 #replaycard { position: absolute; left: 24px; bottom: 14px; display: grid; grid-template-columns: auto auto; align-items: baseline; gap: 0 16px; }
 #replaylabel { grid-column: 1 / -1; font-size: 13px; color: #c6cedb; }
 #replayname { font: 700 30px/1.15 var(--display); }
-#replaywhat { font-size: 16px; }
+#replayname .icon { height: 30px; margin-right: 11px; vertical-align: -4px; }
+#replaywhat { font-size: 16px; white-space: nowrap; }
+#replaywhat .icon { height: 24px; margin-right: 9px; vertical-align: -6px; }
+#replaywhat .gun { height: 20px; vertical-align: -4px; }
 #replayleft { position: absolute; left: calc(100% + 34px); bottom: 3px; display: grid; grid-template-columns: 190px auto; align-items: center; gap: 2px 12px; font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 #replayleft .bar { margin: 0; }
 #replayhint { position: absolute; right: 24px; bottom: 32px; font-size: 15px; }
@@ -210,7 +213,12 @@ kbd { font: 600 13px/1.4 var(--display); }
   font: 600 calc(10px * var(--size, 1) * var(--t))/1.05 var(--display); color: var(--ink); text-align: center; text-shadow: 0 1px 3px #000, 0 0 2px #000; pointer-events: none; }
 #touch button[hidden], #hud:has(#info.on) ~ #touch :is(#stick, button:not([data-touch=about])) { display: none !important; }
 #touch button.on { background: rgba(236,239,244,.32); border-color: var(--ink); }
-#touch button.cool { opacity: .5; }
+#touch button .icon { height: calc(18px * var(--size, 1) * var(--t)); margin-bottom: calc(1px * var(--size, 1)); }
+#touch button .gun { height: calc(14px * var(--size, 1) * var(--t)); }
+/* Waiting: the seconds left stand where the icon was */
+#touch button.cool { color: #c6cedb; border-color: rgba(236,239,244,.2); }
+#touch button.cool .icon { display: none; }
+#touch button.cool::before { content: attr(data-cd); font-size: 1.9em; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
 /* Right and bottom edge of each, and its size */
 #touch [data-touch=jump] { --x: 12; --y: 20; --d: 54; }
 #touch [data-touch=burst] { --x: 74; --y: 8; --d: 46; }
@@ -220,6 +228,7 @@ kbd { font: 600 13px/1.4 var(--display); }
 #touch [data-touch=fire].on { background: rgba(255,180,60,.4); }
 #touch [data-touch=alt] { --x: 8; --y: 84; --d: 48; }
 #touch [data-touch=alt].on { background: var(--amber); border-color: var(--amber); color: #1a1204; text-shadow: none; }
+#touch [data-touch=alt].on .icon path { stroke: none; }
 #touch [data-touch=ability] { --x: 62; --y: 134; --d: 46; }
 #touch [data-touch=reload] { --x: 134; --y: 26; --d: 42; }
 #touch [data-touch=swap] { --x: 138; --y: 76; --d: 42; }
@@ -230,9 +239,10 @@ kbd { font: 600 13px/1.4 var(--display); }
 #touch [data-touch=rematch] { right: 50%; translate: 50%; bottom: calc(var(--sb) + 12px); width: 170px; height: 48px; border: 0; border-radius: 0; background: var(--amber); color: #1a1204; text-shadow: none; clip-path: var(--cut); font-size: 19px; }
 #touch [data-touch=skip] { right: calc(var(--sr) + 14px); bottom: calc(var(--sb) + 10px); width: 96px; height: 44px; border: 0; border-radius: 0; background: rgba(190, 205, 230, .24); clip-path: var(--cut); font-size: 17px; }
 #suitrow { position: absolute; left: 50%; bottom: calc(var(--sb) + 7px); translate: -50%; display: flex; gap: 5px; }
-#touch #suitrow button { position: static; width: calc(62px * var(--size, 1)); height: calc(32px * var(--size, 1)); border: 0; border-top: 2px solid var(--c, var(--line)); border-radius: 0; background: rgba(14, 18, 26, .5); font-size: calc(12px * var(--size, 1)); }
+#touch #suitrow button { position: static; width: calc(62px * var(--size, 1)); height: calc(32px * var(--size, 1)); border: 0; border-top: 2px solid var(--c, var(--line)); border-radius: 0; background: rgba(14, 18, 26, .5); font-size: calc(11px * var(--size, 1)); }
+#touch #suitrow .icon { height: calc(15px * var(--size, 1)); color: var(--c, var(--ink)); margin: 0; }
 #touch #suitrow button.on { background: rgba(236,239,244,.4); }
-#touch #suitrow [data-touch=scrap] { width: calc(84px * var(--size, 1)); height: calc(28px * var(--size, 1)); margin-bottom: 26px; font-size: calc(11px * var(--size, 1)); }
+#touch #suitrow [data-touch=scrap] { flex-direction: row; gap: 5px; width: calc(100px * var(--size, 1)); height: calc(28px * var(--size, 1)); margin-bottom: 26px; font-size: calc(11px * var(--size, 1)); }
 
 #turn, #lost { z-index: 5; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; background: #080b11; font: 700 26px/1.2 var(--display); }
 #turn::before { content: ''; width: 74px; height: 44px; margin-bottom: 18px; border: 4px solid var(--amber); border-right-width: 12px; animation: turn 2.4s ease-in-out infinite; }
@@ -282,7 +292,10 @@ kbd { font: 600 13px/1.4 var(--display); }
 .touch #replaytag { left: calc(var(--sl) + 16px); top: calc(var(--st) + 12px); font-size: 18px; }
 .touch #replaycard { left: calc(var(--sl) + 16px); bottom: calc(var(--sb) + 7px); }
 .touch #replayname { font-size: 21px; }
+.touch #replayname .icon { height: 21px; margin-right: 8px; vertical-align: -3px; }
 .touch #replaylabel, .touch #replaywhat { font-size: 12px; }
+.touch #replaywhat .icon { height: 17px; margin-right: 6px; vertical-align: -4px; }
+.touch #replaywhat .gun { height: 14px; vertical-align: -3px; }
 .touch #replayleft { grid-template-columns: 110px auto; left: calc(100% + 20px); }
 /* With little height, what the weapons do goes in three columns */
 @media (max-height: 560px) {
@@ -388,7 +401,7 @@ kbd { font: 600 13px/1.4 var(--display); }
 #menu input[type=range]::-webkit-slider-thumb { appearance: none; width: 14px; height: 24px; background: var(--ink); clip-path: polygon(0 0, 100% 0, 100% 70%, 65% 100%, 0 100%); }
 #menu input[type=range]::-moz-range-thumb { width: 14px; height: 24px; border: 0; border-radius: 0; background: var(--ink); clip-path: polygon(0 0, 100% 0, 100% 70%, 65% 100%, 0 100%); }
 #menu input[type=range]:focus, #menu input[type=checkbox]:focus { outline: 2px solid var(--amber); outline-offset: 4px; }
-#menu input[type=checkbox] { width: 22px; height: 22px; margin: 0; appearance: none; cursor: pointer; border: 2px solid #8b96a8; }
+#menu input[type=checkbox] { width: 22px; height: 22px; margin: 0; appearance: none; cursor: pointer; border: 2px solid #5d6878; background: rgba(8, 11, 17, .7); }
 #menu input[type=checkbox]:checked { border-color: var(--amber); background: var(--amber) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M3 9.5l4 4 8-9' fill='none' stroke='%231a1204' stroke-width='3'/%3E%3C/svg%3E") center / 100%; }
 output { width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
 :is(#keys, #padkeys) { display: grid; grid-template-columns: 1fr 1fr; gap: 0 48px; border-top: 1px solid var(--line); padding-top: 8px; }
