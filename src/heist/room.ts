@@ -9,7 +9,7 @@ import { smooth } from '../smooth.ts';
 import { HEIST } from '../mode.ts';
 import { bots, game, seat, take } from './play.ts';
 import { onPick, picked } from './setup.ts';
-import { newRound, seat as reseat, botSeat, type How, type Round } from './rules.ts';
+import { newRound, seat as reseat, botSeat, STUNTS, type How, type Round } from './rules.ts';
 import type { Act } from './game.ts';
 
 /** Room values: what the host picked, the round, and where bots are. A person's own: where they are. */
@@ -23,10 +23,10 @@ interface Setup {
 
 const HOWS: How[] = ['foot', 'climb', 'hang', 'hide', 'hold', 'over'];
 const two = (v: number) => +v.toFixed(2);
-/** Where somebody is. The last number changes every second, so that someone standing still is sent too. */
+/** Where somebody is. The last but one changes every second, so that someone standing still is sent too. */
 const packet = (i: number) => {
   const f = game.fighters[i];
-  return [two(f.pos.x), two(f.pos.y), two(f.pos.z), two(f.look), two(f.pitch), two(f.yaw), HOWS.indexOf(f.how), f.on, (f.low ? 1 : 0) | (f.torch ? 2 : 0), game.kits[i].reload > 0 ? 1 : 0, Math.floor(S.now)];
+  return [two(f.pos.x), two(f.pos.y), two(f.pos.z), two(f.look), two(f.pitch), two(f.yaw), HOWS.indexOf(f.how), f.on, (f.low ? 1 : 0) | (f.torch ? 2 : 0), game.kits[i].reload > 0 ? 1 : 0, Math.floor(S.now), STUNTS.indexOf(f.stunt)];
 };
 
 let lastSpot = 0;
@@ -120,7 +120,7 @@ export const room = {
       f.look = turn(f.look, p[3]);
       f.pitch += (p[4] - f.pitch) * k;
       f.yaw = turn(f.yaw, p[5]);
-      Object.assign(f, { how: HOWS[p[6]] ?? 'foot', on: p[7], low: !!(p[8] & 1), torch: !!(p[8] & 2) });
+      Object.assign(f, { how: HOWS[p[6]] ?? 'foot', on: p[7], low: !!(p[8] & 1), torch: !!(p[8] & 2), stunt: STUNTS[p[11]] ?? 'none' });
     });
   },
 

@@ -141,6 +141,10 @@ const pick = ({ id, name, bot, color }: Seat) => ({ id, name, bot, color });
 
 // ---- being seen
 
+/** What a spy's body is doing, for the picture only: move.ts sets it, figures.ts shows it. Sent as a place in this list. */
+export const STUNTS = ['none', 'wallLeft', 'wallRight', 'wallKick', 'climb', 'mantle', 'vault', 'roll', 'leap', 'zip', 'balance', 'slide'] as const;
+export type Stunt = (typeof STUNTS)[number];
+
 /** What everybody knows about someone in the building. */
 export interface Fighter {
   seat: number;
@@ -155,10 +159,11 @@ export interface Fighter {
   /** the locker they are in, or the pipe or beam they are on */
   on: number;
   torch: boolean;
+  stunt: Stunt;
   /** how plain they are to see, 0 to 1 */
   shown: number;
 }
-export const newFighter = (seat: number): Fighter => ({ seat, pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, look: 0, pitch: 0, low: false, how: 'foot', on: -1, torch: true, shown: 0 });
+export const newFighter = (seat: number): Fighter => ({ seat, pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, look: 0, pitch: 0, low: false, how: 'foot', on: -1, torch: true, stunt: 'none', shown: 0 });
 
 const beamFrom = new THREE.Vector3();
 const beamDir = new THREE.Vector3();
