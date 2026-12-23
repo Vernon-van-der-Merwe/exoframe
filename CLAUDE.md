@@ -31,9 +31,9 @@ Browser arena shooter: fight on foot, earn a mech suit, lose it, keep fighting. 
 | `src/bots.ts`, `src/nav.ts` | Bot brains; walkable grid built from the loaded map, and which way someone who starts looks |
 | `src/world.ts`, `src/maps/` | Collision, spawns and launch pad flights; one file per map, registered in `maps/index.ts` |
 | `src/pads.ts` | Launch pads as seen and heard |
-| `src/arena.ts`, `src/bake.ts`, `src/sky.ts`, `src/textures.ts` | Draws any map from its data: surfaces and strips, baked light, sky and skyline, textures |
-| `src/signs.ts` | Lanes and letters painted on the ground, billboards and neon. All names made up |
-| `src/scene.ts`, `src/post.ts` | Renderer, lights and quality; the comic-page look (ink, dots, outlines on fighters) |
+| `src/arena.ts`, `src/bake.ts`, `src/sky.ts`, `src/textures.ts` | Draws any map from its data: surfaces, coats of paint and strips, baked light, sky and skyline, textures and the brush everything is painted with |
+| `src/signs.ts` | Lanes and letters painted on the ground, billboards, neon, posters and tarpaulins. All names made up |
+| `src/scene.ts`, `src/post.ts` | Renderer, lights and quality; the last step of every picture (ink lines, a little light round lamps, outlines on fighters) |
 | `src/halo.ts` | The mask of where fighters are and the line round them: ink up close, a pale edge far away |
 | `src/pace.ts` | How much is drawn on slower graphics cards, and waiting for the card so the view never trails the mouse |
 | `src/arm.ts` | Where the camera sits behind a suit, and how it gets past posts and walls without moving the aim. Pure |
@@ -61,6 +61,8 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - The host can change at any moment of a match: a phone that sleeps passes it on, and one that goes quiet is replaced in about 2 seconds. What the next host needs has to be in the room values.
 - A message (`send`) can overtake another. Values cannot go back to an older one.
 - `server/room.ts` and `src/online.ts` must fit together: when one changes so that older pages no longer work, deploy the server first.
+- The painted look belongs to surfaces, never to the screen: brush, chips and drawn shade come from `brushTexture()` at a place on the wall (`arena.ts`) or on the part (`coat` in `armour.ts`), so they stay put when anything moves. No dots, hatching or noise over the whole picture. Everything fine melts into its middle tone far away.
+- How a map looks is its `look` (`maps/kit.ts`): `coats` give each box a paint by its `color`, or else its `glow`; `light`, `air`, `town`, `wet` and `signs` set the rest. A strip of light needs a reason: a door, a route, a landmark or the core.
 - Everything is original. No names, characters, looks, music or levels from existing games or films. No downloaded assets: models, textures and sound are made in code.
 - Text on screen is short and plain.
 
@@ -76,7 +78,8 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `?dev` opens the main menu, `?dev&offline` the solo setup. Leaving a game reloads the page
 - `node playtest/maps.mjs [solo|room]` switches arenas before and during a round, with a guest and a late joiner
 - `node playtest/look.mjs map folder [x,y,z,yaw,pitch ...]` takes pictures of an empty arena from above and at eye height
-- `node playtest/gallery.mjs folder [group,group ...]` takes the same pictures of everything every time, for comparing the look before and after; `node playtest/spot.mjs folder [tower|kiln]` shows how well every fighter stands out at 5, 30 and 70 m; `node playtest/steps.mjs folder [tower|kiln]` one scene on several graphics steps and on a phone; `node playtest/cloak.mjs folder [tower|kiln]` how much of a cloaked Wraith others see, and the red light on every suit's back
+- `node playtest/gallery.mjs folder [group,group ...]` takes the same pictures of everything every time, for comparing the look before and after; `node playtest/spot.mjs folder [tower|kiln]` shows and measures how well every fighter stands out at 5, 30 and 70 m (about 40 at 30 m; compare with the version before); `node playtest/steps.mjs folder [tower|kiln]` one scene on several graphics steps and on a phone; `node playtest/cloak.mjs folder [tower|kiln]` how much of a cloaked Wraith others see, and the red light on every suit's back
+- `node playtest/moving.mjs folder [tower|kiln]` measures how much of the picture flickers while turning, walking and with fighters running, and shows where. `node playtest/speed.mjs [maps]` how long a picture and loading take, with nothing else running. Compare both with the version before
 - `node playtest/soundfight.mjs` measures a real fight, `sound.mjs [folder]` and `soundpage.mjs` every sound. Listen with `npx vite --open /playtest/sounds.html`
 - `node playtest/pads.mjs [map] [folder]` rides every launch pad of an arena and flies the Kestrel over it
 - `node playtest/flow.mjs [map] [runs]` lets thousands of pretend people and suits loose on an arena, without a browser, and counts what stops them

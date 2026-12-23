@@ -64,7 +64,9 @@ const PAGE = `
 
     // Thick lines up close that ease into thin ones, never in one step
     float w = max(1., mix(2.5, 1., smoothstep(5., 45., away)) * scale), wide = floor(w);
-    vec2 lines = mix(inkAt(c0, wide), inkAt(c0, wide + 1.), w - wide);
+    vec2 lines = inkAt(c0, wide + 1.);
+    // Most of a picture has no line: only where there is one, a narrower look decides how thick it is
+    if (lines.x + lines.y > 0.) lines = mix(inkAt(c0, wide), lines, w - wide);
     float ink = max(lines.x, lines.y * .8 * smoothstep(60., 18., away));
     ink *= 1. - .6 * smoothstep(.75, .97, l);
     c = mix(c, vec3(.035, .024, .04), ink * mix(1., .25, smoothstep(50., 200., away)));
@@ -198,6 +200,12 @@ export class Post {
     this.quad.material = mat;
     this.renderer.setRenderTarget(to);
     this.quad.render(this.renderer);
+  }
+
+  /** Has the card build everything the scene needs at once. Drawing alone would have it build one thing after another. */
+  prepare(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+    this.renderer.setRenderTarget(this.main);
+    this.renderer.compile(scene, camera);
   }
 
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, time: number) {

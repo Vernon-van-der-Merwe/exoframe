@@ -165,6 +165,9 @@ function look({ at, look, yaw = 0, pitch = 0, fov = 50 }) {
   camera.updateProjectionMatrix();
 }
 
+/** Points the camera without drawing. */
+export const aim = (from) => look((view = from));
+
 export const step = (secs) => {
   if (view) look(view);
   for (let left = secs; left > 1e-6; left -= 1 / 60) {

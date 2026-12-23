@@ -204,4 +204,4 @@ export function bakeLight(faces: Face[], boxes: Box[], lamps: Lamp[], half: numb
 /** How far out to feel for corners, and how much each counts. */
 const TAPS: [number, number][] = [[0.12, 0.2], [0.35, 0.25], [0.8, 0.25], [1.7, 0.25]];
 const FAR = TAPS[TAPS.length - 1][0];
-const BOUNCE = 0.42;
+const BOUNCE = 1.5;

@@ -177,7 +177,10 @@ export function brushTexture() {
       d[o + 3] = runs[i] * (0.6 + 0.4 * fine);
     }
   }
-  return (brush = finish(d, size));
+  brush = finish(d, size);
+  // Read several times for every point of a wall
+  brush.anisotropy = 4;
+  return brush;
 }
 
 function pen(size: number, grey: number): Pen {

@@ -36,7 +36,10 @@ export const HALO = `
     float mid = smoothstep(6., 16., dist), far = smoothstep(14., 32., dist);
     // Fighters far away are only a few points tall: clean, strong colours say more than lines in them
     vec3 bold = mix(vec3(dot(plain, vec3(.299, .587, .114))), plain, 1.75);
-    c = mix(c, clamp(bold * 1.65 + .03 + vec3(.1, .1, .12) * far, 0., 1.), self * max(max(far * .95, mid * .75), .25));
+    bold = max(bold * 1.65 + .03 + vec3(.1, .1, .12) * far, 0.);
+    // Where that is too much for the screen, green stays green instead of turning yellow
+    bold = mix(min(bold, 1.), bold / max(1., max(bold.r, max(bold.g, bold.b))), .25);
+    c = mix(c, bold, self * max(max(far * .95, mid * .75), .25));
     float light = self * (1. - who(lit * 2. * scale).r) * (1. - far);
     c = mix(c, min(c * 1.3 + vec3(.22, .19, .12), 1.), light);
     most = smoothstep(.15, .55, most);

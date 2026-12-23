@@ -67,7 +67,8 @@ const PAINTED = `
     diffuseColor.rgb = mix(diffuseColor.rgb, vTrim.rgb * (.3 + 1.1 * dot(sampledDiffuseColor.rgb, vec3(.33))), band);
     diffuseColor.rgb *= 1. - .6 * smoothstep(w * 2.2, w * .8, abs(at)) * step(.01, vTrim.w);
     // Paint flakes off along edges first, and leaves a dark lip
-    float worn = texture2D(brush, lay * .47 + .11).g + .17 * smoothstep(.22, .0, rimD) * step(.6, min(vFace.z, vFace.w)) + (wide_.g - .5) * .35 - .085;
+    // Read at a slant, so the chips along a post never repeat
+    float worn = texture2D(brush, mat2(.39, .26, -.26, .39) * lay + .11).g + .17 * smoothstep(.22, .0, rimD) * step(.6, min(vFace.z, vFace.w)) + (wide_.g - .5) * .35 - .085;
     float lip = smoothstep(.64, .67, worn), bare = smoothstep(.685, .715, worn);
     vec3 under = mix(vec3(dot(diffuseColor.rgb, vec3(.3, .59, .11))), UNDER, .55);
     diffuseColor.rgb *= 1. - .45 * lip * (1. - bare) * WORN;
@@ -80,8 +81,8 @@ const PAINTED = `
     // Shade in the corners, the same as in the baked light, with pen strokes where it is deepest
     float nook = texture2D(aoMap, vAoMapUv).r;
     diffuseColor.rgb *= mix(vec3(.62, .64, .7), vec3(1.), smoothstep(.12, .82, nook));
-    float pen = texture2D(brush, lay * .55).b * smoothstep(.02, .006, px);
-    diffuseColor.rgb *= 1. - .5 * pen * smoothstep(.66, .34, nook + stroke * .25);
+    float dim = smoothstep(.66, .34, nook + stroke * .25) * smoothstep(.02, .006, px);
+    if (dim > 0.) diffuseColor.rgb *= 1. - .5 * dim * textureLod(brush, lay * .55, log2(max(px * .55 * float(textureSize(brush, 0).x), 1.))).b;
   }`;
 
 /** A frame round every wall: posts at its ends and a rail along its top, so walls end in something and doors have jambs. */
@@ -106,9 +107,9 @@ const GROUND = `
       // Rain stands in the low places
       pool = smoothstep(.0, .035, texture2D(cloud, vSpot.xz * .021 + .13).g * .7 + texture2D(cloud, vSpot.xz * .083).r * .3 - 1. + wet * .62);
       diffuseColor.rgb *= mix(vec3(1.), vec3(.3, .32, .36), pool);
-      // Four looks round the spot and a dry brush: the map is coarse, and its steps would show along every slanted lane
+      // Two looks beside the spot and a dry brush: the map is coarse, and its steps would show along every slanted lane
       vec2 at = (vSpot.xz + (blotch.rg - .5) * .12) / (HALF * 2.) + .5;
-      vec3 p = .25 * (texture2D(paint, at + vec2(.0006, .0002)) + texture2D(paint, at + vec2(-.0002, .0006)) + texture2D(paint, at - vec2(.0006, .0002)) + texture2D(paint, at - vec2(-.0002, .0006))).rgb;
+      vec3 p = .5 * (texture2D(paint, at + vec2(.0005, .0003)) + texture2D(paint, at - vec2(.0005, .0003))).rgb;
       p.rg += .04;
       float w = max(fwidth(p.r) * .7, .06), v = max(fwidth(p.g) * .7, .06);
       float worn = .55 + .45 * smoothstep(.3, .5, blotch.b);

@@ -59,11 +59,14 @@ export const fx = new Fx(scene, camera);
 
 /** Draws the loaded map, replacing the last one. */
 let arena: Arena | undefined;
+/** Whether the card has yet to build what this arena or these settings need. */
+let fresh = true;
 export function showArena() {
   arena?.dispose();
   fx.newMap();
   // Working out the light takes a phone several seconds at full detail
   arena = buildArena(renderer, handheld ? 0.5 : 1);
+  fresh = true;
   scene.add(arena.group);
   scene.background = arena.sky.background;
   scene.environment = arena.sky.environment;
@@ -129,6 +132,7 @@ export function applyQuality() {
   sun.shadow.map?.dispose();
   sun.shadow.map = null;
   pictures = 0;
+  fresh = true;
   // Another number of lights means building every material again, which would freeze a fight for a moment
   if (plain === undefined || !S.locked) fx.setQuality((plain = t.plain));
   resize();
@@ -190,6 +194,8 @@ export function render() {
   for (const o of hidden) o.visible = false;
   post.rush = other ? 0 : mood.rush;
   post.bloom = current.look.bloom ?? 0.12;
+  if (fresh) post.prepare(scene, view);
+  fresh = false;
   post.render(scene, view, S.now);
   for (const o of hidden) o.visible = true;
   queue.add(now);
