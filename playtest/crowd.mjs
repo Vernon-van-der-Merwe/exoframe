@@ -16,7 +16,8 @@ const listen = (p) =>
   p.evaluate(() => {
     window.lines = [];
     new MutationObserver((list) => {
-      for (const m of list) for (const n of m.addedNodes) lines.push(n.textContent);
+      // In a kill, an icon stands between the two names
+      for (const m of list) for (const n of m.addedNodes) lines.push(n.classList.contains('kill') ? [...n.querySelectorAll('span')].map((s) => s.textContent).join(' ▸ ') : n.textContent);
     }).observe(document.getElementById('feed'), { childList: true });
   });
 const enter = async (p, name) => {

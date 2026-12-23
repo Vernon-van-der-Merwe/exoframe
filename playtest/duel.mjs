@@ -29,7 +29,7 @@ try {
   await a.selectOption('#bots', '0');
   await a.click('#go');
   await b.click('#go');
-  await until(async () => (await a.evaluate(() => exo.match().phase)) === 'play', 8000);
+  if (!(await until(async () => (await a.evaluate(() => exo.match().phase)) === 'play', 25000))) throw new Error('the round never started');
   await wait(500);
   await outside(a);
   await outside(b);
@@ -59,10 +59,13 @@ try {
   await shot(a, 'piercer');
 
   // ---- a suit against someone on foot. B wears a Bastion and A stands behind it, then in front
+  // The round can start late on a busy computer and put B indoors, where no suit fits
+  await outside(b);
+  await b.evaluate(() => (exo.me.pos.x += 4));
   await b.evaluate(() => (exo.me.charge = 100));
   await b.keyboard.press('Digit2');
   // On a busy computer the game runs slower than the clock: at 10 frames a second a suit takes three times as long
-  check(await until(async () => (await mine(b)).suitT === 1 && (await other(a)).suit === 'bastion', 12000), 'key 2 calls the Bastion, seen on both screens');
+  check(await until(async () => (await mine(b)).suitT === 1 && (await other(a)).suit === 'bastion', 12000), `key 2 calls the Bastion, seen on both screens ${await b.evaluate(() => JSON.stringify({ suit: exo.me.suit, dead: exo.me.dead, charge: Math.round(exo.me.charge), at: exo.me.pos.toArray().map(Math.round), says: document.querySelector('#toast').textContent }))}`);
   await a.evaluate(() => (exo.me.charge = 0));
   const before = await mine(a);
   await wait(2000);
