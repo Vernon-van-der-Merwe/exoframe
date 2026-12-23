@@ -227,10 +227,14 @@ let count = 0;
 function home(x0: number, x1: number, z0: number, z1: number, y: number, o: { open?: boolean; levels?: number; top?: 'solar' | 'meadow' | 'plain'; back?: boolean } = {}) {
   const { open = false, levels = 2, top = 'plain', back = false } = o, i = count++;
   const [cx, cz, w, d] = [(x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0], h = levels * 2.9 + 0.6, rise = d * 0.34;
+  // Over a cellar the walls are thicker, and lie so that a bot beside one always has a spot of its own on their one metre grid.
+  // Without that it takes the cellar below for the nearest place to stand
+  const t = y ? 0.7 : 0.4;
   if (open) {
-    p.room(x0, x1, z0, z1, y, y + 3.2, { s: [[cx + w * 0.22, 1.8, 2.8], [cx - w * 0.24, 1.6, 1.5, 1]], n: [[cx - w * 0.22, 1.8, 2.8], [cx + w * 0.24, 1.6, 1.5, 1]], e: [[cz, 1.6, 1.5, 1]], w: [[cz, 1.6, 1.5, 1]] }, PLASTER, 0, 0.4);
+    p.room(x0, x1, z0, z1, y, y + 3.2, { s: [[cx + w * 0.22, 1.8, 2.8], [cx - w * 0.24, 1.6, 1.5, 1]], n: [[cx - w * 0.22, 1.8, 2.8], [cx + w * 0.24, 1.6, 1.5, 1]], e: [[cz, 1.6, 1.5, 1]], w: [[cz, 1.6, 1.5, 1]] }, PLASTER, 0, t);
     p.block(x0, x1, z0, z1, y + 3.2, y + h, PLASTER);
-    p.block(cx - 0.9, cx + 0.9, cz - 0.4, cz + 0.4, y, y + 3.2, DRAWER);
+    const deep = y && cz % 1 ? 0.9 : 0.4, wide = y && !(cx % 1) ? 1.4 : 0.9;
+    p.block(cx - wide, cx + wide, cz - deep, cz + deep, y, y + 3.2, DRAWER);
   } else p.block(x0, x1, z0, z1, y, y + h, PLASTER);
   p.block(x0 - 0.7, x1 + 0.7, z0 - 0.9, z1 + 0.9, y + h, y + h + 0.35, NONE);
   for (const [q, up] of [[0.72, 0.62], [0.48, 0.9], [0.24, 1.08]]) p.block(x0 - 0.7, x1 + 0.7, cz - (d / 2 + 1) * q, cz + (d / 2 + 1) * q, y + h + 0.35, Math.round((y + h + 0.2 + rise * up) * 10) / 10, NONE);
@@ -256,11 +260,11 @@ function home(x0: number, x1: number, z0: number, z1: number, y: number, o: { op
 }
 home(27, 35, 6.6, 12.6, MID, { top: 'solar', back: true });
 home(20, 26.4, -13, -7.4, MID, { levels: 1, top: 'meadow' });
-home(55, 63, 4, 10, LOW, { open: true, top: 'solar', back: true });
+home(54.8, 63.2, 3.8, 10.2, LOW, { open: true, top: 'solar', back: true });
 home(61, 69, -13, -7, LOW);
-home(-28.6, -20.8, 21, 27, SHELF, { top: 'solar' });
-home(-15.8, -8.8, 20.4, 26, SHELF, { open: true, levels: 1, top: 'meadow' });
-home(32.4, 40.4, 20.4, 26.6, STEP, { open: true });
+home(-28.2, -20.8, 20.8, 27.2, SHELF, { top: 'solar' });
+home(-16.2, -8.8, 19.8, 26.2, SHELF, { open: true, levels: 1, top: 'meadow' });
+home(32.8, 40.2, 19.8, 27.2, STEP, { open: true });
 home(-52.4, -45.4, 23, 29, STEP, { top: 'meadow' });
 home(19, 27.6, 52, 58.4, 0, { open: true, top: 'solar' });
 home(47, 55, 34, 40, 0, { open: true, levels: 1, top: 'meadow' });
@@ -419,7 +423,7 @@ export const highbloom: MapDef = {
     ...both([
       [-14, TOP, 3], [9, TOP, 12], [0, SHELF, 9], [0, SHELF, 24], [-19, SHELF, 24], [31, MID, 0], [38, MID, 0], [47, LOW, -5], [58, LOW, 0], [59, 0, -2], [48, 0, 4], [48, 0, -6],
       [-27, 0, 25], [-19, 0, 25], [-4, 0, 25], [5, 0, 25], [21, 0, 25], [34, 0, 25], [28, STEP, 24], [-40, STEP, 23], [-39, 17, 48], [9, 10, 50],
-      [23, 0, 56.6], [51, 0, 38.4], [-60, 0, 42.6], [60, 0, 59], [-8, 0, 53.2], [-18, 0, 59], [-14, SHELF, 22], [59, LOW, 5.4], [36, STEP, 22],
+      [23, 0, 56.6], [51, 0, 38.4], [-60, 0, 42.6], [62, 0, 59], [-8, 0, 53.2], [-18, 0, 59], [-14, SHELF, 22], [56, LOW, 5], [34, STEP, 22],
       [30, 0, 46], [44, 0, 37], [-40, 0, 38.4], [-2, 0, 46], [60, 0, 48], [-60, 0, 62], [64, 0, 20], [-58, 0, 20], [4, 0, 34], [28, 0, 67], [-32, 0, 68],
     ]),
   ],
