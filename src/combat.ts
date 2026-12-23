@@ -368,7 +368,7 @@ export function applyDamage(harm: Harm, from: string) {
 /** Someone's armour ran out. Whoever did it earns a good part of a suit. */
 export function onBroke(by: string, victim: string, suit: SuitId) {
   if (by === victim) return;
-  feed(`${nameOf(by)} ▸ ${nameOf(victim)}'s ${SUITS[suit].name}`);
+  feed(`${nameOf(by)} ▸ ${nameOf(victim)}'s ${SUITS[suit].name}`, by, victim);
   if (hosting()) bots.broke(by);
   if (by !== me.id) return;
   reward(me, 'broke');
@@ -393,7 +393,7 @@ export function die(from: string) {
 
 export function onKill(killer: string, victim: string) {
   killed(killer, victim);
-  feed(killer === victim ? `${nameOf(victim)} blew themselves up` : `${nameOf(killer)} ▸ ${nameOf(victim)}`);
+  feed(killer === victim ? `${nameOf(victim)} blew themselves up` : `${nameOf(killer)} ▸ ${nameOf(victim)}`, killer, victim);
   if (killer !== victim && hosting()) bots.credit(killer);
   if (killer === me.id && victim !== me.id) {
     me.kills++;

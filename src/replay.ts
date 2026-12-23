@@ -14,6 +14,7 @@ import { CLOSES, Fx } from './fx.ts';
 import { makeGun, type Gun } from './gun.ts';
 import { makeVisor, muzzleOf, otherHands, plateOf, poseHands, seamOf, spentOf, throwHand, type Visor } from './hands.ts';
 import { span } from './hud.ts';
+import { icon, iconFor } from './icons.ts';
 import { keyFor, keyName } from './input.ts';
 import { buttonFor } from './gamepad.ts';
 import { buildAvatar, disposeAvatar, fitShield, makeField, makeShield, setGhost, showShield } from './models.ts';
@@ -278,7 +279,15 @@ function begin(from: Tape, kill: Kill, final: boolean) {
   el.replayLabel.textContent = final ? 'Winning kill' : own ? 'That one was on you' : 'Killed by';
   el.replayName.textContent = final ? `${name(m.killer)} ▸ ${name(m.victim)}` : name(m.killer);
   el.replayName.style.color = '#' + (own ? YOU : tint).toString(16).padStart(6, '0');
-  el.replayWhat.textContent = own ? m.weapon : [SUITS[killer.suit].id === 'marine' ? 'On foot' : SUITS[killer.suit].name, m.weapon].filter(Boolean).join(' · ');
+  // The same icons as in the fight: what they wore before the name, what they used beside it
+  const worn = icon(killer.suit);
+  if (killer.suit !== 'marine') worn.style.color = '#' + SUITS[killer.suit].color.toString(16).padStart(6, '0');
+  el.replayName.prepend(worn);
+  const used = iconFor(m.weapon === SLUG.name ? SUITS.wraith.secondary.name : m.weapon);
+  el.replayWhat.replaceChildren(
+    ...(used ? [icon(used)] : []),
+    span(own ? m.weapon : [killer.suit === 'marine' ? 'On foot' : SUITS[killer.suit].name, m.weapon].filter(Boolean).join(' · ')),
+  );
   el.replayLeft.replaceChildren();
   if (!own && killer.hp >= 0) {
     const bar = (cls: string, part: number, text: string) => {

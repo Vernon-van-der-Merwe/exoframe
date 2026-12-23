@@ -75,6 +75,8 @@ const load = (p) =>
 const start = async () => {
   const p = await open();
   p.setDefaultTimeout(8000);
+  // Loading the game is not what is tested, and takes long on a busy computer
+  p.setDefaultNavigationTimeout(30000);
   await p.addInitScript(watcher);
   return p;
 };

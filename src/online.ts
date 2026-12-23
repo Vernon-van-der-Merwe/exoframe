@@ -12,6 +12,7 @@
  */
 import { ROOMS } from './address.ts';
 import { BUILD } from './install.ts';
+import { findNotes, leaveNote } from './notes.ts';
 
 type Kind = 'say' | 'mine' | 'room' | 'link' | 'pass' | 'by';
 type Item = [kind: Kind, count: number, name: string, value: unknown, at?: number];
@@ -41,13 +42,14 @@ const STEP = 90;
 const SPARE = 80;
 
 const word = (n: number, letters = 'abcdefghijklmnopqrstuvwxyz0123456789') => Array.from(crypto.getRandomValues(new Uint32Array(n)), (r) => letters[r % letters.length]).join('');
-/** This page, to the others, and the proof to the server that it is this page. Neither outlives it. */
-export const myId = word(12);
-const key = word(24);
+/** This page, to the others, and the proof to the server that it is this page. Whoever comes back to a room gets their old ones again, see `comeBack`. */
+export let myId = word(12);
+let key = word(24);
 
 let room = '';
 let host = '';
-let count = 0;
+/** Starts with the time, so that someone who comes back counts on above where they stopped. */
+let count = Date.now();
 const people = new Map<string, Person>();
 /** Everyone's id in the order they came, this page's too. The first one hosts when the server cannot say. */
 let order: string[] = [];
@@ -319,11 +321,15 @@ function flush() {
   if (outbox.length) sendBy(now + HURRY);
 }
 
-function dial(fresh: boolean) {
+function address(id: string, key: string, fresh: boolean) {
   const base = import.meta.env.DEV ? `http://${location.hostname}:8787` : ROOMS;
+  return `${base.replace(/^http/, 'ws')}/room/${room}?id=${id}&key=${key}&build=${BUILD}${fresh ? '&new' : ''}`;
+}
+
+function dial(fresh: boolean) {
   heardServer = performance.now();
   lostAt ||= heardServer;
-  const s = (ws = new WebSocket(`${base.replace(/^http/, 'ws')}/room/${room}?id=${myId}&key=${key}&build=${BUILD}${fresh ? '&new' : ''}`));
+  const s = (ws = new WebSocket(address(myId, key, fresh)));
   s.onmessage = (e) => ws === s && hear(JSON.parse(e.data));
   s.onclose = (e) => ws === s && cut(e.code === REFUSED ? e.reason : '');
 }
@@ -479,6 +485,54 @@ function tick() {
   if (lostAt && (refusal ? !people.size : now - lostAt > GIVE_UP && ![...people.values()].some((p) => p.link?.up))) leave(refusal || 'timeout');
 }
 
+// ---- coming back
+
+/** Who this browser last was in a room. Their score and the rounds they won are kept under that id. */
+const SELF = 'exoframe-self';
+
+/** Whom this page has claimed to be, and what gives that up. */
+let claimed = '';
+let letGo = () => {};
+/** Makes this the only page that is `id`. False when another tab still is. However a page ends, also in a crash, the browser frees its lock. */
+async function claim(id: string) {
+  // The page before this one can take a moment to go
+  for (let i = 0; i < 4 && claimed !== id && navigator.locks; i++) {
+    if (i) await new Promise((r) => setTimeout(r, 100));
+    await new Promise<void>((asked) => {
+      const answer = (lock: Lock | null) => {
+        asked();
+        if (!lock) return;
+        claimed = id;
+        return new Promise<void>((done) => (letGo = () => ((claimed = ''), done())));
+      };
+      navigator.locks.request(`exoframe ${id}`, { ifAvailable: true }, answer).catch(() => asked());
+    });
+  }
+  return claimed === id;
+}
+
+/**
+ * After a crash the server and the others wait up to 14 seconds for this page's old self. This says goodbye for it, which
+ * only works with its key. If it is not there any more, nobody hears of this. False when the id is someone else's now.
+ */
+const farewell = (id: string, key: string) =>
+  new Promise<boolean>((done) => {
+    const s = new WebSocket(address(id, key, true));
+    const late = setTimeout(() => (s.close(), done(true)), 3000);
+    s.onmessage = () => s.close(1000);
+    s.onclose = (e) => (clearTimeout(late), done(e.reason !== 'denied'));
+  });
+
+/** Someone who was in this room before goes on as who they were. */
+async function comeBack() {
+  for (const { room: where, id, key: proof } of findNotes<{ room: string; id: string; key: string }>(SELF)) {
+    if (where !== room || typeof id !== 'string' || typeof proof !== 'string') continue;
+    if (!(await claim(id))) continue;
+    if (await farewell(id, proof)) return void ([myId, key] = [id, proof]);
+    letGo();
+  }
+}
+
 // ---- what the game uses
 
 /** For a hidden page, whose own timers may come once a minute: does what is due. */
@@ -498,6 +552,10 @@ export function pulse() {
 export async function joinRoom(code: string | undefined, onJoin: (p: Person) => void, onGone: (why: string) => void) {
   joined = onJoin;
   gone = onGone;
+  if (code) {
+    room = code;
+    await comeBack();
+  }
   for (;;) {
     // No vowels, so no words, and nothing that looks like something else
     order = [];
@@ -523,6 +581,8 @@ export async function joinRoom(code: string | undefined, onJoin: (p: Person) => 
       entering = undefined;
     }
   }
+  claim(myId);
+  leaveNote(SELF, { room, id: myId, key });
   for (const p of people.values()) joined(p);
   timer = window.setInterval(tick, 500);
   return room;
@@ -551,9 +611,8 @@ export function restHost() {
   if (isHost() && online()) ws!.send('{"rest":true}');
 }
 
-/** The room's code, and whether someone is in it. */
+/** The room's code. */
 export const roomNow = () => room;
-export const isHere = (id: string) => people.has(id);
 
 /** A value of the room, set by the host, or by this page a moment ago. */
 export const getState = (name: string) => shared.get(name)?.value;
@@ -591,7 +650,7 @@ function send(item: Item, fast: boolean) {
 }
 
 // Closing the page is a goodbye. Without it the others would see a statue for some seconds
-addEventListener('pagehide', () => ws?.close(1000));
+addEventListener('pagehide', () => (ws?.close(1000), letGo()));
 // Back from the browser's memory, long after that goodbye
 addEventListener('pageshow', (e) => e.persisted && room && location.reload());
 // A phone that wakes up, or changes from wifi to mobile data

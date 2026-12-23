@@ -37,6 +37,20 @@ test('everyone learns who is there, who comes, who leaves and who hosts then', (
   assert.deepEqual(b.mail.at(-1), { out: ANN, host: BEN, left: true });
 });
 
+test('someone back after a crash can say goodbye for their old self, and nobody else can', () => {
+  const { come } = setUp();
+  come(ANN);
+  const b = come(BEN);
+  const before = b.mail.length;
+  // The key is what counts, and with no old self there nobody hears of it
+  assert.equal(come(ANN, { key: 'someone_else', fresh: true }).closed, 'denied');
+  assert.equal(come(CAT, { fresh: true }).closed, 'taken');
+  assert.equal(b.mail.length, before);
+  come(ANN, { fresh: true }).visit!.lost(true);
+  assert.deepEqual(b.mail.slice(before), [{ in: ANN }, { out: ANN, host: BEN, left: true }]);
+  assert.deepEqual(come(ANN).mail[0].people, [BEN, ANN]);
+});
+
 test('messages go only to those named', () => {
   const { come } = setUp();
   const [a, b, c] = [come(ANN), come(BEN), come(CAT)];
