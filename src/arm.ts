@@ -19,8 +19,11 @@ const HIDDEN = { in: 0.08, out: 0.4 };
 const PARTS = [[0, 0.8], [-0.7, 0.5], [0, 0.5], [0.7, 0.5], [0, 0.2]];
 /** Places for the shoulder to try, from out to the side (0) to straight up (1). */
 const LIFTS = [0, 0.33, 0.66, 1];
-/** It leaves the usual place when that leaves less than this share of the way back, for one with this many metres more. */
-const CRAMPED = { share: 0.45, gain: 0.8 };
+/**
+ * It leaves the usual place when that leaves less than these shares of the way back, or of the way out, where the suit
+ * would get in front of the aim. It goes to one with this many metres more behind it.
+ */
+const CRAMPED = { share: 0.45, out: 0.65, gain: 0.8 };
 /**
  * Seconds the usual place has to be free again before the shoulder comes down, and how fast it swings. Slow, because all
  * of this moves the crosshair a little: along a row of walls it stays up instead of coming down between them.
@@ -114,7 +117,7 @@ export function moveArm(arm: Arm, who: Rider, pivot: THREE.Vector3, right: THREE
   const view = (lift: number) => {
     toShoulder(right, side, up, lift);
     const r = reach(pivot, out, behind, wide, back);
-    return r.side < wide * 0.5 && lift ? 0 : Math.min(r.back, sight(who, pivot, right, r));
+    return r.side < wide * CRAMPED.out ? 0 : Math.min(r.back, sight(who, pivot, right, r));
   };
   const usual = view(0);
   const enough = back * CRAMPED.share;
