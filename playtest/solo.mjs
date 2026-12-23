@@ -20,7 +20,7 @@ try {
   await p.mouse.down();
   console.log('fps', await fps(p));
   await shot('on-foot');
-  const suits = await p.locator('#cards .card').count();
+  const suits = (await p.isVisible('#cards')) ? await p.locator('#cards .card').count() : 0;
   for (let i = 1; i <= suits; i++) {
     await p.evaluate(() => Object.assign(exo.me, { charge: 100, hp: 100, protT: 0 }));
     for (let t = 0; t < 20 && (await state(p)).dead; t++) await wait(200);
@@ -41,6 +41,10 @@ try {
     await p.keyboard.down('KeyX');
     await wait(900);
     await p.keyboard.up('KeyX');
+  }
+  for (let i = 0; !suits && i < 6; i++) {
+    await wait(2500);
+    await shot('fight');
   }
   await wait(4000);
   console.log('later   ', JSON.stringify(await state(p)));

@@ -8,9 +8,11 @@ import { boxes, current, loadMap, rayBox, rayWorld } from '../src/world.ts';
 const [map = 'highbloom', count = '6000'] = process.argv.slice(2);
 loadMap(map);
 const b = new Build();
+// Leaves out little things, so that what is left without a shadow is flat things: the walls themselves
+b.sparse = true;
 current.built.draw(b);
 // Only what is a surface: leaves on cards and little things on walls do not count
-const tris = b.parts.solid.filter(Boolean).flatMap(({ pos, idx }) => {
+const tris = [...b.parts.solid, ...b.parts.small].filter(Boolean).flatMap(({ pos, idx }) => {
   const out = [];
   for (let i = 0; i < idx.length; i += 3) out.push([idx[i] * 3, idx[i + 1] * 3, idx[i + 2] * 3].flatMap((k) => [pos[k], pos[k + 1], pos[k + 2]]));
   return out;

@@ -13,7 +13,7 @@ for (const step of steps.length ? steps : ['0', '2', 'p2', 'p5']) {
     await p.addInitScript((tier) => (localStorage.exoframe = JSON.stringify({ graphics: 'auto', tier: tier + 1 })), tier);
     await p.goto(`${site.url}?dev&offline`);
     await ready(p);
-    for (const map of maps.length ? maps : ['tower', 'kiln', 'highbloom']) {
+    for (const map of maps.length ? maps : ['tower', 'kiln', 'highbloom', 'seedhall']) {
       const from = Date.now();
       await p.selectOption('#map', map);
       const switched = Date.now() - from;

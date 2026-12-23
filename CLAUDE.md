@@ -30,7 +30,7 @@ Browser arena shooter: fight on foot, earn a mech suit, lose it, keep fighting. 
 | `src/fighters.ts` | Other players, bots and drones as drawn here |
 | `src/tape.ts`, `src/replay.ts` | The last 8 seconds of the fight on record, and finding a kill in them, pure; kill cams drawn from that with stand-ins |
 | `src/bots.ts`, `src/nav.ts` | Bot brains; walkable grid built from the loaded map, and which way someone who starts looks |
-| `src/world.ts`, `src/maps/` | Collision, spawns and launch pad flights; one file per map, registered in `maps/index.ts` |
+| `src/world.ts`, `src/maps/` | Collision, spawns and launch pad flights; one file per map, registered in `maps/index.ts`. `onFoot` on a map means no suits there |
 | `src/pads.ts` | Launch pads as seen and heard |
 | `src/arena.ts`, `src/bake.ts`, `src/sky.ts`, `src/textures.ts` | Draws any map from its data: surfaces and strips, baked light, sky and skyline, textures |
 | `src/parts/` | Things the mountain towns share. `build.ts` puts shapes into a few big meshes, `town.ts` has houses, stairs, rails, solar panels, beds and machines, `height.ts` rough ground, `skin.ts` draws a map's own boxes by colour, so that what one sees is what stops one: pure, so map files may use them. `surface.ts` paints every pattern once on the graphics card and shades corners, `land.ts` does mountains and sky, `place.ts` turns a map with `built` into an arena: page only |
@@ -56,6 +56,7 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - By touch and with a controller, work out what is held afresh from what is down now, so nothing can stay stuck.
 - Every weapon has two damage numbers, `damage` for people and `vsSuit` for armour. `head` on a weapon is what a hit to the head of someone on foot counts for. The shooter works out all of it (`Harm`); the one who is hit applies the one that fits, with `soak()`.
 - The position packet only grows at its end. After the armour share come how far a reload is (0 to 1) and which gun is in hand on foot.
+- In an arena with `onFoot` nobody can call a suit, bots included, and the core gives up to 150 health instead of charge. Everyone in a room knows the arena, so nothing else is sent. Charge only grows through `charge()` and `reward()` in `rules.ts`, which know this; a text, tip or button about suits has to ask `current.onFoot`.
 - Two clients must agree: anything others need to see goes through `net.ts` or the position packet in `sync()`.
 - A replay shows what is on the tape: something new that others can see happen needs a `note()` where it happens and a line in `happen()` in `replay.ts`.
 - Players send straight to each other and use the room server only where that is not possible: it counts every message, and it is far away. `setState` is for the host's values, `setMine` for a player's own. Both reach late joiners, so nothing needs repeating.
@@ -96,6 +97,8 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `node playtest/lag.mjs [url]` measures how far the picture trails the mouse at growing loads
 - `node playtest/balance.mjs [runs] [bots] [difficulty] [map] [short|line] [number=value ...]` compares suits and guns over many bot matches and shows how a match flows; `PIERCER.vsSuit=80` and the like try a number without editing files. A suit should kill 1.5 to 2 times as fast as someone on foot, with 2 and with 5 bots on every map. Two runs of 32 matches can differ by 0.15 with 5 bots and by 0.3 with 2
 - `node playtest/ground.mjs [runs] [bots] [hold] [map ...]` shows whether holding the middle or high ground wins; with `hold` one bot never leaves the middle
+- `node playtest/onfoot.mjs [runs] [bots] [map ...]` lets bots fight without suits on any arena, to compare one made for people on foot with the others: how fast it goes, how often they meet, and kills by height
+- `node playtest/foot.mjs [solo|touch|room] [folder]` checks the arena without suits on screen: calling, core, texts and buttons, changing to an arena with suits and back, a guest in a suit, someone who joins late, and the next host
 - `node playtest/duels.mjs [fights] [difficulty] [map] [number=value ...]` lets every suit fight every other and someone on foot, one against one. Over all others, each suit should win 40 to 60%
 - `node playtest/firstgame.mjs [folder] [touch]` plays the first minutes of someone new and checks the tips
 - `node playtest/models.mjs <folder> [motions] [options]` takes picture strips of every character in every motion; `models.mjs measure` prints foot sliding and cost
