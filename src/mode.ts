@@ -24,4 +24,15 @@ export const mode: { on?: Mode } = {};
 
 /** Names the room value that says a room plays another mode, and gets that mode going. */
 export const HEIST = 'heist';
-export const startHeist = async () => (mode.on ??= (await import('./heist/play.ts')).start());
+let coming: Promise<Mode> | undefined;
+/** Once, however often it is asked for while it loads. */
+export const startHeist = () =>
+  (coming ??= import('./heist/play.ts').then(
+    (m) => (mode.on = m.start()),
+    (e) => {
+      coming = undefined;
+      throw e;
+    },
+  ));
+/** The invite link says so too, for whoever comes when nobody is in the room to tell, or before the host has told. */
+export const invited = location.hash.endsWith(`&${HEIST}`);

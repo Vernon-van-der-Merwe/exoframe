@@ -1,5 +1,5 @@
 /** The part of the setup screen that belongs to this mode: which side to start on and how good the bots are. */
-import { S } from '../state.ts';
+import { S, me } from '../state.ts';
 import { BOTS } from './numbers.ts';
 import { room } from './room.ts';
 
@@ -33,5 +33,7 @@ export function drawSetup() {
   side.disabled = teams.disabled = level.disabled = !mine;
   if (document.activeElement !== level) level.value = String(picked.level);
   if (document.activeElement !== teams) teams.value = picked.together ? '1' : '';
-  return S.online ? 'Two spies against two guards. Bots take the empty places, and four can play.' : 'You and a bot against two bots. Sides swap after every round.';
+  if (!S.online) return 'You and a bot against two bots. Sides swap after every round.';
+  if (me.deployed) return mine ? 'You are the host. Other teams start a new match after this round.' : `${room.picks()} picks the teams and the bots.`;
+  return `Two spies against two guards. Four can play, and bots take the empty places. ${mine ? 'You are the host, so you pick.' : `${room.picks()} picks the teams and the bots.`}`;
 }

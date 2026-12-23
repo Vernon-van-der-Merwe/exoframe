@@ -113,13 +113,16 @@ export interface Person {
   id: string;
   name: string;
   color: number;
+  /** the seat they had when they left this room */
+  had?: number;
 }
 const BOT_NAMES = ['Moss', 'Fern', 'Basalt', 'Sorrel'];
 const BOT_COLORS = [0x8fd18a, 0x62c7c0, 0xd9a35a, 0xc98bd6];
 export const botSeat = (i: number) => newSeat(`bot${i}`, BOT_NAMES[i], true, BOT_COLORS[i]);
 /**
  * Gives everybody in the room a seat, in the order they came, and puts bots where nobody sits. Someone new takes over a bot
- * as it stands, also in the middle of a round. `together` puts friends in one team; otherwise they are split up.
+ * as it stands, also in the middle of a round, and whoever comes back gets their old seat if a bot has it. `together`
+ * puts friends in one team; otherwise they are split up.
  */
 export function seat(seats: Seat[], people: Person[], together: boolean): Seat[] {
   const next = seats.map((s, i) => {
@@ -132,7 +135,8 @@ export function seat(seats: Seat[], people: Person[], together: boolean): Seat[]
     const free = next.map((s, i) => (s.bot ? i : -1)).filter((i) => i >= 0);
     if (!free.length) break;
     const mates = (i: number) => next.filter((s, k) => !s.bot && teamOf(k) === teamOf(i)).length;
-    const i = free.sort((a, b) => (together ? mates(b) - mates(a) : mates(a) - mates(b)) || a - b)[0];
+    const idle = (i: number) => Number(next[i].out || next[i].back !== null);
+    const i = free.includes(p.had!) ? p.had! : free.sort((a, b) => (together ? mates(b) - mates(a) : mates(a) - mates(b)) || idle(a) - idle(b) || a - b)[0];
     next[i] = { ...next[i], id: p.id, name: p.name, color: p.color, bot: false };
   }
   return next;

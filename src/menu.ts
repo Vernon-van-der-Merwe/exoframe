@@ -6,7 +6,7 @@ import { el } from './dom.ts';
 import { span } from './hud.ts';
 import { ACTIONS, keyFor, keyName, rebind, takeMouse } from './input.ts';
 import { COLORS, connect, connectSolo, joinedAt, roster, setWho, share } from './net.ts';
-import { hosting } from './session.ts';
+import { hosting, rightMode } from './session.ts';
 import { respawn } from './combat.ts';
 import { current } from './world.ts';
 import { applyQuality, camera, noCard, scene } from './scene.ts';
@@ -18,7 +18,7 @@ import { dotEdge, icon } from './icons.ts';
 import { BUILD, install, newest, offer, outdated } from './install.ts';
 import { startPlay } from './touch.ts';
 import { buttonFor, drawPad } from './gamepad.ts';
-import { mode, startHeist } from './mode.ts';
+import { HEIST, mode, startHeist } from './mode.ts';
 
 type Screen = 'main' | 'friends' | 'busy' | 'setup' | 'settings' | 'help' | 'pause';
 
@@ -125,6 +125,7 @@ async function openRoom(code?: string, attempt = 1) {
     // Everyone in a room should have the same version
     if (await outdated()) return leaveTo(code ?? 'new');
     roomCode = await connect(code, thrownOut);
+    await rightMode();
     show('main', 'setup');
     // On a phone that would put the keyboard over the room
     if (!settings.name && !S.touch && !S.gamepad) el.name.select();
@@ -251,7 +252,7 @@ document.addEventListener('visibilitychange', () => !document.hidden && renew())
 // An invite link pasted into the address bar of an open game only changes the part after #
 addEventListener('hashchange', () => {
   const code = location.hash.includes('r=R') ? readCode(location.hash) : '';
-  if (code && code !== roomCode && !trail.includes('busy')) leaveTo(code);
+  if (code && code !== roomCode && !trail.includes('busy')) location.hash.endsWith(HEIST) ? location.reload() : leaveTo(code);
 });
 
 // ---- what each screen says
@@ -291,8 +292,8 @@ function refresh() {
 
 function drawSetup() {
   el.heistRoom.hidden = !mode.on || S.session;
-  el.setupTitle.textContent = mode.on && !S.online && !me.deployed ? mode.on.title : me.deployed ? 'Match setup' : S.online ? `Room ${roomCode}` : 'Play solo';
-  el.go.textContent = me.deployed ? 'Resume' : S.online ? 'Enter the arena' : 'Start';
+  el.setupTitle.textContent = mode.on && !S.online && !me.deployed ? mode.on.title : me.deployed ? 'Match setup' : S.online ? `${mode.on ? `${mode.on.title} · ` : 'Room '}${roomCode}` : 'Play solo';
+  el.go.textContent = me.deployed ? 'Resume' : S.online ? (mode.on ? 'Go in' : 'Enter the arena') : 'Start';
   el.setupBack.textContent = S.online && !me.deployed ? 'Leave room' : 'Back';
   el.who.hidden = !S.online || me.deployed;
   el.people.hidden = !S.online;
@@ -324,7 +325,7 @@ function drawSetup() {
     ...people.map((p) => {
       const dot = row('i');
       dot.style.background = hex(p.mine ? me.color : p.color);
-      const tags = [p.mine && 'you', p.host && 'host', p.deployed ? 'in the arena' : 'getting ready'].filter(Boolean).join(' · ');
+      const tags = [p.mine && 'you', p.host && 'host', p.deployed ? (mode.on ? 'playing' : 'in the arena') : 'getting ready'].filter(Boolean).join(' · ');
       return row('li', dot, span(p.name), row('small', tags));
     }),
   );
