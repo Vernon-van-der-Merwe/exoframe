@@ -407,8 +407,8 @@ export function onKill(killer: string, victim: string) {
 export function respawn() {
   const enemies = [...remotes.values()].filter((r) => r.seen && !r.dead).map((r) => r.pos);
   const spot = pickSpawn(enemies);
-  const [x, z] = spot;
-  me.pos.set(x, 0, z);
+  const [x, z, y = 0] = spot;
+  me.pos.set(x, y, z);
   me.vel.set(0, 0, 0);
   settle(me);
   rearm(me);

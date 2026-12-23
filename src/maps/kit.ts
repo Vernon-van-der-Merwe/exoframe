@@ -13,6 +13,8 @@ export interface Box {
 }
 
 export type Spot = [x: number, y: number, z: number];
+/** Where people start: on the floor, or at a height of their own. */
+export type Start = [x: number, z: number, y?: number];
 
 /** An opening in a wall: its middle along the wall, width, height, and how far the sill is above the wall's foot. */
 export type Gap = [mid: number, width: number, height: number, sill?: number];
@@ -35,8 +37,8 @@ export interface MapDef {
   /** nobody can fly above this */
   ceiling: number;
   boxes: Box[];
-  /** x, z on the floor; at least 8, spread out */
-  spawns: [number, number][];
+  /** at least 8, spread out */
+  spawns: Start[];
   /** launch pads, for getting about on foot */
   pads: Pad[];
   /** where bots wander, as standable spots */

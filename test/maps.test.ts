@@ -5,7 +5,8 @@ import { MAPS } from '../src/maps/index.ts';
 import { Bots } from '../src/bots.ts';
 import { lookFrom, mechFits, mechOutside, openAhead } from '../src/nav.ts';
 import { CALLABLE, SIZES, type Size } from '../src/suits.ts';
-import { boxes, current, GRAVITY, launch, loadMap, moveAndCollide, pickSpawn, rayBox, rayWorld, roomAt, PAD, padAt, STEP_UP } from '../src/world.ts';
+import { boxes, current, GRAVITY, launch, loadMap, moveAndCollide, over, pickSpawn, rayBox, rayWorld, roomAt, PAD, padAt, STEP_UP } from '../src/world.ts';
+import { rayRound } from '../src/round.ts';
 
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
@@ -19,7 +20,7 @@ function standing(size: Size) {
   const near = Array.from({ length: w * w }, () => [] as typeof boxes);
   for (const b of boxes)
     for (let i = Math.max(-n, Math.ceil((b.min.x - r) / cell)); i <= n && i * cell < b.max.x + r; i++)
-      for (let k = Math.max(-n, Math.ceil((b.min.z - r) / cell)); k <= n && k * cell < b.max.z + r; k++) near[(k + n) * w + i + n].push(b);
+      for (let k = Math.max(-n, Math.ceil((b.min.z - r) / cell)); k <= n && k * cell < b.max.z + r; k++) if (!b.round || over(b, i * cell, k * cell, r)) near[(k + n) * w + i + n].push(b);
   const clear = (c: number, low: number, high: number) => !near[c].some((b) => high + size.height > b.min.y + 0.001 && low + 0.001 < b.max.y);
   const levels = near.map((list, c) => [...new Set([0, ...list.map((b) => b.max.y)])].filter((y) => y < current.ceiling && clear(c, y, y)));
   return { n, w, clear, levels };
@@ -35,9 +36,10 @@ function trapped(size = SIZES.marine) {
   const hop = mech ? 12 : 0.8;
   const { n, w, clear, levels } = standing(size);
   const free = levels.map((l) => l.map(() => false));
-  const start = current.spawns[0].map((s) => Math.round(s / cell) + n);
+  const [sx, sz, sy = 0] = current.spawns[0];
+  const start = (Math.round(sz / cell) + n) * w + Math.round(sx / cell) + n;
   const queue: [number, number][] = [];
-  if (!mech) queue.push([start[1] * w + start[0], 0]);
+  if (!mech) queue.push([start, levels[start].indexOf(sy)]);
   else levels.forEach((l, c) => l.forEach((y, k) => clear(c, y, current.ceiling) && queue.push([c, k])));
   for (const [c, l] of queue) free[c][l] = true;
   // Walks backwards from a spawn: marks every spot that can step, hop or drop to one already marked
@@ -95,9 +97,9 @@ for (const map of MAPS) test(`${map.name}: no mech gets stuck anywhere`, () => {
 
 for (const map of MAPS) test(`${map.name}: the inside of buildings is closed to every mech, and has two ways out for people`, () => {
   loadMap(map.id);
-  const inside = [...map.places, ...map.spawns.map(([x, z]): [number, number, number] => [x, 0, z])].filter((q) => !mechFits(v(...q)));
+  const inside = [...map.places, ...map.spawns.map(([x, z, y = 0]): [number, number, number] => [x, y, z])].filter((q) => !mechFits(v(...q)));
   assert.ok(inside.length >= 16, `only ${inside.length}`);
-  for (const q of map.core.spots) assert.equal(mechFits(v(...q)), map.id === 'tower', 'the core is in the open in Tower and indoors in Kiln');
+  for (const q of map.core.spots) assert.equal(mechFits(v(...q)), map.id !== 'kiln', 'the core is in the open in Tower and Millring, and indoors in Kiln');
   const { n, w, clear, levels } = standing(SIZES.marine);
   /** Where someone at this spot first gets outside, going no closer than 2 m to `shut`. */
   const out = (from: THREE.Vector3, shut?: THREE.Vector3) => {
@@ -135,8 +137,8 @@ function flyable({ half, height }: { half: number; height: number }, top: number
     const [x, z] = [at(c % w), at(Math.floor(c / w))];
     let y = 0;
     const gaps: [number, number][] = [];
-    const over = boxes.filter((b) => x + half > b.min.x && x - half < b.max.x && z + half > b.min.z && z - half < b.max.z).sort((p, q) => p.min.y - q.min.y);
-    for (const b of over) {
+    const above = boxes.filter((b) => over(b, x, z, half)).sort((p, q) => p.min.y - q.min.y);
+    for (const b of above) {
       if (b.min.y - height >= y) gaps.push([y, b.min.y - height]);
       y = Math.max(y, b.max.y);
     }
@@ -161,7 +163,7 @@ function flyable({ half, height }: { half: number; height: number }, top: number
 
 for (const map of MAPS) test(`${map.name}: not even the smallest mech can fly into a building`, () => {
   loadMap(map.id);
-  const inside = [...map.places, ...map.spawns.map(([x, z]): [number, number, number] => [x, 0, z])].filter((q) => !mechFits(v(...q)));
+  const inside = [...map.places, ...map.spawns.map(([x, z, y = 0]): [number, number, number] => [x, y, z])].filter((q) => !mechFits(v(...q)));
   const reach = flyable(SIZES.kestrel, map.ceiling, map.half);
   assert.ok(map.perches.every((q) => reach(q)), 'perches can be flown to');
   // The gallery in Tower's hangar is out of the Bastion's reach, but the hangar is meant for mechs
@@ -174,20 +176,21 @@ for (const map of MAPS) test(`${map.name}: solid all the way round, and nothing 
   loadMap(map.id);
   for (const b of boxes) {
     const size = b.max.clone().sub(b.min);
+    if (b.round) size.x = b.round.r1 - b.round.r0;
     assert.ok(Math.min(size.x, size.y, size.z) > 0.29, `a box at ${b.min.toArray()} is only ${size.toArray()}`);
   }
   // People and suits thrown at the walls from everywhere, faster than any of them can go and at the slowest frame rate
   for (let i = 0; i < 400; i++) {
     const size = [SIZES.marine, SIZES.kestrel, SIZES.bastion][i % 3];
-    const [x, z] = map.spawns[i % map.spawns.length];
-    const p = v(x, 0, z);
+    const [x, z, y = 0] = map.spawns[i % map.spawns.length];
+    const p = v(x, y, z);
     if (!roomAt(p, size)) p.copy(v(...map.places.filter((q) => mechFits(v(...q)))[i % 9]));
     const a = i * 2.4;
     const vel = v(0, 0, 0);
     for (let k = 0; k < 60; k++) {
       vel.set(Math.cos(a) * 52, k % 20 < 8 ? 20 : -40, Math.sin(a) * 52);
       moveAndCollide(p, vel, 1 / 30, size);
-      const inside = boxes.some((b) => p.x + size.half > b.min.x + 0.01 && p.x - size.half < b.max.x - 0.01 && p.z + size.half > b.min.z + 0.01 && p.z - size.half < b.max.z - 0.01 && p.y + size.height > b.min.y + 0.01 && p.y < b.max.y - 0.01);
+      const inside = boxes.some((b) => over(b, p.x, p.z, size.half - 0.01) && p.y + size.height > b.min.y + 0.01 && p.y < b.max.y - 0.01);
       assert.ok(!inside, `ended up inside a box at ${p.toArray()}`);
       assert.ok(Math.abs(p.x) < map.half && Math.abs(p.z) < map.half && p.y >= 0 && p.y <= map.ceiling);
     }
@@ -202,12 +205,12 @@ for (const map of MAPS) test(`${map.name}: nobody spawns in view of the core or 
     const far = d.length();
     return rayWorld(a, d.divideScalar(far)) >= far;
   };
-  for (const [x, z] of current.spawns) {
-    const eye = v(x, 1.62, z);
+  for (const [x, z, y = 0] of current.spawns) {
+    const eye = v(x, y + 1.62, z);
     for (let cx = -half; cx <= half; cx += 0.7)
       for (let cz = -half; cz <= half; cz += 0.7)
         for (const h of [0.3, 1, 1.7]) assert.ok(!sees(eye, v(cx, floor + h, cz)), `spawn ${x},${z} sees the core at ${cx},${cz}`);
-    for (const [ox, oz] of current.spawns) if (ox !== x || oz !== z) assert.ok(!sees(eye, v(ox, 1.6, oz)), `spawn ${x},${z} sees spawn ${ox},${oz}`);
+    for (const [ox, oz, oy = 0] of current.spawns) if (ox !== x || oz !== z) assert.ok(!sees(eye, v(ox, oy + 1.6, oz)), `spawn ${x},${z} sees spawn ${ox},${oz}`);
   }
 });
 
@@ -249,8 +252,11 @@ for (const map of MAPS) test(`${map.name}: shots hit the same thing as when ever
     // Some straight along an axis, where dividing by the direction gives infinity
     const d = i % 10 ? v(rnd(1), rnd(1), rnd(1)).normalize() : v(i % 20 ? 1 : 0, 0, i % 20 ? 0 : -1);
     let best = d.y < 0 ? -o.y / d.y : Infinity;
-    for (const b of boxes) best = Math.min(best, rayBox(o, d, b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z));
+    for (const b of boxes) best = Math.min(best, b.round ? rayRound(o, d, b.round, b.min.y, b.max.y, Infinity) : rayBox(o, d, b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z));
     const got = rayWorld(o, d);
+    // What lies outside the arena does not count
+    const out = v(0, 0, 0).copy(o).addScaledVector(d, Math.min(best, got, 1e4));
+    if (Math.max(Math.abs(out.x), Math.abs(out.z)) > map.half + 2) continue;
     assert.ok(best === got || Math.abs(best - got) < 1e-6, `${o.toArray()} -> ${d.toArray()}: ${got} is not ${best}`);
   }
 });
@@ -303,7 +309,7 @@ test('the air above the thin walls under the aqueduct is no shelter, and inside 
 test('people arriving together get different spawns', () => {
   for (const map of MAPS) {
     loadMap(map.id);
-    const enemies = [v(map.spawns[0][0], 0, map.spawns[0][1])];
+    const enemies = [v(map.spawns[0][0], map.spawns[0][2] ?? 0, map.spawns[0][1])];
     for (let i = 0; i < 20; i++) assert.equal(new Set([1, 2, 3].map(() => pickSpawn(enemies).join())).size, 3);
     for (let i = 0; i < 20; i++) assert.equal(new Set([1, 2, 3].map(() => pickSpawn([]).join())).size, 3);
   }
@@ -338,7 +344,7 @@ for (const map of MAPS) test(`${map.name}: flying bots reach every perch, most o
   let flights = 0;
   for (const perch of map.perches) {
     const goal = v(...perch);
-    assert.ok(boxes.some((b) => Math.abs(b.max.y - goal.y) < 0.01 && goal.x > b.min.x && goal.x < b.max.x && goal.z > b.min.z && goal.z < b.max.z), `${perch} is not on anything`);
+    assert.ok(boxes.some((b) => Math.abs(b.max.y - goal.y) < 0.01 && over(b, goal.x, goal.z)), `${perch} is not on anything`);
     const bots = new Bots({
       actors: () => [],
       ray: () => ({ t: 1 }),
@@ -346,13 +352,13 @@ for (const map of MAPS) test(`${map.name}: flying bots reach every perch, most o
     });
     bots.setCount(1);
     const [b] = bots.list;
-    const starts = map.places.filter((s) => s[1] === 0 && mechFits(v(...s)) && Math.hypot(s[0] - goal.x, s[2] - goal.z) < 60);
+    const starts = map.places.filter((s) => s[1] < goal.y && mechFits(v(...s)) && Math.hypot(s[0] - goal.x, s[2] - goal.z) < 60);
     let made = false;
-    for (const [x, , z] of starts) {
+    for (const [x, y, z] of starts) {
       if (made) break;
       flights++;
       Object.assign(b, { suit: 'kestrel', armor: 120, energy: 100, flight: 'down', flying: false, flyAt: 0, path: [], repathAt: 0, goalUntil: Infinity });
-      b.pos.set(x, 0, z);
+      b.pos.set(x, y, z);
       b.vel.set(0, 0, 0);
       b.goal.copy(goal);
       for (let i = 0; i < 60 * 16; i++) {

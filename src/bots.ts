@@ -361,8 +361,8 @@ export class Bots {
     this.toFoot(b);
     const others = this.world.actors().filter((a) => a.id !== b.id && !a.dead);
     const spot = pickSpawn(others.map((a) => a.pos));
-    const [x, z] = spot;
-    b.pos.set(x, 0, z);
+    const [x, z, y = 0] = spot;
+    b.pos.set(x, y, z);
     b.vel.set(0, 0, 0);
     b.yaw = lookFrom(spot);
     b.pitch = 0;

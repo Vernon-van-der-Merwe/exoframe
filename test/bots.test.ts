@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { findPath } from '../src/nav.ts';
 import { MAPS } from '../src/maps/index.ts';
-import { boxes, inCore, loadMap, PH, PR } from '../src/world.ts';
+import { inCore, loadMap, roomAt } from '../src/world.ts';
 import { simulate } from '../playtest/simulate.ts';
 import { addField, blast, FIELD, fields, heavyAt, pelletDir, tickFields } from '../src/rules.ts';
 import { PROJ, SUITS } from '../src/suits.ts';
@@ -21,10 +21,9 @@ for (const map of MAPS) test(`${map.name}: spawns are clear, and bots can walk f
   };
   const [middle, ...spots] = map.core.spots.map((s) => v(...s));
   for (const goal of [...spots, ...map.places.map((s) => v(...s))]) reach(middle, goal);
-  for (const [x, z] of map.spawns) {
-    const blocked = boxes.some((b) => x + PR > b.min.x && x - PR < b.max.x && z + PR > b.min.z && z - PR < b.max.z && b.min.y < PH);
-    assert.ok(!blocked, `spawn ${x},${z} is inside something`);
-    reach(v(x, 0, z), middle);
+  for (const [x, z, y = 0] of map.spawns) {
+    assert.ok(roomAt(v(x, y, z)), `spawn ${x},${z} is inside something`);
+    reach(v(x, y, z), middle);
   }
 });
 
@@ -60,6 +59,7 @@ test('heavy ground catches everyone but its owner, and runs out', () => {
 
 test('a lift charge throws people away from it, and other blasts do not push', () => {
   // In the open, away from walls that would stop it
+  loadMap('tower');
   const p = v(34, 0.05, -10);
   const at = (x: number) => v(p.x + x, 0, p.z);
   const hit = blast(3, p, at(2), false)!;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { MAPS } from './maps/index.ts';
-import type { MapDef, Pad } from './maps/kit.ts';
+import type { MapDef, Pad, Start } from './maps/kit.ts';
 import { beside, newRound, rayRound, type Round } from './round.ts';
 import { SIZES, type Size } from './suits.ts';
 
@@ -73,7 +73,7 @@ export const boxesNear = (p: THREE.Vector3) => around[cellAt(p.z) * cells + cell
 /** the last ray that tried each box, so one spanning several squares is only tried once */
 let rayed = new Uint32Array();
 let rays = 0;
-let taken: [number, number][] = [];
+let taken: Start[] = [];
 loadMap(MAPS[0].id);
 
 /** The power core: standing here alone on foot charges your suit quickly. */
@@ -89,11 +89,11 @@ const FRESH = [30, 46];
  * A random pick among the three best spawn points: out of every enemy's sight and a short run from the nearest one.
  * The last two handed out are skipped, so that people arriving together do not land on each other.
  */
-export function pickSpawn(enemies: THREE.Vector3[]): [number, number] {
+export function pickSpawn(enemies: THREE.Vector3[]): Start {
   const free = current.spawns.filter((s) => !taken.includes(s));
-  const cost = new Map<[number, number], number>();
+  const cost = new Map<Start, number>();
   for (const s of free) {
-    const eye = new THREE.Vector3(s[0], 1.6, s[1]);
+    const eye = new THREE.Vector3(s[0], (s[2] ?? 0) + 1.6, s[1]);
     let near = Infinity;
     let seen = 0;
     for (const e of enemies) {

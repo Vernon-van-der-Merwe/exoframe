@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { launch, over, PAD, boxes, current, rayWorld, type Box } from './world.ts';
+import type { Start } from './maps/kit.ts';
 import { SIZES, type Size, type SuitId } from './suits.ts';
 
 /**
@@ -232,8 +233,8 @@ function grid(size: Size, flies: boolean) {
     near = [];
 
     open = new Uint8Array(n);
-    const [sx, sz] = current.spawns[0];
-    const todo = flies ? sky : [at(Math.round(sx), 0, Math.round(sz))];
+    const [sx, sz, sy = 0] = current.spawns[0];
+    const todo = flies ? sky : [at(Math.round(sx), sy, Math.round(sz))];
     for (const i of todo) open[i] = 1;
     for (const i of todo) {
       for (let k = from[i]; k < from[i + 1]; k++) {
@@ -418,19 +419,19 @@ const mechs = grid(SIZES.bastion, true);
 /** Waypoints from one place to another. If the goal cannot be walked to, leads as close as possible. */
 export const findPath = (start: THREE.Vector3, end: THREE.Vector3, suit: SuitId = 'marine') => (suit === 'marine' ? feet : mechs).find(start, end);
 /** How far someone sees and can walk from here, looking this way: over what is knee high, and with a little room to each side. */
-export function openAhead([x, z]: readonly [number, number], yaw: number) {
+export function openAhead([x, z, foot = 0]: Readonly<Start>, yaw: number) {
   let far = Infinity;
   for (const y of [0.5, 1.6])
-    for (const off of [-0.25, -0.12, 0, 0.12, 0.25]) far = Math.min(far, rayWorld(new THREE.Vector3(x, y, z), new THREE.Vector3(-Math.sin(yaw + off), 0, -Math.cos(yaw + off))));
+    for (const off of [-0.25, -0.12, 0, 0.12, 0.25]) far = Math.min(far, rayWorld(new THREE.Vector3(x, foot + y, z), new THREE.Vector3(-Math.sin(yaw + off), 0, -Math.cos(yaw + off))));
   return far;
 }
 
 const looks = new WeakMap<object, number>();
 /** Which way to look when starting at this place: into the open, as near as can be to the way to the core. */
-export function lookFrom(spot: readonly [number, number]) {
+export function lookFrom(spot: Readonly<Start>) {
   let look = looks.get(spot);
   if (look !== undefined) return look;
-  const at = new THREE.Vector3(spot[0], 0, spot[1]);
+  const at = new THREE.Vector3(spot[0], spot[2] ?? 0, spot[1]);
   const way = feet.find(at, new THREE.Vector3(...current.core.spots[0]), true).find((p) => Math.hypot(p.x - at.x, p.z - at.z) > WALK) ?? new THREE.Vector3();
   const out = Math.atan2(at.x - way.x, at.z - way.z);
   let best = -Infinity;
