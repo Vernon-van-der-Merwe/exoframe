@@ -348,6 +348,11 @@ const STAGES: Record<string, Stage> = {
     around: [28.4, 17.4, 44.9],
     crew: [['bastion', 28.2, 15, 45.2, 195], ['kestrel', 28.8, 18.5, 42.1, 200, 'hover'], ['wraith', 30.4, 15, 45.2, 178], ['gyre', 25.2, 16.7, 43.9, 218, 'float']],
   },
+  highbloom: {
+    eye: [40.4, 18.9, 2.2],
+    around: [33, 20.6, -0.8],
+    crew: [['bastion', 33.4, 18, 0.4, 250], ['kestrel', 30.6, 21.6, -2.6, 255, 'hover'], ['wraith', 35.4, 18, -1.5, 240], ['gyre', 30.6, 19.6, 3, 262, 'float']],
+  },
 };
 /** The colour each one's lamps have. */
 const TRIM: Record<string, number> = { kestrel: 0xffd166, bastion: 0x3ddc84, wraith: 0xff5d73, gyre: 0xff8fd8 };

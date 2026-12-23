@@ -63,7 +63,11 @@ try {
   await p.evaluate(async () => {
     Object.assign(exo.me, { charge: 100, hp: 100, dead: false });
     const { current } = await import('/src/world.ts');
-    exo.me.pos.set(current.half * 0.4, 0, current.half * 0.42);
+    const { mechFits } = await import('/src/nav.ts');
+    // Somewhere in the open near there, since some arenas have a cellar in that place
+    const spot = new exo.me.pos.constructor(current.half * 0.4, 0, current.half * 0.42);
+    const open = current.places.filter((q) => q[1] === 0).map((q) => spot.clone().set(...q)).filter(mechFits).sort((a, b) => a.distanceTo(spot) - b.distanceTo(spot));
+    exo.me.pos.copy(open[0]);
     Object.assign(exo.me, { yaw: 0.8, pitch: -0.05, energy: 100, protT: 99 });
   });
   await p.keyboard.press('Digit1');

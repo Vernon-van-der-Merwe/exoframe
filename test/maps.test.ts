@@ -97,7 +97,7 @@ for (const map of MAPS) test(`${map.name}: the inside of buildings is closed to 
   loadMap(map.id);
   const inside = [...map.places, ...map.spawns.map(([x, z]): [number, number, number] => [x, 0, z])].filter((q) => !mechFits(v(...q)));
   assert.ok(inside.length >= 16, `only ${inside.length}`);
-  for (const q of map.core.spots) assert.equal(mechFits(v(...q)), map.id === 'tower', 'the core is in the open in Tower and indoors in Kiln');
+  for (const q of map.core.spots) assert.equal(mechFits(v(...q)), map.id !== 'kiln', 'the core is indoors in Kiln and in the open everywhere else');
   const { n, w, clear, levels } = standing(SIZES.marine);
   /** Where someone at this spot first gets outside, going no closer than 2 m to `shut`. */
   const out = (from: THREE.Vector3, shut?: THREE.Vector3) => {

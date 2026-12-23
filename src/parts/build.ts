@@ -90,6 +90,7 @@ export class Build {
     f();
     this.tiny = was;
   }
+  point(p: P) { return V(...p); }
   pick<T>(list: readonly T[]) { return list[Math.floor(this.rnd() * list.length)]; }
   r(a: number, b: number) { return a + this.rnd() * (b - a); }
 
