@@ -42,7 +42,10 @@ const PAGE = `
     float edge = dot(q, q);
     float c0 = d(vec2(0.)) + near * .0014, away = near / c0;
 
-    vec3 c = texture2D(src, vUv).rgb;
+    vec4 drawn = texture2D(src, vUv);
+    vec3 c = drawn.rgb;
+    // Leaves write an alpha of a half, everything else solid writes 1
+    float leafy = smoothstep(.95, .6, drawn.a) * step(away, 500.);
     #ifndef BARE
       c += texture2D(glow, vUv).rgb * bloom;
     #endif
@@ -67,6 +70,8 @@ const PAGE = `
     vec2 lines = inkAt(c0, wide + 1.);
     // Most of a picture has no line: only where there is one, a narrower look decides how thick it is
     if (lines.x + lines.y > 0.) lines = mix(inkAt(c0, wide), lines, w - wide);
+    // Hardly any ink between leaves, or a tree turns into a black scribble
+    lines *= 1. - leafy * vec2(.8, .93);
     float ink = max(lines.x, lines.y * .8 * smoothstep(60., 18., away));
     ink *= 1. - .6 * smoothstep(.75, .97, l);
     c = mix(c, vec3(.035, .024, .04), ink * mix(1., .25, smoothstep(50., 200., away)));

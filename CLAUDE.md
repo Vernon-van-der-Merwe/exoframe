@@ -61,7 +61,7 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - The host can change at any moment of a match: a phone that sleeps passes it on, and one that goes quiet is replaced in about 2 seconds. What the next host needs has to be in the room values.
 - A message (`send`) can overtake another. Values cannot go back to an older one.
 - `server/room.ts` and `src/online.ts` must fit together: when one changes so that older pages no longer work, deploy the server first.
-- The painted look belongs to surfaces, never to the screen: brush, chips and drawn shade come from `brushTexture()` at a place on the wall (`arena.ts`) or on the part (`coat` in `armour.ts`), so they stay put when anything moves. No dots, hatching or noise over the whole picture. Everything fine melts into its middle tone far away.
+- The painted look belongs to surfaces, never to the screen: brush, chips and drawn shade come from `brushTexture()` at a place on the wall (`arena.ts`) or on the part (`coat` in `armour.ts`), so they stay put when anything moves. No dots, hatching or noise over the whole picture. Everything fine melts into its middle tone far away. The ink reads alpha in the main picture: solid things write 1, leaves write 0.5 and get hardly any lines.
 - How a map looks is its `look` (`maps/kit.ts`): `coats` give each box a paint by its `color`, or else its `glow`; `light`, `air`, `town`, `wet` and `signs` set the rest. A strip of light needs a reason: a door, a route, a landmark or the core.
 - Everything is original. No names, characters, looks, music or levels from existing games or films. No downloaded assets: models, textures and sound are made in code.
 - Text on screen is short and plain.
