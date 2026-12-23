@@ -62,10 +62,10 @@ try {
 
   await p.evaluate(async () => {
     Object.assign(exo.me, { charge: 100, hp: 100, dead: false });
-    const [{ current, roomAt }, { mechFits }] = await Promise.all([import('/src/world.ts'), import('/src/nav.ts')]);
+    const [{ current }, { mechFits }] = await Promise.all([import('/src/world.ts'), import('/src/nav.ts')]);
     exo.me.pos.set(current.half * 0.4, 0, current.half * 0.42);
-    // Some arenas have a wall just there
-    if (!roomAt(exo.me.pos)) exo.me.pos.set(...current.places.find(([x, y, z]) => !y && mechFits(exo.me.pos.clone().set(x, y, z))));
+    // Some arenas have a wall or a small room just there
+    if (!mechFits(exo.me.pos)) exo.me.pos.set(...current.places.find(([x, y, z]) => !y && mechFits(exo.me.pos.clone().set(x, y, z))));
     Object.assign(exo.me, { yaw: 0.8, pitch: -0.05, energy: 100, protT: 99 });
   });
   await p.keyboard.press('Digit1');
