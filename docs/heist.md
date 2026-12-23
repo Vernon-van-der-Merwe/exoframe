@@ -50,7 +50,7 @@ The host's page decides: the clock, vaults, takedowns, alarms, and what bots do.
 - **Other teams**, picked while people play, start a new match when the round is over.
 - **Hidden things.** A guard's page knows where spies are, since it has to draw them. It draws and sounds only what `plain()` and `heard()` allow. There is no protection against changed pages.
 
-`node playtest/heist-four.mjs round|pair|come|host|sleep|slow|hidden [folder]` checks all of it, each in about a minute.
+`node playtest/heist-four.mjs round|pair|come|host|sleep|slow|slowspy|hidden [folder]` checks all of it, each in about a minute.
 
 ## Steps
 Hiding from one guard in a lit and a dark room first, then building and rounds, bots, online, tuning.

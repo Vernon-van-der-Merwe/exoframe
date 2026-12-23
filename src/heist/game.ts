@@ -60,8 +60,11 @@ export interface Kit {
 const newKit = (): Kit => ({ mag: GUN.mag, wait: 0, reload: 0, scan: 4, trap: 0, smash: 0, left: {} });
 /** How long the host's word on a gadget may take. */
 const WORD = 3;
-/** How far a spy and a guard may be apart here when another screen says that one took hold of the other: both arrive late. */
-const LATE = 5;
+/**
+ * How far a spy and a guard may be apart here when another screen says that one took hold of the other. Through the server
+ * that spy saw the guard a second ago, and saying so takes another: as far as a guard runs in that time.
+ */
+const LATE = 12;
 
 const v3 = (p: ArrayLike<number>) => new THREE.Vector3(p[0], p[1], p[2]);
 const arr = (p: THREE.Vector3): P3 => [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)];

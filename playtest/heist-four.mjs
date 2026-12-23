@@ -2,7 +2,8 @@
  * Spies and guards with friends, on up to four pages:  node playtest/heist-four.mjs [scene,scene ...] [folder]
  * Scenes: round (four people, a whole round, everything somebody can do), pair (two people and two bots, same side and split
  * up), come (joining, leaving and coming back in the middle of a round), host (the host leaves in a round and in a takedown),
- * sleep (the host's page stops without a word and wakes up again), slow (a bad connection, and one person only reached through the server), hidden (what a guard's screen gives away).
+ * sleep (the host's page stops without a word and wakes up again), slow and slowspy (a bad connection, and one person only
+ * reached through the server, who is a guard or a spy), hidden (what a guard's screen gives away).
  * Each takes about a minute, and they can run side by side.
  */
 import { open, ready, serve, wait } from './lib.mjs';
@@ -137,16 +138,33 @@ const byName = async (ps) => {
   now.forEach((s, i) => (who[`${s.side}${who[`${s.side}1`] ? 2 : 1}`] = { p: ps[i], seat: s.seat }));
   return who;
 };
-/** Runs after a guard who walks away, and takes them as soon as this screen says they can be reached. */
-const grabFrom = async (p, on) => {
+/** Creeps along behind a guard who walks away, as this screen shows them, and then takes hold. `host` says how far apart it sees them. */
+const grabFrom = async (p, on, host) => {
+  await host.evaluate(() => {
+    const { game } = heist;
+    const apply = game.apply.bind(game);
+    game.apply = (act) => {
+      if (act.k === 'grab') window.apart = game.fighters[act.s].pos.distanceTo(game.fighters[act.on].pos);
+      apply(act);
+    };
+  });
   const { at } = await look(p);
   await put(p, [at[on][0] + 1, at[on][1], at[on][2]], Math.PI / 2);
-  const took = await p.evaluate(() => new Promise((done) => {
-    const end = performance.now() + 2000;
-    const step = () => (heist.game.grab(heist.seat()) ? done(true) : performance.now() > end ? done(false) : requestAnimationFrame(step));
+  const took = await p.evaluate((on) => new Promise((done) => {
+    const { game } = heist;
+    const start = performance.now();
+    const step = () => {
+      const t = performance.now() - start;
+      const [f, g] = [game.fighters[heist.seat()], game.fighters[on]];
+      f.pos.set(g.pos.x + 1, g.pos.y, g.pos.z);
+      if (t > 500 && game.grab(heist.seat())) return done(true);
+      t > 2500 ? done(false) : requestAnimationFrame(step);
+    };
     step();
-  }));
+  }), on);
   check(took, 'a spy reaches a guard who walks away');
+  await until(() => host.evaluate(() => window.apart !== undefined), 4000);
+  console.log(`      the host sees them ${(await host.evaluate(() => window.apart))?.toFixed(1)} m apart`);
 };
 const VAULT_SPOTS = [[-7.6, 0, -14.4], [10.5, 5, 15], [-2.4, 10, -14]];
 
@@ -470,16 +488,26 @@ const scenes = {
     check(now.every((s) => Math.abs(s.left - (from - (Date.now() - t) / 1000)) < 4 && s.vaults[0] === 0.5 && s.phase === 'play'), 'the round goes on', JSON.stringify(now.map((s) => [s.left, from])));
     await wire.send('Debugger.resume');
     await wire.send('Debugger.disable');
+    const woke = Date.now();
     check(await until(async () => (await looks(ps)).filter((s) => s.host).length === 1 && !(await look(a)).host), 'they wake up as an ordinary player, with one host');
     await agree(ps, 'everybody has the seat they had', (s) => s.names.join() === names.join());
     await put(a, [-22, 0, -8], 0);
     await agree(ps, 'and the one who slept is seen again', (s) => Math.hypot(s.at[0][0] + 22, s.at[0][2] + 8) < 1);
-    const clocks = (await looks(ps)).map((s) => s.left);
-    check(Math.max(...clocks) - Math.min(...clocks) < 0.8, 'with the same clock', clocks.join(' '));
+    // Until the new host is heard, their page goes on from where it stopped
+    let clocks;
+    const right = await until(async () => {
+      clocks = (await looks(ps)).map((s) => s.left);
+      return Math.max(...clocks) - Math.min(...clocks) < 0.6;
+    }, 4000);
+    check(right, `with the same clock, ${Date.now() - woke} ms after waking up`, clocks.join(' '));
+    await wait(1500);
+    clocks = (await looks(ps)).map((s) => s.left);
+    check(Math.max(...clocks) - Math.min(...clocks) < 0.6, 'and it stays so', clocks.join(' '));
   },
 
   /** One of four can only be reached through the server, and every connection is slow and loses packets. */
-  async slow() {
+  slowspy: () => scenes.slow('spy'),
+  async slow(side = 'guard') {
     const net = { net: { delay: 105, jitter: 20, loss: 0.02 }, direct: { delay: 40, jitter: 20, loss: 0.02 } };
     Object.assign(service, net);
     const ps = [];
@@ -493,9 +521,17 @@ const scenes = {
     service.apart = (p, q) => !close.includes(p) || !close.includes(q);
     await join(far, link);
     await all(ps, calm);
-    for (const [p, n] of [[a, 'Ann'], [far, 'Far'], [b, 'Ben'], [c, 'Cas']]) await enter(p, n);
+    // Whoever is second sits on the other side, and the third one beside the first
+    const order = side === 'spy' ? [[a, 'Ann'], [b, 'Ben'], [far, 'Far'], [c, 'Cas']] : [[a, 'Ann'], [far, 'Far'], [b, 'Ben'], [c, 'Cas']];
+    for (const [p, n] of order) {
+      await enter(p, n);
+      await until(async () => (await look(a)).names.includes(n));
+    }
+    check((await look(a)).names.indexOf('Far') === (side === 'spy' ? 1 : 2), `the far one is a ${side}`);
     check(await playing(ps, 25000), 'four people play, one of them only through the server');
     check(await until(async () => (await far.evaluate(async () => Object.values((await import('/src/online.ts')).routes()).join())) === 'server,server,server'), 'nobody reaches them directly');
+    const straight = (p) => p.evaluate(async () => Object.values((await import('/src/online.ts')).routes()).filter((r) => r === 'straight').length);
+    check(await until(async () => (await all([a, b, c], straight)).every((n) => n === 2), 15000), 'and the other three reach each other', (await all([a, b, c], straight)).join());
     // The round has an end, and this is about what it costs
     await a.evaluate(() => (heist.game.round.left = 200));
     const who = await byName(ps);
@@ -515,7 +551,8 @@ const scenes = {
     await run;
     const took = (Date.now() - start) / 1000;
     const rate = service.messages / took;
-    console.log(`      through the server ${rate.toFixed(2)} messages in a second, ${(service.bytes / took / 1024).toFixed(1)} KB`);
+    const ids = await all(ps, id);
+    console.log(`      through the server ${rate.toFixed(2)} messages in a second, ${(service.bytes / took / 1024).toFixed(1)} KB: ${ids.map((i) => service.by[i] ?? 0).join(', ')} from each, the far one last; still reaching each other: ${(await all([a, b, c], straight)).join()}`);
     check(rate * 3 * 3600 < 60000, `three hours of this take ${Math.round(rate * 3 * 3600)} messages, of 60000 a day`);
     await wait(2500);
     const now = await looks(ps);
@@ -540,7 +577,7 @@ const scenes = {
       await put(far, [4, 0, 19.5], Math.PI / 2);
       await far.keyboard.down('KeyW');
       await wait(1500);
-      await grabFrom(who.spy1.p, farSeat);
+      await grabFrom(who.spy1.p, farSeat, a);
       await agree(ps, 'a takedown of the far one, who is walking, goes through', (s) => s.down[farSeat], 6000);
       await far.keyboard.up('KeyW');
     } else {
@@ -548,7 +585,7 @@ const scenes = {
       await put(g.p, [4, 0, 19.5], Math.PI / 2);
       await g.p.keyboard.down('KeyW');
       await wait(1500);
-      await grabFrom(far, g.seat);
+      await grabFrom(far, g.seat, a);
       await agree(ps, 'the far one takes down a walking guard', (s) => s.down[g.seat], 6000);
       await g.p.keyboard.up('KeyW');
       await put(who.guard2.p, [-20, 0, -21], -Math.PI / 2);
