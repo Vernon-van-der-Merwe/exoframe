@@ -59,6 +59,7 @@ test('heavy ground catches everyone but its owner, and runs out', () => {
 });
 
 test('a lift charge throws people away from it, and other blasts do not push', () => {
+  loadMap('kiln');
   // In the open, away from walls that would stop it
   const p = v(34, 0.05, -10);
   const at = (x: number) => v(p.x + x, 0, p.z);
