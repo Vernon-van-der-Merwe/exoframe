@@ -33,6 +33,7 @@ Browser arena shooter: fight on foot, earn a mech suit, lose it, keep fighting. 
 | `src/round.ts` | Round walls: how far away one is, which way it faces, where a shot meets it. Pure |
 | `src/pads.ts` | Launch pads as seen and heard |
 | `src/arena.ts`, `src/bake.ts`, `src/sky.ts`, `src/textures.ts` | Draws any map from its data: surfaces and strips, baked light, sky and skyline, textures |
+| `src/parts/` | Things the mountain towns share. `build.ts` puts shapes into a few big meshes, `town.ts` has houses, stairs, rails, solar panels, beds and machines, `height.ts` rough ground: pure, so map files may use them. `surface.ts` paints every pattern once on the graphics card and shades corners, `land.ts` does mountains and sky, `place.ts` turns a map with `built` into an arena: page only |
 | `src/signs.ts` | Lanes and letters painted on the ground, billboards and neon. All names made up |
 | `src/scene.ts`, `src/post.ts` | Renderer, lights and quality; the comic-page look (ink, dots, outlines on fighters) |
 | `src/halo.ts` | The mask of where fighters are and the line round them: ink up close, a pale edge far away |
@@ -49,6 +50,7 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - Modules import each other in circles. That is fine inside functions, but top-level code may only use `dom.ts`, `state.ts`, `scene.ts` and data files, or the game fails to start. Type-checking does not catch this; a playtest does.
 - Everything solid is a straight box, or a disc, ring or slice of one (`arc` in `maps/kit.ts`). `min` and `max` of a round one are only the box round it: ask `over()`, `holds()` or `roomAt()` in `world.ts` what is really solid. Straight ones are kept in lists of their own, so round ones cost nothing where there are none.
 - `arm`, `body`, `world`, `round`, `nav`, `bots`, `match`, `smooth`, `suits`, `rules`, `ammo`, `tape` and `maps` also run in Node for the tests: no page access, and relative imports end in `.ts`.
+- A map with `built` never imports `textures.ts` or the page-only files in `src/parts/`. Things marked `small()` are left out on handhelds and cast no shadow; nothing that can hide someone may be small.
 - What a fighter is doing (dash, wall run, climb) is one name from `src/moves.ts`: `body.ts` sets it, `animate.ts` shows it.
 - Mechs do not fit into buildings. Openings lower than 5 m are cut to 2.8 m, for people only; anything meant for mechs is higher and at least 4 m wide.
 - `S.locked` means the player is in control, by a captured mouse, by touch or with a controller. Never ask the pointer lock itself for that. Hints and keys on screen follow `S.touch` and `S.gamepad`: a text that names a key needs a version for each.
@@ -78,6 +80,7 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `?dev` opens the main menu, `?dev&offline` the solo setup. Leaving a game reloads the page
 - `node playtest/maps.mjs [solo|room]` switches arenas before and during a round, with a guest and a late joiner
 - `node playtest/look.mjs map folder [x,y,z,yaw,pitch ...]` takes pictures of an empty arena from above and at eye height
+- `node playtest/parts.mjs folder [x,y,z,yaw,pitch,fov ...]` shows one of everything in `src/parts/` on a lawn, with its cost
 - `node playtest/gallery.mjs folder [group,group ...]` takes the same pictures of everything every time, for comparing the look before and after; `node playtest/spot.mjs folder [tower|kiln]` shows how well every fighter stands out at 5, 30 and 70 m; `node playtest/steps.mjs folder [tower|kiln]` one scene on several graphics steps and on a phone; `node playtest/cloak.mjs folder [tower|kiln]` how much of a cloaked Wraith others see, and the red light on every suit's back
 - `node playtest/soundfight.mjs` measures a real fight, `sound.mjs [folder]` and `soundpage.mjs` every sound. Listen with `npx vite --open /playtest/sounds.html`
 - `node playtest/pads.mjs [map] [folder]` rides every launch pad of an arena and flies the Kestrel over it

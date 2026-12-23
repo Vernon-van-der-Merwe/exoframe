@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { buildArena, type Arena } from './arena.ts';
 import { Fx } from './fx.ts';
 import { dense, HIGH, LOW, Queue, RANGE, TIERS, Watch } from './pace.ts';
+import type { MapLight } from './maps/kit.ts';
 import { FIGHTERS, Post } from './post.ts';
 import { handheld, remotes, saveSettings, settings, S } from './state.ts';
 import { current } from './world.ts';
@@ -20,8 +21,6 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 
 renderer.shadowMap.autoUpdate = false;
 
-renderer.toneMappingExposure = 1.15;
-
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
 export const scene = new THREE.Scene();
@@ -32,9 +31,14 @@ export const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 
 
 camera.rotation.order = 'YXZ';
 
-scene.add(new THREE.HemisphereLight(0xd5dcec, 0x7d7478, 1.7));
+/** Light unless the map's look says otherwise. */
+const LIGHT: MapLight = { sun: 0xffd2a0, sunPower: 4.2, sunAt: [30, 60, 20], up: 0xd5dcec, down: 0x7d7478, around: 1.7, fill: 0xa9bfe6, fillPower: 1.3, shine: 1.15, exposure: 1.15 };
 
-export const sun = new THREE.DirectionalLight(0xffd2a0, 4.2);
+const open = new THREE.HemisphereLight();
+
+scene.add(open);
+
+export const sun = new THREE.DirectionalLight();
 
 sun.castShadow = true;
 
@@ -44,7 +48,7 @@ sun.shadow.normalBias = 0.05;
 
 scene.add(sun);
 
-export const fill = new THREE.DirectionalLight(0xa9bfe6, 1.3);
+export const fill = new THREE.DirectionalLight();
 
 fill.position.set(-25, 30, -35);
 
@@ -62,13 +66,22 @@ export function showArena() {
   scene.add(arena.group);
   scene.background = arena.sky.background;
   scene.environment = arena.sky.environment;
-  scene.environmentIntensity = 1.15;
+  const light = { ...LIGHT, ...current.look.light };
+  scene.environmentIntensity = light.shine;
+  renderer.toneMappingExposure = light.exposure;
+  open.color.set(light.up);
+  open.groundColor.set(light.down);
+  open.intensity = light.around;
+  sun.color.set(light.sun);
+  sun.intensity = light.sunPower;
+  fill.color.set(light.fill);
+  fill.intensity = light.fillPower;
   // Haze starts further out in a bigger arena, so its far side stays readable
-  Object.assign(scene.fog!, { near: current.half * 0.75, far: current.half * 3.8 });
+  Object.assign(scene.fog!, { near: current.half * 0.75, far: current.half * 3.8 }, arena.haze);
   scene.fog!.color.copy(arena.sky.fog);
   // Fit the shadows to the size of the map
   const r = current.half * 1.35;
-  sun.position.set(30, 60, 20).setLength(r + 40);
+  sun.position.set(...light.sunAt).setLength(r + 40);
   Object.assign(sun.shadow.camera, { left: -r, right: r, bottom: -r, top: r, near: 1, far: r * 2 + 60 });
   sun.shadow.camera.updateProjectionMatrix();
   // The first pictures of a new arena are slow on any machine

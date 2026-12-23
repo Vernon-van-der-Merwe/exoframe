@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { boxes, boxesNear, current, holds, over, type Box } from './world.ts';
 import { bakeLight, type Face, type Lamp } from './bake.ts';
+import { buildPlace } from './parts/place.ts';
 import { buildSky, free, lift, type Look, type Sky } from './sky.ts';
 import { floorPaint, signs } from './signs.ts';
 import { noiseTexture, painted, seeded, sheetOf, type Kind, type Sheet } from './textures.ts';
@@ -9,6 +10,8 @@ import { noiseTexture, painted, seeded, sheetOf, type Kind, type Sheet } from '.
 export interface Arena {
   group: THREE.Group;
   sky: Sky;
+  /** where far things start to fade, if the map says so itself */
+  haze?: { near: number; far: number };
   update: (time: number) => void;
   dispose: () => void;
 }
@@ -406,7 +409,7 @@ function wallNumbers(half: number, look: Look) {
 }
 
 /** The power core: a marked floor, a floating reactor and a light shaft you can see from anywhere. */
-function powerCore(look: Look) {
+export function powerCore(look: Look) {
   const { core } = current;
   const color = new THREE.Color(look.core);
   const time = { value: 0 };
@@ -487,7 +490,7 @@ function powerCore(look: Look) {
 }
 
 /** Dust drifting in the light. Wraps around so it is everywhere without many points. */
-function dust(half: number, look: Look) {
+export function dust(half: number, look: Look) {
   const rnd = seeded(9);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(Array.from({ length: 350 * 3 }, () => rnd()), 3));
@@ -518,7 +521,26 @@ function dust(half: number, look: Look) {
   return { m, time };
 }
 
+/** Plain boxes cast the shadows; the clad surfaces only receive them. */
+export function casters() {
+  // Round walls throw their shadow from what is drawn: a second one with other corners would leave stripes
+  const straight = boxes.filter((b) => !b.round);
+  const solid = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), straight.length);
+  const m = new THREE.Matrix4();
+  const size = new THREE.Vector3();
+  const mid = new THREE.Vector3();
+  straight.forEach((b, i) => {
+    size.subVectors(b.max, b.min);
+    mid.addVectors(b.min, b.max).multiplyScalar(0.5);
+    solid.setMatrixAt(i, m.compose(mid, new THREE.Quaternion(), size));
+  });
+  solid.castShadow = true;
+  solid.frustumCulled = false;
+  return solid;
+}
+
 export function buildArena(renderer: THREE.WebGLRenderer, detail = 1): Arena {
+  if (current.built) return buildPlace(renderer);
   const { half, look } = current;
   const group = new THREE.Group();
   const faces = surfaces(look, half);
@@ -529,19 +551,7 @@ export function buildArena(renderer: THREE.WebGLRenderer, detail = 1): Arena {
   const ads = signs(half, inside);
   if (ads) group.add(ads);
 
-  // Plain boxes cast the shadows; the clad surfaces only receive them
-  const solid = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), boxes.length);
-  const m = new THREE.Matrix4();
-  const size = new THREE.Vector3();
-  const mid = new THREE.Vector3();
-  boxes.forEach((b, i) => {
-    size.subVectors(b.max, b.min);
-    mid.addVectors(b.min, b.max).multiplyScalar(0.5);
-    solid.setMatrixAt(i, m.compose(mid, new THREE.Quaternion(), size));
-  });
-  solid.castShadow = true;
-  solid.frustumCulled = false;
-  group.add(solid);
+  group.add(casters());
 
   const core = powerCore(look);
   const motes = dust(half, look);

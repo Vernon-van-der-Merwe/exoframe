@@ -165,8 +165,8 @@ export const HOMES: Home[] = [
   { a: 1.05, r: 47.8, y: Y.low, size: 3.2 },
   { a: 1.38, r: 47.6, y: Y.low, size: 3, open: 1 },
   { a: 1.78, r: 47.8, y: Y.low, size: 3.2 },
-  { a: 2.02, r: 47.6, y: Y.low, size: 3.2 },
-  { a: 2.3, r: 47.8, y: Y.low, size: 3, open: 1 },
+  { a: 2.02, r: 47.6, y: Y.low, size: 3, open: 1 },
+  { a: 2.3, r: 47.8, y: Y.low, size: 3.2 },
   { a: 2.92, r: 47.7, y: Y.low, size: 3.2 },
   { a: 0.17, r: 60.4, y: Y.high, size: 3.2 },
   { a: 0.36, r: 60.6, y: Y.high, size: 3, open: 1 },
@@ -270,10 +270,7 @@ const rooms = (deep: number, stairs: boolean) =>
   });
 const inside = HOMES.filter((h) => h.open).map((h) => at(h.a, h.r, h.y));
 
-/** Behind the homes, along the rock. */
-const lanes = [0.56, 2.3].map((a) => at(a, 64.8, Y.high));
-
-const spawnHalf: Start[] = [...rooms(5.6, false), ...inside, ...lanes].map(([x, y, z]) => [x, z, y]);
+const spawnHalf: Start[] = [...rooms(5.6, false), ...inside].map(([x, y, z]) => [x, z, y]);
 
 const pads: Pad[] = [
   // Street to the upper terrace, and to the lower one
