@@ -116,7 +116,7 @@ function reflections(renderer: THREE.WebGLRenderer, look: Look) {
   panel([0.3, 0.9, 0.2], 90, 60, new THREE.Color(0xfff0dc), 2);
   panel([-1, 0.3, 0.1], 130, 26, new THREE.Color(0x9cc4ff), 2.2);
   panel([0.2, 0.25, 1], 130, 22, new THREE.Color(0xbcd4ff), 1.8);
-  panel([1, 0.2, -0.8], 90, 30, c.warm, 2.6);
+  panel([1, 0.2, -0.8], 90, 30, c.warm.clone().lerp(new THREE.Color(0xcdbfae), 0.6), 1.6);
   const maker = new THREE.PMREMGenerator(renderer);
   const target = maker.fromScene(room, 0.02, 0.1, 1000);
   maker.dispose();
@@ -783,12 +783,12 @@ function plumes(from: [number, number, number, number][], look: Look, alive: Ali
         ${FADE}
         void main(){
           vec2 p = own.yz + vec2(own.x, -time * .012);
-          float puff = textureLod(noise, p, 3.).r * .7 + textureLod(noise, p * 2.6, 2.).g * .3;
+          float puff = textureLod(noise, p * .8, 4.).r * .75 + textureLod(noise, p * 1.7, 4.).g * .25;
           float body = 1. - w.x * w.x - w.y * .25 + (puff - .5) * 1.7;
           float a = smoothstep(.36, .44, body) * smoothstep(1., .45, w.y);
           if (a < .01) discard;
           vec3 back = air(normalize(at - cameraPosition));
-          vec3 c = mix(back * .55, back * 1.05 + warm * .03, smoothstep(.45, .75, body - w.x * .35 + (puff - .5)));
+          vec3 c = mix(back * .7, back * 1.05 + warm * .03, smoothstep(.5, .62, body - w.x * .5 + (puff - .5) * .6));
           c += warm * .4 * exp(-w.y * 10.);
           gl_FragColor = vec4(c, a * .9);
         }`,

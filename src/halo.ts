@@ -36,18 +36,18 @@ export const HALO = `
     float mid = smoothstep(6., 16., dist), far = smoothstep(14., 32., dist);
     // Fighters far away are only a few points tall: clean, strong colours say more than lines in them
     vec3 bold = mix(vec3(dot(plain, vec3(.299, .587, .114))), plain, 1.75);
-    c = mix(c, clamp(bold * 1.6 + .03, 0., 1.), self * max(max(far * .95, mid * .75), .25));
+    c = mix(c, clamp(bold * 1.65 + .03 + vec3(.1, .1, .12) * far, 0., 1.), self * max(max(far * .95, mid * .75), .25));
     float light = self * (1. - who(lit * 2. * scale).r) * (1. - far);
     c = mix(c, min(c * 1.3 + vec3(.22, .19, .12), 1.), light);
     most = smoothstep(.15, .55, most);
     float open = max(1. - self, max(most.x, most.y));
     // Paper grows out from the body: the sum falls from about 4 at its edge to 0 a ring's width away
-    vec2 from = mix(vec2(4.6), vec2(.3), vec2(mid, far));
+    vec2 from = mix(vec2(4.6), vec2(.4, mix(.9, .3, smoothstep(28., 45., dist))), vec2(mid, far));
     vec2 grown = smoothstep(from, from + 1., sum.xy);
     float paper = max(max(grown.x, grown.y), most.y * smoothstep(.7, 1., far));
     float ink = max(smoothstep(.4, 1.6, sum.x), max(most.y * mid, most.z * far));
     c = mix(c, vec3(.03, .02, .07), ink * open);
-    return mix(c, vec3(1., .97, .85), paper * open * mix(.8, 1., far));
+    return mix(c, vec3(1., .97, .85), paper * open * mix(.75, 1., far));
   }`;
 
 /** Marks each pixel where a fighter is the nearest thing, and how near. Moves with their bones, as they do. */

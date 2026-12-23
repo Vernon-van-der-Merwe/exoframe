@@ -106,7 +106,10 @@ const GROUND = `
       // Rain stands in the low places
       pool = smoothstep(.0, .035, texture2D(cloud, vSpot.xz * .021 + .13).g * .7 + texture2D(cloud, vSpot.xz * .083).r * .3 - 1. + wet * .62);
       diffuseColor.rgb *= mix(vec3(1.), vec3(.3, .32, .36), pool);
-      vec3 p = texture2D(paint, vSpot.xz / (HALF * 2.) + .5).rgb;
+      // Four looks round the spot and a dry brush: the map is coarse, and its steps would show along every slanted lane
+      vec2 at = (vSpot.xz + (blotch.rg - .5) * .12) / (HALF * 2.) + .5;
+      vec3 p = .25 * (texture2D(paint, at + vec2(.0006, .0002)) + texture2D(paint, at + vec2(-.0002, .0006)) + texture2D(paint, at - vec2(.0006, .0002)) + texture2D(paint, at - vec2(-.0002, .0006))).rgb;
+      p.rg += .04;
       float w = max(fwidth(p.r) * .7, .06), v = max(fwidth(p.g) * .7, .06);
       float worn = .55 + .45 * smoothstep(.3, .5, blotch.b);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55, .62, .76), smoothstep(.5 - w, .5 + w, p.r) * worn * .5);
