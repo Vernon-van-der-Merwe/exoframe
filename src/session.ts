@@ -139,7 +139,8 @@ export function updateBots(dt: number) {
   if (hosting()) {
     takeOver();
     bots.fighting = S.match.phase !== 'end';
-    bots.update(dt);
+    // The first frame after a hidden page is back has no length, and a speed worked out over that is not a number
+    if (dt > 0) bots.update(dt);
     botStates = bots.states();
     if (S.online && (died || S.now - lastBotSend >= 0.05)) {
       lastBotSend = S.now;
