@@ -135,7 +135,7 @@ const COMIC = `
     outer *= 1. - leafy * .85;
     c = mix(c, min(c * 1.7 + vec3(.1, .09, .07), 1.), outer * uWear * broken * mix(1., .7, self));
     // Leaves write a lower alpha: only their outline is drawn, not every fold, or a tree turns into a black scribble
-    outline *= 1. - leafy * .6;
+    outline *= 1. - leafy * .8;
     inner *= 1. - leafy * .93;
     float ink = max(outline * uInk, max(inner, outer * (1. - uWear)) * uFold);
     ink *= 1. - .75 * smoothstep(.72, .95, l);
