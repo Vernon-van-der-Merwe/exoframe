@@ -7,6 +7,7 @@ import { Figure } from './figures.ts';
 import type { Game } from './game.ts';
 import { heist } from './map.ts';
 import { GUARD, SCAN, TORCH } from './numbers.ts';
+import { ZIP_LINE } from './poses.ts';
 import { lookDir, plain, torchOf, type Fighter } from './rules.ts';
 
 /** The light a guard carries: a real one with shadows, and the dust in its beam for everybody else. */
@@ -182,7 +183,7 @@ export class Stage {
 function zipLines() {
   const group = new THREE.Group();
   for (const { from, to } of heist.zips) {
-    const [a, b] = [new THREE.Vector3(from[0], from[1] + 2.15, from[2]), new THREE.Vector3(to[0], to[1] + 2.15, to[2])];
+    const [a, b] = [new THREE.Vector3(from[0], from[1] + ZIP_LINE, from[2]), new THREE.Vector3(to[0], to[1] + ZIP_LINE, to[2])];
     const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, a.distanceTo(b), 6), new THREE.MeshLambertMaterial({ color: 0x9a8a68, emissive: 0x2a261c }));
     rope.position.copy(a).add(b).multiplyScalar(0.5);
     rope.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());

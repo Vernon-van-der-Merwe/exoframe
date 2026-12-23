@@ -10,14 +10,15 @@ const folder = process.argv[2] ?? 'shots';
 mkdirSync(folder, { recursive: true });
 /** The spy crouches here; the guard stands some metres away and looks at them. */
 const CASES = [
-  ['dark', { at: [-15, 0, -14], from: [-9, 0, -9.5], torch: false }],
-  ['dark, by the torch', { at: [-15, 0, -14], from: [-9, 0, -9.5], torch: true }],
+  ['dark', { at: [-15, 0, -14], from: [-8.5, 0, -14.5], torch: false }],
+  ['dark, by the torch', { at: [-15, 0, -14], from: [-8.5, 0, -14.5], torch: true }],
   ['under a lamp', { at: [-9, 0, -12], from: [-4, 0, -10], torch: false, tall: true }],
 ];
 const STEPS = [['high', 0, {}], ['step 1', 1, {}], ['step 2', 2, {}], ['step 3', 3, {}], ['step 4', 4, {}], ['phone', 5, { touch: true, width: 844, height: 390 }]];
 const site = await serve();
 const shots = [];
 let bad = 0;
+const order = (name) => STEPS.findIndex(([s]) => name.startsWith(`${s}:`));
 async function measure([step, tier, o]) {
   const p = await open({ width: 1280, height: 720, ...o });
   const time = await clock(p);
@@ -29,6 +30,7 @@ async function measure([step, tier, o]) {
   await p.evaluate(() => document.querySelector('#go').click());
   await wait(1200);
   await time.hold();
+  let begun = false;
   for (const [name, c] of CASES) {
     const pictures = [];
     let shown = 0;
@@ -55,9 +57,17 @@ async function measure([step, tier, o]) {
         return s.shown;
       }, [c, there]);
       if (there) shown = light;
-      // A slow card may skip a picture
-      for (const ms of there ? [700, 1, 1] : [1, 1, 1]) await time.run(ms), await wait(120);
-      pictures.push((await p.screenshot()).toString('base64'));
+      // Until "Go" is gone from the middle, too
+      if (there) await time.run(begun ? 700 : 3500), (begun = true);
+      // A slow card may be a picture behind: wait until nothing changes any more
+      let now = '';
+      for (let i = 0, last = '-'; i < 8 && now !== last; i++) {
+        last = now;
+        await time.run(1);
+        await wait(80);
+        now = (await p.screenshot()).toString('base64');
+      }
+      pictures.push(now);
     }
     const [still, seen] = await p.evaluate(async (list) => {
       const read = async (b) => {
@@ -83,7 +93,7 @@ async function measure([step, tier, o]) {
       return [off(b, c), off(a, b)];
     }, pictures);
     const hidden = name === 'dark';
-    const ok = hidden ? seen.share <= still.share + 0.05 : seen.share > 1.5;
+    const ok = hidden ? seen.share <= still.share + 0.05 : seen.share > 1;
     if (!ok) bad++;
     console.log(ok ? 'ok  ' : 'BAD ', step.padEnd(7), name.padEnd(20), `light on them ${shown.toFixed(2)}, picture changed by ${seen.share}% (up to ${seen.most} of 255), by itself ${still.share}% (${still.most})`);
     shots.push([`${step}: ${name}`, Buffer.from(pictures[0], 'base64')]);
@@ -91,10 +101,12 @@ async function measure([step, tier, o]) {
   if (p.errors.length) bad++, console.log('BAD  errors', p.errors[0]);
   return p;
 }
-for (const s of STEPS) {
-  const p = await measure(s);
-  if (s === STEPS.at(-1)) await sheet(p, shots, `${folder}/dark.png`, 3, 640);
-  await p.quit();
+// Two at a time
+for (let i = 0; i < STEPS.length; i += 2) {
+  const pages = await Promise.all(STEPS.slice(i, i + 2).map(measure));
+  shots.sort((p, q) => order(p[0]) - order(q[0]));
+  if (i + 2 >= STEPS.length) await sheet(pages[0], shots, `${folder}/dark.png`, 3, 640);
+  for (const p of pages) await p.quit();
 }
 console.log(bad ? `${bad} bad` : 'all well');
 await site.close();

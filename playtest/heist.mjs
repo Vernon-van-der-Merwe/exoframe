@@ -1,5 +1,5 @@
 /**
- * Plays the spies and guards mode alone with real keys: node playtest/heist.mjs [spy,guard,ninja,sneak] [folder]
+ * Plays the spies and guards mode alone with real keys: node playtest/heist.mjs [spy,guard,ninja,camera,sneak] [folder]
  * spy and guard do every move once, with everybody else standing still, and check it. ninja runs, swings and leaps. sneak lets one guard walk his rounds
  * and has a careful player cross the building to a vault, printing what they see and hear on the way.
  */
@@ -444,6 +444,22 @@ async function guard() {
  * One guard on their rounds, one careful ninja, who knows only what the screen tells: steps, how close they sound, whether
  * a guard is in view, and the meter. In through a gap, to the cold store, out the lamp, open the vault, away over the roof side.
  */
+async function camera() {
+  const g = await play('spy');
+  await g.calm();
+  for (const s of [1, 2, 3]) await g.put(s, [20, 0, s * 4 - 8]);
+  // Where walls leave the camera little room: back to a wall, in a corner, crouched there, in a gap, on the stairs
+  const list = { open: [[0, 0, 7], 1.57], wall: [[-8, 0, -15.9], Math.PI], corner: [[-15.9, 0, -15.9], -2.36], crouched: [[-15.9, 0, -15.9], -2.36, true], beside: [[-15.9, 0, -14], 0], hall: [[-3, 0, 8.4], 0], gap: [[4.7, 0, 2], -1.57, true] };
+  for (const [name, [at, yaw, low]] of Object.entries(list)) {
+    await g.put(0, at, yaw, { low });
+    await wait(700);
+    const s = await g.p.evaluate(() => ({ dist: +heist.my.dist.toFixed(2), lift: +heist.my.lift.toFixed(2) }));
+    console.log('    ', name, JSON.stringify(s));
+    await g.shot(`camera-${name}`);
+  }
+  await g.end();
+}
+
 async function sneak() {
   const g = await play('spy');
   const { p } = g;
@@ -505,7 +521,7 @@ async function sneak() {
 }
 
 try {
-  await Promise.all(only.split(',').map((k) => ({ spy, guard, ninja, sneak })[k]()));
+  await Promise.all(only.split(',').map((k) => ({ spy, guard, ninja, camera, sneak })[k]()));
 } catch (e) {
   console.log('FAILED', e.stack);
   bad++;

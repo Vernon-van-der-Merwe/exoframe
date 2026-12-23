@@ -5,7 +5,7 @@ import { me, settings, S } from '../state.ts';
 import { camera, fx, renderer, scene, showArena, sun, fill, mood } from '../scene.ts';
 import { input, keys } from '../input.ts';
 import { updateMenu } from '../menu.ts';
-import { loadMap } from '../world.ts';
+import { loadMap, rayWorld } from '../world.ts';
 import { moveArm, newArm } from '../arm.ts';
 import { viewGun, myHolder } from '../view.ts';
 import { inspect } from '../sound.ts';
@@ -34,12 +34,13 @@ let hud: Hud;
 let stage: Stage;
 
 /** What the player holds down or has chosen. */
-const my = { low: false, gadget: 'dart' as Gadget, zoom: 0, bob: 0, kick: 0, eye: 1.6, dist: 0, seenT: 0, rush: 0, lean: 0 };
+const my = { low: false, gadget: 'dart' as Gadget, zoom: 0, bob: 0, kick: 0, eye: 1.6, dist: 3, lift: 0, seenT: 0, rush: 0, lean: 0 };
 const want = newWant();
 const right = new THREE.Vector3();
 const flat = new THREE.Vector3();
 const fwd = new THREE.Vector3();
 const pivot = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
 const at = new THREE.Vector3();
 let arm = newArm();
 let lastYaw = 0;
@@ -283,7 +284,11 @@ function look(dt: number, who: number) {
     const tight = inDuct(f.pos);
     const eye = f.how === 'hang' ? 0.5 : f.how === 'hold' ? 1.3 : f.how === 'hide' ? 1.5 : tight ? 0.5 : f.low ? 0.95 : 1.5;
     my.eye += (eye - my.eye) * ease(12);
+    // With a wall right behind, a look over the head instead of into the hood
+    const lift = f.how === 'foot' && !tight ? Math.max(0, Math.min(1, (1.7 - my.dist) / 1.1)) * 0.4 : 0;
+    my.lift += (lift - my.lift) * ease(7);
     pivot.copy(f.pos).setY(f.pos.y + my.eye);
+    if (my.lift > 0.01) pivot.y += Math.max(0, Math.min(my.lift, rayWorld(pivot, UP) - 0.25));
     const back = tight ? 1.5 : f.how === 'hang' ? 2.4 : f.how === 'hold' ? 4.2 : f.how === 'hide' ? 2.6 : f.low ? 2.5 : 3.1;
     const place: [number, number, number] = [(tight ? 0.12 : 0.5) + my.zoom * 0.1, tight ? 0.12 : 0.18, back * (1 - my.zoom * 0.5)];
     const turn = Math.atan2(Math.sin(yaw - lastYaw), Math.cos(yaw - lastYaw));
