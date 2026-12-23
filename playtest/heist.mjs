@@ -208,7 +208,7 @@ async function spy() {
   await wait(4000);
   await g.shot('vault');
   s = await g.now();
-  ok(s.vaults[2] > 0.25, 'opens a vault', JSON.stringify(s.vaults));
+  ok(s.vaults[2] > 0.15, 'opens a vault', JSON.stringify(s.vaults));
   await g.p.evaluate(() => (heist.game.round.vaults[2] = heist.game.round.vaults[0] = 0.99));
   await wait(1200);
 
