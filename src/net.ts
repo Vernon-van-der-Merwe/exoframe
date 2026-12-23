@@ -45,6 +45,9 @@ const whoOf = (p: Person) => p.getState('who') as Who | undefined;
 
 const sharedBy = (p: Person) => p.getState('p') as Shared | undefined;
 
+/** A value somebody else shares, by its name. */
+export const personSays = (id: string, name: string) => people.get(id)?.getState(name);
+
 export function roster() {
   const host = (getState('setup') as { host?: string } | undefined)?.host;
   const row = (id: string, who: Who | undefined, deployed: boolean) => ({

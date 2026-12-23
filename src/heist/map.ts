@@ -52,7 +52,9 @@ export interface HeistMap extends MapDef {
   /** where spies start in pairs, and where guards start and come back */
   starts: [Spot, Spot][];
   posts: Spot[];
-  /** the middles of crawl ways' openings, for guards to bang on */
+  /** every opening made for spies */
+  gaps: Span[];
+  /** what there is to see of the building */
   quads: Quad[];
 }
 
@@ -123,9 +125,11 @@ for (const r of rooms) if (!/hall$|Gallery|Courtyard|Glasshouse/.test(r.name)) c
 /** A door for everybody, through a wall that runs along x or along z. */
 const door = (y: number, x: number, z: number, along: 'x' | 'z', wide = 2) =>
   along === 'x' ? cut(x - wide / 2, x + wide / 2, y, y + 2.9, z - 0.25, z + 0.25) : cut(x - 0.25, x + 0.25, y, y + 2.9, z - wide / 2, z + wide / 2);
-/** A low gap in a wall, for spies. */
+/** An opening for spies, which gets a frame on their screens. */
+const gaps: Span[] = [];
+const hole = (...at: Span) => (cut(...at), void gaps.push(at));
 const gap = (y: number, x: number, z: number, along: 'x' | 'z') =>
-  along === 'x' ? cut(x - W, x + W, y, y + 0.95, z - 0.25, z + 0.25) : cut(x - 0.25, x + 0.25, y, y + 0.95, z - W, z + W);
+  along === 'x' ? hole(x - W, x + W, y, y + 0.95, z - 0.25, z + 0.25) : hole(x - 0.25, x + 0.25, y, y + 0.95, z - W, z + W);
 
 // Doors of the ground floor
 door(0, -6, -8.75, 'x'); door(0, 4, -8.75, 'x'); door(0, -13, -8.75, 'x'); door(0, 14, -8.75, 'x');
@@ -166,12 +170,12 @@ for (const s of [1, -1]) {
 }
 put(WALL, -9, 9, 10, 14, -16.5, -8);
 cut(-8.6, 8.6, 10, 13.6, -16.1, -8.4);
-cut(3, 5, 10, 12.9, -8.4, -8); cut(8.6, 9, 10, 12.9, -13, -11); cut(-9, -8.6, 10, 10.95, -12 - W, -12 + W);
+cut(3, 5, 10, 12.9, -8.4, -8); cut(8.6, 9, 10, 12.9, -13, -11); hole(-9, -8.6, 10, 10.95, -12 - W, -12 + W);
 // Long windows
 cut(-7, 1, 11.2, 12.8, -8.4, -8); cut(-7, 7, 11.2, 12.8, -16.5, -16.1);
 // Ledges under the windows of the upper floor
-put(METAL, -10, -2, 4.6, 5, -18.4, -17); cut(-6.6, -5.4, 5.5, 6.7, -17, -16.5);
-put(METAL, 6, 15, 4.6, 5, 17, 18.4); cut(12.4, 13.6, 5.5, 6.7, 16.5, 17);
+put(METAL, -10, -2, 4.6, 5, -18.4, -17); hole(-6.6, -5.4, 5.5, 6.7, -17, -16.5);
+put(METAL, 6, 15, 4.6, 5, 17, 18.4); hole(12.4, 13.6, 5.5, 6.7, 16.5, 17);
 
 // Gaps for spies
 gap(0, -0.75, -14, 'z'); gap(0, 5.25, 2, 'z'); gap(0, -5.25, -2, 'z'); gap(0, 8, -16.75, 'x'); gap(0, 13, 16.75, 'x'); gap(0, 16.75, 3, 'z'); gap(0, -16.75, 5, 'z');
@@ -185,10 +189,11 @@ crawl(1, -12, 7, -12, -12); crawl(1, 7, 7, -12, 12); crawl(1, 7, 12, 12, 12);
 const drops: [...Spot, number, number][] = [[-6, 0, 0, -1, 0], [6, 0, 1, 1, 0], [3, 0, -13, 0, 1], [6, 5, -2, 1, 0], [3, 5, -13, 0, 1], [9, 5, 13, 0, -1]];
 for (const [x, y, z, dx, dz] of drops) {
   cut(x - W, x + W, y + CLEAR, y + CRAWL[1], z - W, z + W);
+  gaps.push([x - W, x + W, y + CLEAR, y + CRAWL[0], z - W, z + W]);
   cut(Math.min(x, x + dx) - W, Math.max(x, x + dx) + W, y + CRAWL[0], y + CRAWL[1], Math.min(z, z + dz) - W, Math.max(z, z + dz) + W);
 }
 // Up into the glasshouse
-cut(-W, W, 9.8, 10, -12 - W, -12 + W);
+hole(-W, W, 9.8, 10, -12 - W, -12 + W);
 
 const pipes: Pipe[] = [
   // inside, through the floors
@@ -284,6 +289,7 @@ export const heist: HeistMap = {
   lockers,
   beams,
   vaults,
+  gaps,
   quads,
   lamps: [
     { at: [-9, 3.4, -13], power: 1.1, reach: 7 }, { at: [0, 3.4, -7.8], power: 0.9, reach: 7 }, { at: [0, 3.4, 7], power: 1, reach: 7.5 }, { at: [7, 3.4, -5], power: 0.8, reach: 6 },

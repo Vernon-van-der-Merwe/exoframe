@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { beamAt, clear, parts, smoked, type Light, type Smoke, type Torch } from './light.ts';
 import { floorOf } from './map.ts';
-import { GADGETS, GUARD, GUN, LOUD, ROUND, SEEN, SPY, TAKEDOWN, TRAP, VAULT, type Gadget } from './numbers.ts';
+import { GADGETS, GUARD, GUN, LOUD, ROUND, SEEN, SPY, TAKEDOWN, VAULT, type Gadget } from './numbers.ts';
 
 export type Side = 'spy' | 'guard';
 /** What a spy is doing with their hands: on foot, up a pipe, under a beam, in a locker, on a guard's back, or on the way between two of these. */
@@ -20,16 +20,13 @@ export interface Seat {
   /** guards: their power cell was torn out. The time left on the clock when they are back, or null while standing */
   back: number | null;
   gear: Record<Gadget, number>;
-  traps: number;
 }
 export interface Trap {
   id: number;
   at: [number, number, number];
-  /** seconds until it works */
+  /** who put it down, and seconds until it works */
+  by: number;
   arm: number;
-  /** the seat that walked into it, and seconds they stay marked */
-  hit?: number;
-  shown?: number;
 }
 export type Why = 'away' | 'sweep' | 'caught' | 'time';
 export interface Round {
@@ -46,6 +43,8 @@ export interface Round {
   /** lamps that are out */
   dark: number[];
   traps: Trap[];
+  /** how many alarms went off so far, and where the last one was */
+  trips: { n: number; at: [number, number, number] };
   /** a takedown under way: which seat has which guard, and for how long already */
   grab?: { by: number; on: number; t: number; hp: number };
   won?: 0 | 1;
@@ -64,11 +63,11 @@ export const active = (r: Round, seat: number) => !r.seats[seat].out && !isDown(
 export const opened = (r: Round) => r.vaults.filter((v) => v >= 1).length;
 export const exitsOpen = (r: Round) => opened(r) >= VAULT.need;
 
-const fresh = (s: Seat): Seat => ({ ...s, hp: SPY.hp, out: false, back: null, gear: { dart: GADGETS.dart.uses, noise: GADGETS.noise.uses, smoke: GADGETS.smoke.uses }, traps: TRAP.most });
+const fresh = (s: Seat): Seat => ({ ...s, hp: SPY.hp, out: false, back: null, gear: { dart: GADGETS.dart.uses, noise: GADGETS.noise.uses, smoke: GADGETS.smoke.uses }});
 export const newSeat = (id: string, name: string, bot: boolean, color: number): Seat => fresh({ id, name, bot, color } as Seat);
 
 export const newRound = (seats: Seat[], n = 1, spies: 0 | 1 = 0, wins: [number, number] = [0, 0], corner = 0): Round => ({
-  n, phase: 'ready', left: ROUND.ready, seats: seats.map(fresh), wins, spies, corner, vaults: [0, 0, 0], dark: [], traps: [],
+  n, phase: 'ready', left: ROUND.ready, seats: seats.map(fresh), wins, spies, corner, vaults: [0, 0, 0], dark: [], traps: [], trips: { n: 0, at: [0, 0, 0] },
 });
 
 /** The match is decided: the next round starts it all over. */
@@ -147,7 +146,9 @@ export interface Fighter {
   seat: number;
   pos: THREE.Vector3;
   vel: THREE.Vector3;
+  /** which way the body faces, and which way they look, which for a spy is not the same */
   yaw: number;
+  look: number;
   pitch: number;
   low: boolean;
   how: How;
@@ -157,7 +158,7 @@ export interface Fighter {
   /** how plain they are to see, 0 to 1 */
   shown: number;
 }
-export const newFighter = (seat: number): Fighter => ({ seat, pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, pitch: 0, low: false, how: 'foot', on: -1, torch: true, shown: 0 });
+export const newFighter = (seat: number): Fighter => ({ seat, pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, look: 0, pitch: 0, low: false, how: 'foot', on: -1, torch: true, shown: 0 });
 
 const beamFrom = new THREE.Vector3();
 const beamDir = new THREE.Vector3();

@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import type { Arena } from '../arena.ts';
 
 /** Building blocks for arenas. Everything solid is an axis-aligned box. */
 
@@ -46,6 +47,8 @@ export interface MapDef {
   drones: Spot[];
   /** `clad` names what boxes of a colour are made of, where their shape does not say */
   look: { sky: number; floor: number; grid: [number, number]; core: number; clad?: Record<number, 'brick' | 'ribs' | 'wall'> };
+  /** draws the whole map itself, in place of `buildArena` */
+  build?: () => Arena;
   /** extra scenery with no collision */
   decorate?: (group: THREE.Group) => void;
 }

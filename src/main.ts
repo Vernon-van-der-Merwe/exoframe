@@ -18,6 +18,7 @@ import { updateSound } from './sound.ts';
 import { updateTouch } from './touch.ts';
 import { updateGamepad } from './gamepad.ts';
 import { updateReplay } from './replay.ts';
+import { mode } from './mode.ts';
 import './style.css';
 
 let lastScore = 0;
@@ -26,6 +27,7 @@ let last = performance.now();
 
 /** One step of the game. Skipped while a solo game is paused, so nothing in it moves or counts down. */
 function step(dt: number) {
+  if (mode.on) return mode.on.step(dt);
   updateMe(dt);
   updateMenu(dt);
   updateCamera();
@@ -54,13 +56,16 @@ function frame(t: number) {
   }
   last = t;
   updateSound(dt);
-  if (S.now - lastScore > 0.5) {
+  if (!mode.on && S.now - lastScore > 0.5) {
     lastScore = S.now;
     drawScore();
     drawMatch();
   }
-  sync();
-  drawHud();
+  if (mode.on) mode.on.draw();
+  else {
+    sync();
+    drawHud();
+  }
 
   render();
   requestAnimationFrame(frame);
@@ -76,7 +81,8 @@ function unseen() {
     step(dt);
   }
   last = t;
-  sync();
+  if (mode.on) mode.on.draw();
+  else sync();
   if (t - lastTick >= 250) tickMatch();
   pulse();
 }

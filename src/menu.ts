@@ -18,6 +18,7 @@ import { dotEdge, icon } from './icons.ts';
 import { BUILD, install, newest, offer, outdated } from './install.ts';
 import { startPlay } from './touch.ts';
 import { buttonFor, drawPad } from './gamepad.ts';
+import { mode, startHeist } from './mode.ts';
 
 type Screen = 'main' | 'friends' | 'busy' | 'setup' | 'settings' | 'help' | 'pause';
 
@@ -49,8 +50,8 @@ const returnTo = new Map<Screen, HTMLElement>();
 
 export function back() {
   if (trail.length < 2) return;
-  // In a room, or halfway into one, going back means leaving it
-  if (!me.deployed && (S.online || trail.includes('busy'))) return toMainMenu();
+  // In a room, or halfway into one, going back means leaving it. So it does from another mode, which is there until the page loads again
+  if (!me.deployed && (S.online || mode.on || trail.includes('busy'))) return toMainMenu();
   const from = trail[trail.length - 1];
   show(...trail.slice(0, -1));
   returnTo.delete(from);
@@ -88,7 +89,7 @@ export function enterArena() {
   clearCrew();
   document.body.classList.remove('fresh');
   me.deployed = true;
-  settings.last = S.online ? roomCode : 'solo';
+  if (S.online || !mode.on) settings.last = S.online ? roomCode : 'solo';
   saveSettings();
   respawn();
   share();
@@ -289,7 +290,8 @@ function refresh() {
 }
 
 function drawSetup() {
-  el.setupTitle.textContent = me.deployed ? 'Match setup' : S.online ? `Room ${roomCode}` : 'Play solo';
+  el.heistRoom.hidden = !mode.on || S.session;
+  el.setupTitle.textContent = mode.on && !S.online && !me.deployed ? mode.on.title : me.deployed ? 'Match setup' : S.online ? `Room ${roomCode}` : 'Play solo';
   el.go.textContent = me.deployed ? 'Resume' : S.online ? 'Enter the arena' : 'Start';
   el.setupBack.textContent = S.online && !me.deployed ? 'Leave room' : 'Back';
   el.who.hidden = !S.online || me.deployed;
@@ -304,6 +306,7 @@ function drawSetup() {
       : me.deployed
         ? S.online ? 'You are the host. A new map starts a new round for everyone.' : 'Changes start when you resume. A new map starts a new round.'
         : S.online ? 'You are the host, so everyone plays what you pick.' : '';
+  if (mode.on) el.botHint.textContent = mode.on.setup();
   if (!S.online) return;
 
   // Two people cannot share a colour: the one who came last moves to a free one
@@ -486,6 +489,10 @@ const DO: Record<string, () => void> = {
   },
   continue: () => (settings.last === 'solo' ? startSolo() : openRoom(settings.last)),
   solo: () => show(...trail, 'setup'),
+  heist: () => {
+    say('One moment…');
+    startHeist().then(() => show('main', 'setup'));
+  },
   friends: () => show(...trail, 'friends'),
   create: () => openRoom(),
   settings: () => (showTab(tab), show(...trail, 'settings')),
@@ -696,6 +703,11 @@ function stopRebinding() {
 // ---- how to play
 
 function drawHelp() {
+  if (mode.on) {
+    const { idea, keys } = mode.on.help();
+    el.keyList.replaceChildren(...keys.flatMap(([key, what]) => (what ? [row('dt', row('kbd', key)), row('dd', what)] : [row('dt', row('b', key)), row('dd')])));
+    return el.goal.parentElement!.replaceChildren(row('h2', 'The idea'), ...idea.map((text) => row('p', text)));
+  }
   const names = CALLABLE.map((_, i) => i + 1);
   el.suitKeys.replaceChildren(...(S.gamepad ? ['press its button'] : S.touch ? ['tap its button'] : ['press ', row('b', `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`)]));
   el.goal.textContent = `First to ${rules.kills} kills wins the round.`;

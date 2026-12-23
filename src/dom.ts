@@ -72,6 +72,7 @@ export const el = {
   retry: button('retry'),
   setupTitle: $('setuptitle'),
   setupBack: button('setupback'),
+  heistRoom: button('heistroom'),
   who: $('who'),
   name: input('name'),
   colors: $('colors'),

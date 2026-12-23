@@ -58,7 +58,7 @@ export function showArena() {
   arena?.dispose();
   fx.newMap();
   // Working out the light takes a phone several seconds at full detail
-  arena = buildArena(renderer, handheld ? 0.5 : 1);
+  arena = current.build?.() ?? buildArena(renderer, handheld ? 0.5 : 1);
   scene.add(arena.group);
   scene.background = arena.sky.background;
   scene.environment = arena.sky.environment;

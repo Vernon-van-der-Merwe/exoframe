@@ -52,7 +52,7 @@ export function place(m: Mover, at: ArrayLike<number>, yaw = 0) {
   settle(m.body);
   m.f.pos.set(at[0], at[1], at[2]);
   m.f.vel.set(0, 0, 0);
-  Object.assign(m.f, { yaw, pitch: 0, low: false, how: 'foot', on: -1 });
+  Object.assign(m.f, { yaw, look: yaw, pitch: 0, low: false, how: 'foot', on: -1 });
   Object.assign(m, { over: undefined, daze: 0, rest: 0, lag: 0 });
 }
 

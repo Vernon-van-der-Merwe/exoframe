@@ -19,6 +19,7 @@ import { play } from './sound.ts';
 import { fields } from './rules.ts';
 import { SUITS } from './suits.ts';
 import { keptScore } from './profile.ts';
+import { HEIST, mode, startHeist } from './mode.ts';
 
 /** One client runs the match and the bots: the room's host, or this one when offline. */
 export const hosting = () => S.session && (!S.online || isHost());
@@ -192,6 +193,9 @@ export function tickMatch() {
   const t = performance.now();
   const dt = (t - lastTick) / 1000;
   lastTick = t;
+  // A room can be playing the other mode
+  if (!mode.on && S.online && getState(HEIST)) startHeist();
+  if (mode.on) return mode.on.tick();
   const before = S.match.phase;
   if (S.paused) return;
   if (!S.session) {

@@ -34,9 +34,9 @@ export const TORCH = { reach: 17, /** half the cone, in radians */ half: 0.27, /
 
 export const SCAN = { reach: 13, /** the warning before it goes off */ wait: 0.8, /** movement this recent shows */ recent: 1.6, /** slower than this does not show */ still: 1.2, shown: 2.5, rest: 15 };
 
-export const TRAP = { most: 2, reach: 1.7, /** slower than this creeps past */ still: 1.6, shown: 4, /** seconds before it works, and until the next one can be put down */ arm: 1.2, rest: 6 };
+export const TRAP = { most: 2, reach: 1.7, /** slower than this creeps past */ still: 1.6, /** seconds before it works, and until the next one can be put down */ arm: 1.2, rest: 6 };
 
-export const SMASH = { reach: 2.2, rest: 0.9, /** how long someone thrown out of a locker is dazed */ daze: 0.8 };
+export const SMASH = { reach: 2.2, /** crawl ways this close are shaken too */ duct: 3.2, rest: 0.9, /** how long someone thrown out of a locker is dazed */ daze: 0.8 };
 
 export const TAKEDOWN = { reach: 1.5, seconds: 1.1, /** from above: this much higher at least, and this far to the side at most */ above: 0.9, aside: 1.3, /** spy and guard further apart than this ends it */ apart: 2.6 };
 
@@ -68,7 +68,7 @@ export const SEEN = {
   close: 2.6,
 };
 
-export const VAULT = { seconds: 11, /** speed with two */ two: 1.7, reach: 2.1, need: 2, /** faster than this is running about, not opening */ still: 1 };
+export const VAULT = { seconds: 11, /** speed with two */ two: 1.7, reach: 2.1, need: 2, /** guards are told from this share on */ alarm: 0.15, /** faster than this is running about, not opening */ still: 1 };
 
 export const ROUND = {
   seconds: 210,

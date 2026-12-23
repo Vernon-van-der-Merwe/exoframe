@@ -1,6 +1,7 @@
 /** Suits: calling, losing, secondary fire and abilities. */
 import * as THREE from 'three';
-import { GAUNTLETS, SIZES, SUITS, SLUG, type SuitId } from './suits.ts';
+import { CALLABLE, GAUNTLETS, SIZES, SUITS, SLUG, type SuitId } from './suits.ts';
+import { mode } from './mode.ts';
 import { me, arr, S } from './state.ts';
 import { fx } from './scene.ts';
 import { toast } from './hud.ts';
@@ -119,6 +120,7 @@ export function suitFx(p: THREE.Vector3, kind: string, color: number) {
 }
 
 export function callSuit(id: SuitId) {
+  if (mode.on) return mode.on.pick(CALLABLE.indexOf(id));
   if (me.dead || me.suit !== 'marine' || me.charge < 100) return;
   // It is built out larger than the body, so there has to be room for it, and a way out for something that size
   const spot = fitNear(me.pos, SIZES[id]);
