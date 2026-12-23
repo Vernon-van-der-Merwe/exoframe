@@ -18,6 +18,7 @@ interface Clue {
   t: number;
   seen: boolean;
 }
+type Lead = Clue & { taken: number };
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const a = new THREE.Vector3();
 const b = new THREE.Vector3();
@@ -61,7 +62,8 @@ export class HeistBots {
   brains = [0, 1, 2, 3].map(() => new Brain());
   /** what each side knows of the other: seats of enemies, and places where something was */
   private seen = new Map<number, Clue>();
-  private clue?: Clue & { taken: number };
+  /** what guards have to look into, the newest last, and who went */
+  private clues: Lead[] = [];
   private visited = heist.vaults.map(() => 0);
   /** where guards were seen or heard by spies */
   private guards = new Map<number, Clue>();
@@ -80,7 +82,7 @@ export class HeistBots {
     this.brains = [0, 1, 2, 3].map(() => new Brain());
     this.seen.clear();
     this.guards.clear();
-    this.clue = undefined;
+    this.clues = [];
     this.visited = heist.vaults.map(() => -this.rnd() * 20);
     const [p, q] = spiesOf(this.game.round);
     // Sometimes both go for the same vault, mostly they split up
@@ -134,9 +136,11 @@ export class HeistBots {
   /** Something for the guards to look into. What was seen counts for more than what was heard. */
   private report(at: THREE.Vector3, seen: boolean) {
     const now = this.game.time;
-    if (this.clue && !seen && this.clue.seen && now - this.clue.t < 5) return;
-    if (this.clue && this.clue.at.distanceTo(at) < 3) return void Object.assign(this.clue, { at, t: now, seen: seen || this.clue.seen });
-    this.clue = { at, t: now, seen, taken: -1 };
+    this.clues = this.clues.filter((c) => now - c.t < 9);
+    const same = this.clues.find((c) => c.at.distanceTo(at) < 5);
+    if (same) return void (seen || !same.seen || now - same.t > 5 ? Object.assign(same, { at, t: now, seen: seen || same.seen }) : 0);
+    this.clues.push({ at, t: now, seen, taken: -1 });
+    if (this.clues.length > 4) this.clues.shift();
     for (const g of guardsOf(this.game.round)) this.brains[g].think = Math.min(this.brains[g].think, 0.15 + this.rnd() * 0.25);
   }
 
@@ -193,9 +197,12 @@ export class HeistBots {
         want.wish.set(x - f.pos.x, 0, z - f.pos.z).normalize().multiplyScalar(0.5);
       } else {
         // On the way down there is nothing to steer, or it would catch the edge again
-        if (f.vel.y < -1 && step.go === 'drop' && away < 0.6) return false;
+        if (f.vel.y < -0.5 && step.go === 'drop' && away < 0.7) return want.wish.set(-f.vel.x, 0, -f.vel.z).multiplyScalar(0.2).clampLength(0, 0.5), (want.low = true), false;
         // Slower on the last bit before a corner in a crawl way, so as not to miss it
         want.wish.copy(dir).multiplyScalar(Math.min(1, 0.35 + away * 1.4));
+        // Right above the place and still not falling: on a little further, over the edge
+        const last = m.at && navOf(spy ? 'spy' : 'guard').nodes[m.path[m.at - 1].node];
+        if (step.go === 'drop' && last && away < 0.4 && f.pos.y - n.y > 0.6) want.wish.set(n.x - last.x, 0, n.z - last.z).normalize().multiplyScalar(0.6);
         if (step.go === 'climb') want.jump = press();
       }
     }
@@ -253,7 +260,7 @@ export class HeistBots {
       else m.sure[s] = Math.max(0, m.sure[s] - dt * 0.35);
       if (k > 0.05 && m.sure[s] >= 1) {
         this.learn(this.seen, s, g.pos, true, 0);
-        this.clue = { at: g.pos.clone(), t: game.time, seen: true, taken: this.clue?.taken ?? -1 };
+        this.report(g.pos.clone(), true);
         if (target < 0 || away < f.pos.distanceTo(game.fighters[target].pos)) target = s;
       } else if (k > 0.05 && m.sure[s] > 0.45 && m.doing === 'patrol') {
         // Was that something?
@@ -290,12 +297,13 @@ export class HeistBots {
 
     // ---- what to do
     const mate = seat ^ 1;
-    const clue = this.clue && game.time - this.clue.t < 9 ? this.clue : undefined;
+    const clue = this.lead(seat);
     if (clue && m.doing !== 'check' && m.doing !== 'look' && m.think <= 0) {
       const mine = f.pos.distanceTo(clue.at);
+      const apart = this.clues.length > 1;
       const his = r.seats[mate].bot && game.active(mate) ? game.fighters[mate].pos.distanceTo(clue.at) : Infinity;
       // One goes, unless it is for sure or both are close
-      if (clue.taken === seat || mine <= his || clue.taken < 0 && his === Infinity || (clue.seen && mine < 26)) {
+      if (apart || clue.taken === seat || mine <= his || clue.taken < 0 && his === Infinity || (clue.seen && mine < 26)) {
         const at = nodeAt(navOf('guard'), clue.at, 6);
         if (at >= 0 && this.go(seat, this.around('guard', at, 1.5))) {
           m.doing = 'check';
@@ -312,7 +320,8 @@ export class HeistBots {
         const at = nodeAt(navOf('guard'), clue.at, 6);
         if (at >= 0 && m.goal >= 0) {
           const g = navOf('guard').nodes[m.goal];
-          if (Math.hypot(g.x - clue.at.x, g.z - clue.at.z) > 4) this.go(seat, this.around('guard', at, 1.5));
+          clue.taken = seat;
+          if (Math.hypot(g.x - clue.at.x, g.z - clue.at.z) > 4 || Math.abs(g.y - clue.at.y) > 3) this.go(seat, this.around('guard', at, 1.5));
         }
       }
       const there = this.follow(seat, dt);
@@ -333,11 +342,11 @@ export class HeistBots {
       if (locker >= 0 && this.rnd() < dt * 0.9) game.smash(seat);
       const mark = game.marks[game.marks.length - 1];
       if (mark && game.marks.length && mark.t > SCAN.shown - 0.3) this.report(mark.at.clone(), true), (m.doing = 'patrol'), (m.think = 0);
-      if (this.clue && this.clue.at.y - f.pos.y > 2.5 && this.clue.at.y - f.pos.y < 5 && this.rnd() < dt * 0.7) game.smash(seat);
+      if (clue && clue.at.y - f.pos.y > 2.5 && clue.at.y - f.pos.y < 5 && this.rnd() < dt * 0.7) game.smash(seat);
       if (m.since > 4.4) {
         m.doing = 'patrol';
         m.think = 0;
-        if (this.clue?.taken === seat) this.clue = undefined;
+        this.clues = this.clues.filter((c) => c.taken !== seat);
       }
       return this.turn(seat, dt, 3.2);
     }
@@ -358,6 +367,23 @@ export class HeistBots {
     this.gaze(seat, dt, false);
     this.turn(seat, dt, 3.6);
   }
+  /** What this guard looks into: what it went for already, or else what is close and sure. */
+  private lead(seat: number) {
+    const { game } = this;
+    // Up or down a floor is a long way round by the stairs
+    const far = (c: Lead, s = seat) => {
+      const at = game.fighters[s].pos;
+      return Math.hypot(at.x - c.at.x, at.z - c.at.z) + Math.abs(at.y - c.at.y) * 3 - (c.seen ? 12 : 0) - (c.taken === s ? 6 : 0);
+    };
+    const mate = seat ^ 1;
+    const list = this.clues.filter((c) => game.time - c.t < 9);
+    if (list.length < 2 || !game.round.seats[mate].bot || !game.active(mate)) return list.sort((p, q) => far(p) - far(q))[0];
+    // Two places and two guards: each takes one, the way that makes for the shortest walks
+    let best: Lead | undefined;
+    let least = Infinity;
+    for (const p of list) for (const q of list) if (p !== q && far(p) + far(q, mate) < least) (least = far(p) + far(q, mate)), (best = p);
+    return best;
+  }
   private patrol(seat: number) {
     const { game } = this;
     const m = this.brains[seat];
@@ -374,13 +400,24 @@ export class HeistBots {
     const rate = (i: number) => {
       const at = heist.vaults[i].at;
       if (game.round.vaults[i] >= 1) return -1e3;
-      return (game.time - this.visited[i]) * (0.8 + this.rnd() * 0.5) + (game.active(seat ^ 1) ? Math.min(20, a.set(...at).distanceTo(mate.pos)) * 1.2 : 0) - a.set(...at).distanceTo(f.pos) * 0.25;
+      // One that was tried before is tried again
+      return game.round.vaults[i] * 25 + (game.time - this.visited[i]) * (0.8 + this.rnd() * 0.5) + (game.active(seat ^ 1) ? Math.min(20, a.set(...at).distanceTo(mate.pos)) * 1.2 : 0) - a.set(...at).distanceTo(f.pos) * 0.25;
     };
-    const i = [0, 1, 2].sort((p, q) => rate(q) - rate(p))[0];
+    const left = [0, 1, 2].filter((k) => game.round.vaults[k] < 1);
+    let i = [0, 1, 2].sort((p, q) => rate(q) - rate(p))[0];
+    let r = 4;
+    if (left.length === 2 && game.active(seat ^ 1)) {
+      // One each from here on, but not rooted to the spot
+      const way = (p: THREE.Vector3, k: number) => a.set(...heist.vaults[k].at).distanceTo(p);
+      const [p, q] = left;
+      const straight = way(f.pos, p) + way(mate.pos, q) < way(f.pos, q) + way(mate.pos, p);
+      i = straight ? p : q;
+      r = this.rnd() < 0.45 ? 12 : 5;
+    }
     m.vault = i;
     // Not always the same way: some places cost more this time
     const salt = Math.floor(this.rnd() * 97);
-    this.go(seat, this.around('guard', nodeAt(nav, a.set(...heist.vaults[i].at).setY(heist.vaults[i].at[1])), 4), (n) => ((Math.floor(n.x / 6) * 7 + Math.floor(n.z / 6) * 13 + Math.floor(n.y / 5) * 5 + salt) % 5) * 0.35);
+    this.go(seat, this.around('guard', nodeAt(nav, a.set(...heist.vaults[i].at)), r), (n) => ((Math.floor(n.x / 6) * 7 + Math.floor(n.z / 6) * 13 + Math.floor(n.y / 5) * 5 + salt) % 5) * 0.35);
   }
   /** Places people can stand within some metres of another, in sight of it. */
   private around(side: 'spy' | 'guard', at: number, r: number) {

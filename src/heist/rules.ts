@@ -93,8 +93,8 @@ export function tickRound(r: Round, dt: number, luck = Math.random()): Round {
   if (r.phase === 'end') return r.left ? r : nextRound(r, luck);
   for (const s of r.seats) if (s.back !== null && r.left <= s.back) s.back = null;
   const spies = spiesOf(r);
-  if (spies.every((s) => r.seats[s].out)) end(r, 'guard', 'caught');
-  else if (ROUND.sweep && guardsOf(r).every((s) => isDown(r, s))) end(r, 'spy', 'sweep');
+  if (spies.every((s) => r.seats[s].out)) end(r, 'guard', 'caught', r.by);
+  else if (ROUND.sweep && guardsOf(r).every((s) => isDown(r, s))) end(r, 'spy', 'sweep', r.by);
   else if (!r.left) end(r, 'guard', 'time');
   return r;
 }

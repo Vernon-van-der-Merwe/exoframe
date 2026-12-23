@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { controls, newBody, settle, steer, stepBody, type Body } from '../body.ts';
-import { FOOT, SUITS, type Size } from '../suits.ts';
+import { FOOT, SIZES, SUITS, type Size } from '../suits.ts';
 import { boxesNear, fitNear, GRAVITY, groundWithin, moveAndCollide, roomAt, wallBeside } from '../world.ts';
 import { heist } from './map.ts';
 import { GUARD, SPY } from './numbers.ts';
@@ -59,6 +59,7 @@ export function place(m: Mover, at: ArrayLike<number>, yaw = 0) {
 
 const TALL = SPY.tall;
 const LOW = SPY.low;
+const FOOT_HALF = SIZES.marine.half;
 /** How far below a beam the feet of someone under it are. */
 export const HANG = SPY.crouched;
 const c = controls();
@@ -134,6 +135,17 @@ function ledge(m: Mover, wish: THREE.Vector3) {
 
 /** Stands up where there is room, and lies low where there is not. */
 const headroom = (p: THREE.Vector3) => roomAt(p, TALL);
+/** The body that runs is a little wider than the one that crawls. Standing up needs that room too, or the walls would throw someone out of a gap on the wrong side. */
+const UPRIGHT = { ...TALL, half: FOOT_HALF + 0.005 };
+function standUp(p: THREE.Vector3) {
+  if (roomAt(p, UPRIGHT)) return true;
+  if (!headroom(p)) return false;
+  const d = UPRIGHT.half - LOW.half + 0.01;
+  for (const [x, z] of [[d, 0], [-d, 0], [0, d], [0, -d], [d, d], [d, -d], [-d, d], [-d, -d]]) {
+    if (roomAt(at.set(p.x + x, p.y, p.z + z), UPRIGHT)) return p.copy(at), true;
+  }
+  return false;
+}
 
 export function stepSpy(m: Mover, w: Want, dt: number) {
   const { f, body: b } = m;
@@ -262,7 +274,7 @@ export function stepSpy(m: Mover, w: Want, dt: number) {
   const up = (w.jump || !b.grounded) && moving && f.vel.y < 4 ? ledge(m, wish) : undefined;
   if (up && (w.jump || f.low || !headroom(at.fromArray(up)))) return start(m, up, 'foot', -1, 0, 5);
 
-  const high = headroom(f.pos);
+  const high = f.low ? (w.low ? headroom(f.pos) : standUp(f.pos)) : roomAt(f.pos, TALL);
   if (w.run && moving && high && b.grounded && m.rest <= 0 && !w.low) {
     const over = vault(m, wish);
     if (over) return;

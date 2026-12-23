@@ -30,7 +30,7 @@ export const SPY = {
 
 export const GUARD = {
   walk: 4,
-  run: 5.8,
+  run: 6.2,
   size: { half: 0.6, height: 2.5, step: 0.55 } as Size,
   /** height of the eyes, and the field of view, which is narrow on purpose */
   eye: 2.2,
@@ -41,7 +41,7 @@ export const GUARD = {
 
 export const GUN = { damage: 52, rate: 1.25, mag: 5, reload: 2.3, range: 60, spread: 0.008, /** wider while running */ hasty: 0.045 };
 
-export const TORCH = { reach: 17, /** half the cone, in radians */ half: 0.27, /** exposure in the middle, right in front */ power: 1.15 };
+export const TORCH = { reach: 20, /** half the cone, in radians */ half: 0.33, /** exposure in the middle, right in front */ power: 1.15 };
 
 export const SCAN = { reach: 13, /** the warning before it goes off */ wait: 0.8, /** movement this recent shows */ recent: 1.6, /** slower than this does not show */ still: 1.2, shown: 2.5, rest: 15 };
 
@@ -79,7 +79,7 @@ export const SEEN = {
   close: 2.6,
 };
 
-export const VAULT = { seconds: 12, /** speed with two */ two: 1.7, reach: 2.1, need: 2, /** guards are told from this share on */ alarm: 0.15, /** faster than this is running about, not opening */ still: 1 };
+export const VAULT = { seconds: 20, /** speed with two */ two: 1.7, reach: 2.1, need: 2, /** guards are told from this share on */ alarm: 0.1, /** faster than this is running about, not opening */ still: 1 };
 
 export const ROUND = {
   seconds: 210,
@@ -97,6 +97,6 @@ export const ROUND = {
 export const BOTS = [
   /** seconds to be sure of a spy in plain view close by, to aim, how far off shots go, and how well spies plan */
   { name: 'Easy', notice: 0.9, aim: 0.75, miss: 0.075, hearing: 0.75, care: 0.5 },
-  { name: 'Normal', notice: 0.55, aim: 0.5, miss: 0.045, hearing: 1, care: 1 },
+  { name: 'Normal', notice: 0.5, aim: 0.47, miss: 0.045, hearing: 1, care: 1 },
   { name: 'Hard', notice: 0.35, aim: 0.32, miss: 0.028, hearing: 1.15, care: 1.4 },
 ];
