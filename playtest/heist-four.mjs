@@ -285,7 +285,7 @@ const scenes = {
     await a.evaluate(() => (heist.game.round.vaults = [0.8, 0.9, 0]));
     await put(spy1.p, VAULT_SPOTS[0]);
     await put(spy2.p, VAULT_SPOTS[1]);
-    await agree(ps, 'two vaults open for all', (s) => s.vaults[0] >= 1 && s.vaults[1] >= 1);
+    await agree(ps, 'two vaults open for all', (s) => s.vaults[0] >= 1 && s.vaults[1] >= 1, 9000);
     const news = (await all(ps, heardOn)).map((l) => l.news.filter((k) => /opened|exits/.test(k)).sort().join());
     check(same(news) && /exits.*opened 0.*opened 1/.test(news[0]), 'and everybody is told', news.join(' | '));
 

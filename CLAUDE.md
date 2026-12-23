@@ -40,6 +40,7 @@ Browser arena shooter: fight on foot, earn a mech suit, lose it, keep fighting. 
 | `src/view.ts`, `src/gun.ts`, `src/hands.ts`, `src/reloads.ts` | Camera feel and recoil; first-person guns; the hands on them; what a reload or swap looks like at each moment |
 | `src/fx.ts`, `src/particles.ts`, `src/words.ts` | Effects by moment; pooled particles and marks; pop-up sound words |
 | `src/sound.ts` | `play(name, { at, kind })` and `updateSound(dt)` |
+| `src/mode.ts`, `src/heist/` | Room for a second game mode, and that mode: spies against guards, a playable test. Everything about it is in `docs/heist.md` |
 
 Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts` and `fx.ts` decide what those sound and look like.
 
@@ -97,6 +98,7 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `node playtest/online.mjs [players] [seconds] [clear|rough|server]` measures how late and how much players hear from each other
 - `node playtest/far.mjs [seconds] [people]` has a player whom nobody reaches directly: how many messages that costs in three hours, and how late and evenly they move
 - `node playtest/host.mjs` lets a phone that hosts fall asleep and a computer that hosts stop, and has someone leave and come back with their score
+- `node playtest/heist.mjs [spy,guard,ninja,camera,pad,sneak] [folder]` plays the spies and guards mode with real keys, `heist-four.mjs [scene]` online, `heist-sim.mjs [rounds]` with bots only. The rest is listed in `docs/heist.md`
 - `node playtest/cut.mjs [arena]` cuts players off from the server and from each other during a match, with `arena` just as the host picks another arena
 
 ## Test links

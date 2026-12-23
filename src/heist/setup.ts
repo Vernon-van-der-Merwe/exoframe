@@ -33,6 +33,8 @@ export function drawSetup() {
   side.disabled = teams.disabled = level.disabled = !mine;
   if (document.activeElement !== level) level.value = String(picked.level);
   if (document.activeElement !== teams) teams.value = picked.together ? '1' : '';
+  // Fingers have no buttons in this mode yet
+  if (S.touch) return 'This test needs a mouse and keyboard, or a controller.';
   if (!S.online) return 'You and a bot against two bots. Sides swap after every round.';
   if (me.deployed) return mine ? 'You are the host. Other teams start a new match after this round.' : `${room.picks()} picks the teams and the bots.`;
   return `Two spies against two guards. Four can play, and bots take the empty places. ${mine ? 'You are the host, so you pick.' : `${room.picks()} picks the teams and the bots.`}`;

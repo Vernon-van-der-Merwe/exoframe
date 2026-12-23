@@ -1,9 +1,9 @@
 /**
- * Plays the spies and guards mode alone with real keys: node playtest/heist.mjs [spy,guard,ninja,camera,sneak] [folder]
+ * Plays the spies and guards mode alone with real keys: node playtest/heist.mjs [spy,guard,ninja,camera,pad,phone,cost,sneak] [folder]
  * spy and guard do every move once, with everybody else standing still, and check it. ninja runs, swings and leaps. sneak lets one guard walk his rounds
  * and has a careful player cross the building to a vault, printing what they see and hear on the way.
  */
-import { open, serve, wait } from './lib.mjs';
+import { controller, fps, hand, open, ready, serve, wait } from './lib.mjs';
 
 const [only = 'spy,guard,ninja', folder] = process.argv.slice(2);
 const site = await serve();
@@ -192,6 +192,8 @@ async function spy() {
   await g.shot('dart-after');
 
   // Smoke and noise maker
+  // Hands need a moment after a dart
+  await wait(500);
   await g.tap('Digit2');
   await g.turn(Math.PI / 2, 0.1);
   await g.click();
@@ -444,6 +446,122 @@ async function guard() {
  * One guard on their rounds, one careful ninja, who knows only what the screen tells: steps, how close they sound, whether
  * a guard is in view, and the meter. In through a gap, to the cold store, out the lamp, open the vault, away over the roof side.
  */
+/** From the main menu into a round and through the moves with nothing but a controller. */
+async function pad() {
+  const B = { jump: 0, burst: 1, reload: 2, swap: 3, ability: 5, alt: 6, fire: 7, sprint: 10, down: 13, left: 14, right: 15 };
+  const keys = /Space|click|\bE\b|\bQ\b|\bShift\b|\bC\b/;
+  for (const side of ['spy', 'guard']) {
+    const p = await open();
+    const c = await controller(p);
+    await p.goto(`${site.url}?dev`);
+    await p.waitForSelector('[data-do=heist]', { state: 'visible', timeout: 30000 });
+    await wait(500);
+    await c.plug();
+    await c.tap(B.jump);
+    for (let i = 0; i < 12 && !(await p.evaluate(() => document.activeElement.dataset.do === 'heist')); i++) await c.tap(B.down);
+    await c.tap(B.jump);
+    await p.waitForFunction(() => window.heist && document.querySelector('#heistsetup')?.offsetParent, null, { timeout: 30000 });
+    if (side === 'guard') await p.selectOption('#heistside', side);
+    await wait(300);
+    if (folder) await p.screenshot({ path: `${folder}/pad-setup-${side}.png` });
+    for (let i = 0; i < 12 && !(await p.evaluate(() => document.activeElement.id === 'go')); i++) await c.tap(B.down);
+    await c.tap(B.jump);
+    const inside = await p.waitForFunction(() => exo.S.locked && exo.S.gamepad && heist.game.round.phase === 'play', null, { timeout: 20000 }).then(() => true, () => false);
+    ok(inside, `${side}: in with the controller alone`);
+    if (!inside) return void (await p.quit());
+    const now = () => p.evaluate(() => ({ how: heist.game.fighters[0].how, low: heist.game.fighters[0].low, torch: heist.game.fighters[0].torch, speed: Math.hypot(heist.game.fighters[0].vel.x, heist.game.fighters[0].vel.z), gadget: heist.my.gadget, mag: heist.game.kits[0].mag, traps: heist.game.round.traps.length, text: document.querySelector('#heist').innerText.replace(/\s+/g, ' ') }));
+    const put = (at, yaw) => p.evaluate(([at, yaw]) => {
+      heist.bots.step = (i) => { const { want } = heist.bots.brains[i]; want.wish.set(0, 0, 0); return Object.assign(want, { ahead: 0, run: false, low: false, jump: false, use: false, slide: false }); };
+      heist.game.movers[0].f.pos.set(...at);
+      exo.me.yaw = yaw;
+    }, [at, yaw]);
+    if (side === 'spy') {
+      await put([-22, 0, -8], Math.PI);
+      await c.push(0, 0, -0.55);
+      await wait(600);
+      const slow = (await now()).speed;
+      await c.push(0, 0, -1);
+      await wait(600);
+      const fast = (await now()).speed;
+      await c.push(0, 0, 0);
+      ok(slow > 1 && fast > 7, 'the stick walks, and runs all the way out', `${slow.toFixed(1)} ${fast.toFixed(1)}`);
+      await c.tap(B.burst);
+      await wait(300);
+      ok((await now()).low, 'crouches');
+      await c.tap(B.burst);
+      await c.tap(B.right);
+      ok((await now()).gadget === 'noise', 'picks a gadget', (await now()).gadget);
+      await put([-18.4, 0, 7], -Math.PI / 2);
+      await wait(300);
+      const text = (await now()).text;
+      ok(!keys.test(text), 'names the buttons, not keys', text);
+      if (folder) await p.screenshot({ path: `${folder}/pad-spy.png` });
+      await c.tap(B.ability);
+      await wait(400);
+      ok((await now()).how === 'climb', 'gets on a pipe', (await now()).how);
+    } else {
+      await put([0, 0, 7], 1.57);
+      await c.tap(B.fire);
+      await wait(200);
+      const a = await now();
+      await c.tap(B.burst);
+      await c.tap(B.swap);
+      await wait(300);
+      const b = await now();
+      ok(a.mag === 4 && !b.torch && b.traps === 1, 'shoots, torch, alarm', JSON.stringify([a.mag, b.torch, b.traps]));
+      ok(!keys.test(b.text), 'names the buttons, not keys', b.text);
+      if (folder) await p.screenshot({ path: `${folder}/pad-guard.png` });
+    }
+    ok(!p.errors.length, 'no errors on the page', p.errors[0]);
+    await p.quit();
+  }
+}
+
+/** Pictures a second here and in the arena, on the same computer at full graphics. Only means something when nothing else runs. */
+async function cost() {
+  for (const where of ['arena', 'spy', 'guard']) {
+    const p = await open({ width: 1920, height: 1080 });
+    await p.addInitScript(() => (localStorage.exoframe = '{"graphics":"high"}'));
+    await p.goto(`${site.url}?dev${where === 'arena' ? '&offline' : ''}`);
+    if (where === 'arena') await ready(p);
+    else {
+      await p.waitForSelector('[data-do=heist]', { state: 'visible', timeout: 30000 });
+      await p.click('[data-do=heist]');
+      await p.waitForFunction(() => window.heist && document.querySelector('#heistsetup')?.offsetParent, null, { timeout: 30000 });
+      await p.selectOption('#heistside', where);
+    }
+    await p.click('#go');
+    await p.waitForFunction(() => exo.S.locked, null, { timeout: 20000 });
+    await wait(7000);
+    const list = [];
+    for (let i = 0; i < 4; i++) list.push(await fps(p));
+    console.log('    ', where.padEnd(6), list.join(' '), 'pictures a second');
+    await p.quit();
+  }
+}
+
+/** Fingers have no buttons of their own in this mode yet. It must still open, say so, and lead back. */
+async function phone() {
+  const p = await open({ width: 844, height: 390, touch: true });
+  const h = await hand(p);
+  await p.goto(`${site.url}?dev`);
+  await p.waitForSelector('[data-do=heist]', { state: 'visible', timeout: 30000 });
+  await wait(500);
+  if (folder) await p.screenshot({ path: `${folder}/phone-menu.png` });
+  await p.tap('[data-do=heist]');
+  await p.waitForFunction(() => window.heist && document.querySelector('#heistsetup')?.offsetParent, null, { timeout: 30000 });
+  await wait(300);
+  if (folder) await p.screenshot({ path: `${folder}/phone-setup.png` });
+  await p.tap('#go');
+  await p.waitForFunction(() => exo.S.locked && heist.game.round.phase === 'play', null, { timeout: 20000 }).catch(() => ok(false, 'goes in'));
+  await wait(500);
+  void h;
+  if (folder) await p.screenshot({ path: `${folder}/phone-play.png` });
+  console.log('    ', await p.evaluate(() => document.querySelector('#heist').innerText.replace(/\s+/g, ' ')));
+  ok(!p.errors.length, 'no errors on the page', p.errors[0]);
+  await p.quit();
+}
+
 async function camera() {
   const g = await play('spy');
   await g.calm();
@@ -521,7 +639,7 @@ async function sneak() {
 }
 
 try {
-  await Promise.all(only.split(',').map((k) => ({ spy, guard, ninja, camera, sneak })[k]()));
+  await Promise.all(only.split(',').map((k) => ({ spy, guard, ninja, camera, pad, phone, cost, sneak })[k]()));
 } catch (e) {
   console.log('FAILED', e.stack);
   bad++;
