@@ -157,7 +157,7 @@ export const SUITS: Record<SuitId, SuitDef> = {
       cruise: 27, dive: 40, thrust: 26, turn: 46, pull: 17, scrub: 2, hover: 11, rise: 10, brake: 30, steady: 42, glide: 3.5, catch: 14,
       burn: 10, idle: 9, dash: { speed: 28, seconds: 0.2, cost: 22, rest: 0.8 }, weight: 0.8, fall: 14,
     },
-    weapon: { name: 'Pulse repeater', damage: 9, vsSuit: 9, rate: 11, spread: 0.016, pellets: 1, range: 180, color: 0x7fe3ff, mag: 44, reload: 1.7 },
+    weapon: { name: 'Pulse repeater', damage: 8, vsSuit: 9, rate: 11, spread: 0.016, pellets: 1, range: 180, color: 0x7fe3ff, mag: 44, reload: 1.7 },
     secondary: { name: 'Missile salvo', cd: 7 },
     ability: { name: 'Overdrive', cd: 14 },
     camera: [1.9, 6.6, 0.9],
@@ -217,7 +217,7 @@ export const SUITS: Record<SuitId, SuitDef> = {
       cruise: 18, dive: 27, thrust: 12, turn: 19, pull: 9, scrub: 0.5, hover: 9, rise: 7, brake: 8, steady: 18, glide: 1.2, catch: 10,
       burn: 10, idle: 4.5, dash: { speed: 22, seconds: 0.24, cost: 22, rest: 0.9 }, weight: 0.38, fall: 4.5,
     },
-    weapon: { name: 'Shear cutter', damage: 8, vsSuit: 10, rate: 2.4, spread: 0.006, pellets: 5, range: 70, color: 0xd4ff6a, fan: 0.07, mag: 10, reload: 1.6 },
+    weapon: { name: 'Shear cutter', damage: 9, vsSuit: 10, rate: 2.4, spread: 0.006, pellets: 5, range: 70, color: 0xd4ff6a, fan: 0.07, mag: 10, reload: 1.6 },
     secondary: { name: 'Lift charge', cd: 6 },
     ability: { name: 'Dead weight', cd: 16 },
     camera: [2, 6.9, 1],
@@ -273,7 +273,7 @@ export interface Projectile {
 /** Explosive projectiles, by kind: 0 siege rocket, 1 micro missile, 2 frag grenade, 3 lift charge. */
 export const PROJ: Projectile[] = [
   { speed: 60, gravity: 0, damage: 55, vsSuit: 130, heavy: true, splash: 5.5, size: 1, color: 0xffc27a },
-  { speed: 75, gravity: 0, damage: 17, vsSuit: 50, heavy: true, splash: 2.8, size: 0.55, color: 0xffc27a },
+  { speed: 75, gravity: 0, damage: 20, vsSuit: 50, heavy: true, splash: 2.8, size: 0.55, color: 0xffc27a },
   { speed: 27, gravity: 20, damage: 45, vsSuit: 50, splash: 4.5, size: 0.7, color: 0xffc27a },
   { speed: 36, gravity: 14, damage: 20, vsSuit: 60, heavy: true, splash: 6, size: 0.9, color: 0xd4ff6a, push: 12 },
 ];

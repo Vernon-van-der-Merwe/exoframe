@@ -36,7 +36,7 @@ Browser arena shooter: fight on foot, earn a mech suit, lose it, keep fighting. 
 | `src/scene.ts`, `src/post.ts` | Renderer, lights and quality; the comic-page look (ink, dots, outlines on fighters) |
 | `src/halo.ts` | The mask of where fighters are and the line round them: ink up close, a pale edge far away |
 | `src/pace.ts` | How much is drawn on slower graphics cards, and waiting for the card so the view never trails the mouse |
-| `src/arm.ts` | Where the camera sits behind a suit, and how it gets past posts and walls without moving the aim. Pure |
+| `src/arm.ts` | Where the camera sits behind a suit, how it gets past posts and walls with the aim as steady as can be, and how see-through the suit is when in the way. Pure |
 | `src/view.ts`, `src/gun.ts`, `src/hands.ts`, `src/reloads.ts` | Camera feel and recoil; first-person guns; the hands on them; what a reload or swap looks like at each moment |
 | `src/fx.ts`, `src/particles.ts`, `src/words.ts` | Effects by moment; pooled particles and marks; pop-up sound words |
 | `src/sound.ts` | `play(name, { at, kind })` and `updateSound(dt)` |
@@ -82,7 +82,8 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `node playtest/flow.mjs [map] [runs]` lets thousands of pretend people and suits loose on an arena, without a browser, and counts what stops them
 - `node playtest/moves.mjs [folder]` does every move with real keys and measures it; `node playtest/seen.mjs` checks how a fast mover looks to someone else, and that shots at it count
 - `node playtest/feel.mjs [folder]` checks what moving looks like through the camera, keys held through a pause, running out of energy in the air, and the view when a suit is lost
-- `node playtest/duel.mjs [folder]` checks that two screens agree on rounds, reloads, damage from behind, charge, broken suits and who sees a cloaked one
+- `node playtest/arm.mjs [map] [minutes] [seed]` flies every suit about an arena without a browser and counts how often the camera behind it is cramped, jumps, loses sight of the suit or has it in the way of the aim
+- `node playtest/duel.mjs [folder]` checks that two screens agree on rounds, reloads, damage from behind, hard landings, charge, broken suits and who sees a cloaked one
 - `node playtest/crowd.mjs` lets three people and bots fight, drops the host, and compares every score with every kill feed. `stay.mjs` cuts two people off and has a winner leave; `slow.mjs` does the room screen with a slow room service
 - `node playtest/gyre.mjs` checks the Gyre's shove and heavy ground reach another player
 - `node playtest/lag.mjs [url]` measures how far the picture trails the mouse at growing loads
