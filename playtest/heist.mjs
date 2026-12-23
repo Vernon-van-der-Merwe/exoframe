@@ -1,11 +1,11 @@
 /**
- * Plays the spies and guards mode alone with real keys: node playtest/heist.mjs [spy,guard,sneak] [folder]
- * spy and guard do every move once, with everybody else standing still, and check it. sneak lets one guard walk his rounds
+ * Plays the spies and guards mode alone with real keys: node playtest/heist.mjs [spy,guard,ninja,sneak] [folder]
+ * spy and guard do every move once, with everybody else standing still, and check it. ninja runs, swings and leaps. sneak lets one guard walk his rounds
  * and has a careful player cross the building to a vault, printing what they see and hear on the way.
  */
 import { open, serve, wait } from './lib.mjs';
 
-const [only = 'spy,guard', folder] = process.argv.slice(2);
+const [only = 'spy,guard,ninja', folder] = process.argv.slice(2);
 const site = await serve();
 let bad = 0;
 const ok = (yes, what, more = '') => {
@@ -104,7 +104,7 @@ async function spy() {
   };
   const { p } = g;
   const speeds = [await gone([]), await gone(['ShiftLeft']), await gone([], true)];
-  ok(Math.abs(speeds[0] - 3.9) < 0.3 && speeds[1] > 6.3 && Math.abs(speeds[2] - 2.5) < 0.3, 'walks, runs, creeps', speeds.map((v) => v.toFixed(1)).join(' '));
+  ok(Math.abs(speeds[0] - 4.4) < 0.3 && speeds[1] > 7.5 && Math.abs(speeds[2] - 3.3) < 0.3, 'walks, runs, creeps', speeds.map((v) => v.toFixed(1)).join(' '));
 
   // A pipe up the outside into the gutter
   await g.put(0, [-18.4, 0, 7], -Math.PI / 2);
@@ -112,9 +112,9 @@ async function spy() {
   await wait(300);
   s = await g.now();
   ok(s.how === 'climb', 'gets on a pipe', s.how);
-  await g.hold(['KeyW'], 1500);
+  await g.hold(['KeyW'], 1000);
   await g.shot('climb');
-  await g.hold(['KeyW'], 2600);
+  await g.hold(['KeyW'], 2000);
   await wait(300);
   s = await g.now();
   ok(s.how === 'foot' && s.at[1] > 8.5, 'and off it in the gutter', JSON.stringify(s.at));
@@ -129,7 +129,7 @@ async function spy() {
   const along = (await g.now()).at[0] - s.at[0];
   ok(along > 0.8, 'goes along it', along.toFixed(2));
   await g.shot('hang');
-  await g.tap('Space');
+  await g.tap('KeyC');
   await wait(500);
   s = await g.now();
   ok(s.how === 'foot' && s.at[1] < 0.1, 'and lets go');
@@ -157,7 +157,7 @@ async function spy() {
   await g.put(0, [-12, 0, -11.2], Math.PI);
   await g.tap('KeyE');
   await wait(400);
-  await g.hold(['KeyW'], 1150);
+  await g.hold(['KeyW'], 850);
   await g.hold(['KeyA'], 200);
   await wait(500);
   s = await g.now();
@@ -256,6 +256,101 @@ async function spy() {
   await g.end();
 }
 
+/** Everything a ninja can do that a soldier cannot. */
+async function ninja() {
+  const g = await play('spy');
+  const { p } = g;
+  let s;
+  await g.calm();
+  for (const [i, at] of [[2, [-20, 0, 20]], [3, [20, 0, 20]], [1, [22, 0, -20]]]) await g.put(i, at);
+  /** Watches while keys are held: which stunts were seen, how fast and how high it got, how loud it was. */
+  const filmed = async (name, keys, ms, during = async () => {}) => {
+    await p.evaluate(() => {
+      const f = heist.game.fighters[0];
+      const seen = (heist.film = { stunts: [], hows: [], top: 0, high: -9, low: 99, loud: 0 });
+      const was = heist.game.onNoise;
+      heist.unfilm = () => (heist.game.onNoise = was);
+      heist.game.onNoise = (n) => (n.by === 0 && (seen.loud = Math.max(seen.loud, n.loud)), was(n));
+      const look = () => {
+        if (heist.film !== seen) return;
+        if (seen.stunts.at(-1) !== f.stunt) seen.stunts.push(f.stunt);
+        if (seen.hows.at(-1) !== f.how) seen.hows.push(f.how);
+        seen.top = Math.max(seen.top, Math.hypot(f.vel.x, f.vel.z));
+        seen.high = Math.max(seen.high, f.pos.y);
+        seen.low = Math.min(seen.low, f.pos.y);
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    for (const k of keys) await p.keyboard.down(k);
+    await Promise.all([wait(ms), wait(ms / 2).then(() => g.shot(name)), during()]);
+    for (const k of keys) await p.keyboard.up(k);
+    return p.evaluate(() => {
+      const seen = heist.film;
+      heist.film = undefined;
+      heist.unfilm();
+      const f = heist.game.fighters[0];
+      return { ...seen, at: f.pos.toArray().map((v) => +v.toFixed(1)), how: f.how };
+    });
+  };
+
+  // Over a hedge at a run without stopping
+  await g.put(0, [-10, 0, -19], 0);
+  s = await filmed('vault', ['KeyW', 'ShiftLeft'], 900);
+  ok(s.stunts.includes('vault') && s.top > 7, 'runs over a hedge', JSON.stringify(s));
+
+  // Along a wall, and off it
+  await g.put(0, [-17.6, 0, -16], Math.PI + 0.12);
+  s = await filmed('wallrun', ['KeyW', 'ShiftLeft'], 1300, async () => (await wait(350), await g.tap('Space')));
+  ok(s.stunts.some((k) => /^wall/.test(k)), 'runs along a wall', JSON.stringify(s));
+
+  // From the ground of the courtyard to the roof by bars and beams
+  await g.put(0, [2.5, 0, 0], Math.PI / 2);
+  await wait(200);
+  await g.tap('Space');
+  await wait(500);
+  ok((await g.now()).how === 'hang', 'takes hold of the bar');
+  await g.tap('Space');
+  await wait(500);
+  s = await g.now();
+  ok(s.how === 'foot' && s.at[1] > 3.2, 'and stands on it', JSON.stringify(s.at));
+  await g.shot('bar');
+  await p.keyboard.down('KeyW');
+  await g.tap('Space');
+  await wait(700);
+  await p.keyboard.up('KeyW');
+  s = await g.now();
+  ok(s.at[1] > 4.2, 'leaps to the beam above', JSON.stringify([s.how, s.at]));
+  await g.shot('beam');
+
+  // The tightrope over the lobby
+  await g.put(0, [-5, 5.3, 15.6], -Math.PI / 2);
+  s = await filmed('tightrope', ['KeyW'], 1800);
+  ok(s.low > 5.2 && s.stunts.includes('balance') && Math.abs(s.at[2] - 15.4) < 0.1, 'walks the tightrope', JSON.stringify(s));
+
+  // Off the roof into a silent roll
+  await g.put(0, [-17.8, 9.1, 6], 0.46);
+  s = await filmed('roll', ['KeyW', 'ShiftLeft'], 1500, async () => (await wait(700), await g.tap('KeyC')));
+  ok(s.stunts.includes('roll') && s.loud < 13, 'rolls out of a fall from the roof', JSON.stringify(s));
+
+  // Down the line
+  await g.put(0, [16.2, 10, -15], -Math.PI / 2);
+  await wait(200);
+  await g.shot('zip-start');
+  if (process.env.SKY) console.log(await p.evaluate(() => {
+    const out = [];
+    let top = heist.stage.lines;
+    while (top.parent) top = top.parent;
+    top.traverseVisible((o) => { if (!o.isMesh && !o.isPoints && !o.isSprite) return; const g = o.geometry; g?.computeBoundingSphere?.(); const c = g?.boundingSphere?.center?.clone().applyMatrix4(o.matrixWorld); out.push([o.type, o.name, o.parent?.name, o.material?.type, o.material?.color?.getHexString?.(), o.count ?? '', c?.toArray().map((v) => Math.round(v)).join(), Math.round(g?.boundingSphere?.radius ?? 0)].join(' ')); });
+    return out.join('\n');
+  }));
+  s = await filmed('zip', [], 1900, async () => (await wait(60), await g.tap('KeyE')));
+  await wait(500);
+  s = { ...s, ...(await g.now()) };
+  ok(s.stunts.includes('zip') && s.at[1] < 0.5, 'rides the line down', JSON.stringify(s));
+  await g.end();
+}
+
 async function guard() {
   const g = await play('guard');
   const { p } = g;
@@ -264,7 +359,7 @@ async function guard() {
   await g.put(2, [20, 0, 20]);
   await g.put(3, [20, 0, -20]);
   let s;
-  await g.put(0, [-8, 0, 7], -Math.PI / 2);
+  await g.put(0, [-7, 0, 7], -Math.PI / 2);
   await p.keyboard.down('KeyW');
   await wait(600);
   const walk = await p.evaluate(() => heist.game.fighters[0].vel.length());
@@ -392,7 +487,7 @@ async function sneak() {
 }
 
 try {
-  await Promise.all(only.split(',').map((k) => ({ spy, guard, sneak })[k]()));
+  await Promise.all(only.split(',').map((k) => ({ spy, guard, ninja, sneak })[k]()));
 } catch (e) {
   console.log('FAILED', e.stack);
   bad++;

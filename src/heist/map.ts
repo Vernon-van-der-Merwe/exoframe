@@ -27,6 +27,13 @@ export interface Beam {
   /** ends of its underside, along x or z */
   from: Spot;
   to: Spot;
+  /** height of its upper side, to stand on where there is room */
+  top: number;
+}
+/** A line from the roof to the grounds. Both ends are where the feet are. */
+export interface Zip {
+  from: Spot;
+  to: Spot;
 }
 export interface Lamp {
   at: Spot;
@@ -46,6 +53,7 @@ export interface HeistMap extends MapDef {
   pipes: Pipe[];
   lockers: Locker[];
   beams: Beam[];
+  zips: Zip[];
   lamps: Lamp[];
   vaults: Vault[];
   exits: Exit[];
@@ -72,6 +80,9 @@ const EDGE = 0x6a7078;
 const METAL = 0x9a8f7a;
 const CRATE = 0x867a68;
 const PIPE = 0xc08a4a;
+const TIMBER = 0xa8794a;
+const SOLAR = 0x2f5f8f;
+const GREEN = 0x5f8a4a;
 const DUCT = 0x5f6b78;
 
 const rooms: Room[] = [
@@ -220,17 +231,35 @@ for (const { at: [x, y, z], pipe: [px, pz], top } of pipes) {
 }
 
 // Beams: two to walk on, the rest to hang from
-put(METAL, -6, 6, 3.5, 3.85, 11.75, 12.25);
-put(METAL, -0.25, 0.25, 5.6, 6, -5, 5);
-put(METAL, -0.5, 16.5, 3, 3.3, -11.2, -10.8);
-put(METAL, -5.2, -4.8, 3, 3.3, -16.5, -9);
-put(METAL, -8.5, 8.5, 3, 3.3, -7.2, -6.8);
-put(METAL, 6.5, 16.5, 8, 8.3, 13.8, 14.2);
-put(METAL, -8.5, 8.5, 8, 8.3, 6.8, 7.2);
-const beams: Beam[] = [
-  { from: [-6, 3.5, 12], to: [6, 3.5, 12] }, { from: [0, 5.6, -5], to: [0, 5.6, 5] }, { from: [-0.5, 3, -11], to: [16.5, 3, -11] }, { from: [-5, 3, -16.5], to: [-5, 3, -9] },
-  { from: [-8.5, 3, -7], to: [8.5, 3, -7] }, { from: [6.5, 8, 14], to: [16.5, 8, 14] }, { from: [-8.5, 8, 7], to: [8.5, 8, 7] },
-];
+const beams: Beam[] = [];
+const beam = (x0: number, x1: number, z0: number, z1: number, y: number, top: number, wide = 0.25) => {
+  beams.push({ from: [x0, y, z0], to: [x1, y, z1], top });
+  put(TIMBER, x0 === x1 ? x0 - wide : x0, x0 === x1 ? x0 + wide : x1, y, top, z0 === z1 ? z0 - wide : z0, z0 === z1 ? z0 + wide : z1);
+};
+/** Thin, for swinging from. */
+const bar = (x0: number, x1: number, z0: number, z1: number, y: number) => beam(x0, x1, z0, z1, y, y + 0.16, 0.08);
+beam(-6, 6, 12, 12, 3.5, 3.85); beam(0, 0, -5, 5, 5.6, 6);
+beam(-0.5, 16.5, -11, -11, 3, 3.3, 0.2); beam(-5, -5, -16.5, -9, 3, 3.3, 0.2); beam(-8.5, 8.5, -7, -7, 3, 3.3, 0.2);
+beam(6.5, 16.5, 14, 14, 8, 8.3, 0.2); beam(-8.5, 8.5, 7, 7, 8, 8.3, 0.2);
+// Up through the courtyard without a pipe: bar, beam, bar, and over it at the height of the roof
+bar(2.4, 2.4, -5, 5, 3.1); bar(-5, 5, 2.2, 2.2, 8.5); beam(-5, 5, -2, -2, 9.65, 10);
+// Across the lobby above everybody's heads: a tightrope between office and archive, and a bar to swing to it from the gallery
+beam(-6, 6, 15.4, 15.4, 5, 5.3); bar(-6, 6, 11.2, 11.2, 7.3);
+hole(-6.35, -5.95, 5.3, 6.25, 15.4 - W, 15.4 + W); hole(5.95, 6.35, 5.3, 6.25, 15.4 - W, 15.4 + W);
+
+// Outside, steps for those who jump: planter, sun roof, balcony with a window, awning, gutter. The same on both sides
+for (const s of [1, -1]) {
+  const at = (color: number, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => put(color, s > 0 ? x0 : -x1, s > 0 ? x1 : -x0, y0, y1, s > 0 ? z0 : -z1, s > 0 ? z1 : -z0);
+  at(GREEN, 20, 21.6, 0, 1.6, -10.4, -8.8);
+  at(SOLAR, 19.2, 21, 3, 3.25, -14, -11.4); at(TIMBER, 20.6, 20.8, 0, 3, -13.8, -13.6); at(TIMBER, 20.6, 20.8, 0, 3, -11.8, -11.6);
+  at(TIMBER, 17, 18.4, 4.6, 5, -15, -10);
+  hole(...((s > 0 ? [16.5, 17, 5.5, 6.7, -13.1, -11.9] : [-17, -16.5, 5.5, 6.7, 11.9, 13.1]) as Span));
+  cut(...((s > 0 ? [17, 18.4, 8.8, 9.1, -17.6, -15.8] : [-18.4, -17, 8.8, 9.1, 15.8, 17.6]) as Span));
+  at(SOLAR, 17, 18.2, 7, 7.2, -17.6, -15.8);
+  // The mast of a line
+  at(TIMBER, 19, 19.14, 0, 13.4, -15.5, -15.36);
+}
+const zips: Zip[] = [{ from: [19, 11, -15], to: [21.8, 0, 3.4] }, { from: [-19, 11, 15], to: [-21.8, 0, -1.6] }];
 
 const lockers: Locker[] = [
   { at: [-3, 0, -8.75], sides: [[-3, 0, -10], [-3, 0, -7]] },
@@ -250,7 +279,7 @@ const vaults: Vault[] = [
 for (const { at: [x, y, z] } of vaults) put(0xd6c27a, x - 0.6, x + 0.6, y, y + 1.5, z - 0.6, z + 0.6);
 
 // Cover: high enough to crouch behind, low enough for a guard to look over
-const crate = (y: number, x0: number, x1: number, z0: number, z1: number, h = 1.2) => put(CRATE, x0, x1, y, y + h, z0, z1);
+const crate = (y: number, x0: number, x1: number, z0: number, z1: number, h = 1.2, color = CRATE) => put(color, x0, x1, y, y + h, z0, z1);
 crate(0, -13.4, -10.6, -16.5, -15.6, 1.4); crate(0, -6.4, -6, -16.5, -13.6, 2.1); crate(0, -11, -7.6, -11, -10.4);
 crate(0, 2, 5, -13.4, -12.6); crate(0, 8.4, 9.4, -15.4, -12.6); crate(0, 11, 13, -12.4, -11.6, 0.9);
 crate(0, 12.6, 15.4, 3.4, 4.6, 1.4); crate(0, 14.5, 16.5, 7.4, 8.5);
@@ -265,9 +294,11 @@ crate(5, 9, 9.6, 9, 10.4, 2); crate(5, 14.6, 16.5, 11.4, 12.2, 1.3); crate(5, 7.
 crate(5, -10.4, -8.6, 13.4, 14.6, 1); crate(5, -15.4, -13.6, 11.4, 14, 1);
 crate(5, -12.6, -11.4, -6.6, -2, 1.7);
 crate(10, -7.2, -6.6, -14.6, -10.2, 1.2); crate(10, -1.4, 1.8, -15.4, -14.6, 1.2); crate(10, 4.6, 7.4, -14.6, -13.8, 1.2);
-crate(10, -13, -11.2, -8, -6, 1.4); crate(10, -1, 1.6, 10.4, 12, 1.4); crate(10, 7, 9, -4.6, -3, 1.2); crate(10, -15.4, -14, 13, 15, 1.2);
+crate(10, -13, -11.2, -8, -6, 1.4); crate(10, -1, 1.6, 10.4, 12, 1.4); crate(10, 7, 9, -4.6, -3, 1.2, GREEN); crate(10, -15.4, -14, 13, 15, 1.2, GREEN);
+// Rows of solar panels, just right to run over
+crate(10, 9.4, 13.4, 6.4, 7.4, 1, SOLAR); crate(10, 9.4, 13.4, 9.4, 10.4, 1, SOLAR); crate(10, -13.4, -9.4, 3.4, 4.4, 1, SOLAR); crate(10, -13.4, -9.4, 0.4, 1.4, 1, SOLAR); crate(10, -13.4, -9.4, -2.6, -1.6, 1, SOLAR);
 // Hedges and boxes in the grounds
-crate(0, -13, -7, -22.6, -21.6); crate(0, 3, 8, -21.6, -20.6); crate(0, -22.6, -21.6, 3, 10); crate(0, 20.6, 21.6, -13, -6); crate(0, 20.8, 21.8, 10.4, 15); crate(0, 5, 9, 21, 22); crate(0, -13, -8, 20.6, 21.6); crate(0, -22, -20.6, -12, -9);
+crate(0, -13, -7, -22.6, -21.6, 1.2, GREEN); crate(0, 3, 8, -21.6, -20.6, 1.2, GREEN); crate(0, -22.6, -21.6, 3, 10, 1.2, GREEN); crate(0, 20.6, 21.6, -13, -6, 1.2, GREEN); crate(0, 20.8, 21.8, 10.4, 15, 1.2, GREEN); crate(0, 5, 9, 21, 22, 1.2, GREEN); crate(0, -13, -8, 20.6, 21.6, 1.2, GREEN); crate(0, -22, -20.6, -12, -9, 1.2, GREEN);
 
 const { boxes, quads } = carve(ops);
 
@@ -288,6 +319,7 @@ export const heist: HeistMap = {
   pipes,
   lockers,
   beams,
+  zips,
   vaults,
   gaps,
   quads,

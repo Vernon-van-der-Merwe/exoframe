@@ -178,7 +178,7 @@ export class HeistBots {
     } else if (f.how === 'hide') {
       want.yaw = yawTo(dir.x, dir.z);
       want.use = press();
-    } else if (f.how === 'hang') want.jump = press();
+    } else if (f.how === 'hang') want.slide = press();
     else if (f.how === 'foot') {
       // Gaps are narrow: go to the middle of the way in first
       const narrow = spy && [m.at, m.at + 1].some((i) => m.path[i] && navOf('spy').nodes[m.path[i].node].tight);

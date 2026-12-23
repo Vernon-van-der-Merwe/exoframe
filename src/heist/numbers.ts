@@ -3,13 +3,24 @@ import type { Size } from '../suits.ts';
 
 export const SPY = {
   hp: 100,
-  walk: 3.9,
-  run: 7,
-  /** crouched, and the same in a duct */
-  sneak: 2.5,
-  crawl: 2.2,
-  climb: 3,
-  hang: 2,
+  /** light on their feet without any key held, and flat out */
+  walk: 4.4,
+  run: 8,
+  /** a low prowl without a sound, and flat on the belly in a crawl way */
+  sneak: 3.3,
+  crawl: 2.6,
+  climb: 4,
+  hang: 3,
+  /** the most speed that slides, wall runs and leaps give in here, where rooms are small */
+  top: 10.5,
+  /** letting go of a beam or a pipe with a leap: out, and up */
+  leap: [7.2, 7.4],
+  /** running into something up to this high goes over it, as far as this */
+  vault: { high: 1.4, far: 3.2 },
+  /** down a line */
+  zip: 11,
+  /** falls faster than this end in a roll, for those who hold crouch: no noise, and on with the speed */
+  roll: { from: 6.5, seconds: 0.45 },
   /** collision: standing, and low, which fits through every gap and duct */
   tall: { half: 0.35, height: 1.8, step: 0.55 } as Size,
   low: { half: 0.35, height: 0.75, step: 0.55 } as Size,
@@ -50,7 +61,7 @@ export const GADGET_ORDER: Gadget[] = ['dart', 'noise', 'smoke'];
 
 /** How far a noise carries in the open. Walls and floors in between take their share, see heard() in rules.ts. */
 export const LOUD = {
-  sneak: 0, walk: 6, run: 14, crawl: 5, climb: 4, hang: 2.5, slide: 9, land: [7, 16],
+  sneak: 0, walk: 4.5, run: 12, wallRun: 7, crawl: 5, climb: 3, hang: 2, slide: 8, zip: 9, land: [6, 15], roll: 3,
   guardWalk: 17, guardRun: 24, guardLand: 26,
   dart: 3, glass: 10, decoy: 24, smoke: 12, vault: 9, locker: 5, takedown: 20,
   shot: 60, smash: 20, scan: 26, trap: 40, reload: 8, torch: 3,

@@ -17,7 +17,7 @@ import { HeistBots } from './bots.ts';
 import { Stage } from './draw.ts';
 import { Hud, KEY } from './hud.ts';
 import { chime, sound } from './sounds.ts';
-import { beamNear, inDuct, lockerNear, newWant, pipeFrom, pipeNear } from './move.ts';
+import { beamNear, inDuct, lockerNear, newWant, pipeFrom, pipeNear, zipNear } from './move.ts';
 import { GADGET_ORDER, GADGETS, GUARD, GUN, LOUD, ROUND, SPY, type Gadget } from './numbers.ts';
 import { clear } from './light.ts';
 import { botSeat, guardsOf, heard, lookDir, matchOver, newRound, sees, sideOf, spiesOf, tallOf, teamOf, type Noise } from './rules.ts';
@@ -32,7 +32,7 @@ let hud: Hud;
 let stage: Stage;
 
 /** What the player holds down or has chosen. */
-const my = { low: false, gadget: 'dart' as Gadget, zoom: 0, bob: 0, kick: 0, eye: 1.6, dist: 0, seenT: 0 };
+const my = { low: false, gadget: 'dart' as Gadget, zoom: 0, bob: 0, kick: 0, eye: 1.6, dist: 0, seenT: 0, rush: 0, lean: 0 };
 const want = newWant();
 const right = new THREE.Vector3();
 const flat = new THREE.Vector3();
@@ -186,7 +186,7 @@ function control(dt: number) {
   want.wish.addScaledVector(flat, want.ahead).addScaledVector(right, across);
   if (want.wish.lengthSq() > 1) want.wish.normalize();
   want.run = keys.has('ShiftLeft');
-  if (f.how === 'climb') want.wish.copy(right).multiplyScalar(across).addScaledVector(flat, Math.abs(want.ahead) > 0.3 ? 0 : 0);
+  if (f.how === 'climb' && !input.jumpPressed) want.wish.copy(right).multiplyScalar(across);
   if (game.active(seat) && game.round.phase === 'play') spy ? spyKeys(f) : guardKeys(f, dt);
   clearKeys();
 }
@@ -194,11 +194,16 @@ function control(dt: number) {
 function spyKeys(f: Game['fighters'][number]) {
   const speed = Math.hypot(f.vel.x, f.vel.z);
   if (input.burstPressed) {
-    if (want.run && speed > SPY.walk * 1.2 && !my.low) want.slide = true;
+    const flying = f.how === 'foot' && !game.movers[seat]!.body.grounded;
+    if (f.how === 'hang') want.slide = true;
+    // On the way down it readies a roll
+    else if (flying) my.low = true;
+    else if (want.run && speed > SPY.walk * 1.2 && !my.low) want.slide = true;
     else my.low = !my.low;
   }
   // Running and jumping stand up by themselves
   if (my.low && !inDuct(f.pos) && f.how === 'foot' && (input.jumpPressed || (want.run && speed > 0.5 && !want.slide && !wasRun))) my.low = false;
+  if (f.stunt === 'roll' && want.run) my.low = false;
   wasRun = want.run;
   want.low = my.low;
   want.jump = input.jumpPressed;
@@ -241,11 +246,12 @@ function prompt() {
   const key = (k: string, s: string) => `<kbd>${k}</kbd>${s}`;
   if (!game.spy(seat)) return game.lockerAhead(f) >= 0 ? key(KEY.up(), 'Bang on the locker') : '';
   if (game.victim(seat) >= 0) return key(KEY.use(), 'Tear out the power cell');
-  if (f.how === 'climb') return key('', 'Forward and back to climb, sideways to step off').replace('<kbd></kbd>', '');
-  if (f.how === 'hang') return key(KEY.up(), 'Let go');
+  if (f.how === 'climb') return key('', 'Forward and back to climb, sideways to step off').replace('<kbd></kbd>', '') + ` &nbsp; ${key(KEY.up(), 'Leap')}`;
+  if (f.how === 'hang') return `${key(KEY.up(), 'Up, or leap where you go')} &nbsp; ${key(KEY.low(), 'Let go')}`;
   if (f.how === 'hide') return key(KEY.use(), 'Out on the side you look at');
   if (f.how !== 'foot') return '';
   if (game.trapNear(f.pos)) return key(KEY.use(), 'Switch off the alarm');
+  if (zipNear(f.pos) >= 0) return key(KEY.use(), 'Ride the line down');
   if (pipeNear(f.pos) >= 0 || pipeFrom(f.pos) >= 0) return key(KEY.use(), 'Climb the pipe');
   if (lockerNear(f.pos) >= 0) return key(KEY.use(), 'Hide in the locker');
   if (beamNear(f.pos) >= 0) return key(KEY.up(), 'Hang from the beam');
@@ -280,7 +286,10 @@ function look(dt: number, who: number) {
     const place: [number, number, number] = [(tight ? 0.12 : 0.5) + my.zoom * 0.1, tight ? 0.12 : 0.18, back * (1 - my.zoom * 0.5)];
     const turn = Math.atan2(Math.sin(yaw - lastYaw), Math.cos(yaw - lastYaw));
     moveArm(arm, { pos: f.pos, vel: f.vel, size: { half: 0.35, height: tallOf(f), step: 0.55 }, turning: turn / Math.max(dt, 1e-3) }, pivot, right, fwd, place, dt, camera.position);
-    fov = 70 - my.zoom * 18;
+    // A little wider and tilted when it gets fast
+    my.rush += (Math.min(1, Math.max(0, speed - SPY.walk) / 5) - my.rush) * ease(6);
+    my.lean += ((f.stunt === 'wallLeft' ? -0.1 : f.stunt === 'wallRight' ? 0.1 : 0) - my.lean) * ease(9);
+    fov = 70 - my.zoom * 18 + my.rush * 7 * settings.motion;
   } else {
     my.bob += speed * dt * 1.65;
     const down = game.round.seats[who].back !== null;
@@ -294,7 +303,7 @@ function look(dt: number, who: number) {
   my.dist = camera.position.distanceTo(pivot);
   camera.position.x += Math.sin(S.now * 47) * s * 0.08;
   camera.position.y += Math.sin(S.now * 53) * s * 0.08;
-  camera.rotation.set(pitch, yaw, Math.sin(S.now * 41) * s * 0.05);
+  camera.rotation.set(pitch, yaw, Math.sin(S.now * 41) * s * 0.05 + (spy ? my.lean * settings.motion : 0));
   if (Math.abs(camera.fov - fov) > 0.02) (camera.fov = fov), camera.updateProjectionMatrix();
 
   my.kick *= Math.exp(-9 * dt);
@@ -385,7 +394,7 @@ const self: Mode = {
     ],
     keys: [
       ['Spy', ''],
-      [KEY.low(), 'Crouch. While running: slide'], [KEY.up(), 'Jump, pull up, hang from a beam'], [KEY.use(), 'Take down a guard, climb a pipe, hide in a locker, switch off an alarm'],
+      [KEY.low(), 'Prowl without a sound. While running: slide. In the air: land in a silent roll'], [KEY.up(), 'Jump, run along walls, take hold of beams and leap on from them'], [KEY.run(), 'Run. Goes over what is in the way by itself'], [KEY.use(), 'Take down a guard, climb a pipe, hide in a locker, switch off an alarm'],
       [S.gamepad ? 'D-pad' : '1 to 3', GADGET_ORDER.map((g) => GADGETS[g].name).join(', ')], [KEY.fire(), 'Use the gadget'], [KEY.aim(), 'Aim. A dart puts out lamps and alarms'],
       ['Guard', ''],
       [KEY.fire(), 'Fire'], [KEY.aim(), 'Steady aim'], [KEY.reload(), 'Reload'], [KEY.use(), 'Scanner: shows who moved close by a moment ago, also through walls'],

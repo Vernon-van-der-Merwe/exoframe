@@ -78,6 +78,7 @@ export class Stage {
   /** where spies can go, drawn on their screens only */
   private ways = secretWays();
   private vaults = heist.vaults.map(() => new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ toneMapped: false })));
+  private lines = zipLines();
   private exits = heist.exits.map(({ at: [x, y, z] }) => {
     const g = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 3, 40, 1, true).translate(0, 1.5, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.1, 0.55, 0.3), transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false }));
     g.position.set(x, y, z);
@@ -86,7 +87,7 @@ export class Stage {
 
   constructor() {
     for (const m of [this.puffs, this.traps, this.eyes, this.things]) (m.count = 0), (m.frustumCulled = false);
-    scene.add(this.puffs, this.traps, this.eyes, this.things, ...this.rings, this.ways, ...this.vaults, ...this.exits);
+    scene.add(this.lines, this.puffs, this.traps, this.eyes, this.things, ...this.rings, this.ways, ...this.vaults, ...this.exits);
     this.vaults.forEach((v, i) => v.position.set(heist.vaults[i].at[0], heist.vaults[i].at[1] + 1.5, heist.vaults[i].at[2]));
   }
 
@@ -174,8 +175,21 @@ export class Stage {
   dispose() {
     for (const g of this.figures) g?.dispose();
     for (const b of this.beams) b.dispose();
-    scene.remove(this.puffs, this.traps, this.eyes, this.things, ...this.rings, this.ways, ...this.vaults, ...this.exits);
+    scene.remove(this.lines, this.puffs, this.traps, this.eyes, this.things, ...this.rings, this.ways, ...this.vaults, ...this.exits);
   }
+}
+
+/** Ropes from the roof to the grounds, a little above whoever rides them. */
+function zipLines() {
+  const group = new THREE.Group();
+  for (const { from, to } of heist.zips) {
+    const [a, b] = [new THREE.Vector3(from[0], from[1] + 2.15, from[2]), new THREE.Vector3(to[0], to[1] + 2.15, to[2])];
+    const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, a.distanceTo(b), 6), new THREE.MeshLambertMaterial({ color: 0x9a8a68, emissive: 0x2a261c }));
+    rope.position.copy(a).add(b).multiplyScalar(0.5);
+    rope.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+    group.add(rope);
+  }
+  return group;
 }
 
 /** Thin frames round everything only a spy can use: gaps, holes, pipes, lockers and beams. */
@@ -189,6 +203,7 @@ function secretWays() {
   for (const [x0, x1, y0, y1, z0, z1] of heist.gaps) box(x0, x1, y0, y1, z0, z1);
   for (const { at: [x, y, z], pipe: [px, pz], top } of heist.pipes) box(x + px * 0.46 - 0.09, x + px * 0.46 + 0.09, y, top, z + pz * 0.46 - 0.09, z + pz * 0.46 + 0.09);
   for (const { at: [x, y, z] } of heist.lockers) box(x - 0.52, x + 0.52, y, y + 2.12, z - 0.52, z + 0.52);
+  for (const { from: [x, y, z] } of heist.zips) box(x - 0.12, x + 0.12, y + 0.2, y + 2.4, z - 0.12, z + 0.12);
   for (const { from: [ax, y, az], to: [bx, , bz] } of heist.beams) for (const s of [-0.2, 0.2]) line([ax === bx ? ax + s : ax, y - 0.02, ax === bx ? az : az + s], [ax === bx ? bx + s : bx, y - 0.02, ax === bx ? bz : bz + s]);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));

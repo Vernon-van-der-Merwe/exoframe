@@ -277,21 +277,27 @@ export function stepNoise(f: Fighter, side: Side, g: Gait, duct: boolean, dt: nu
   const fell = g.fall;
   g.fall = f.how === 'foot' ? Math.min(0, f.vel.y) : 0;
   const guard = side === 'guard';
+  const wall = f.stunt === 'wallLeft' || f.stunt === 'wallRight';
   if (f.how === 'foot' && fell < -6.5 && f.vel.y > fell * 0.3) {
+    if (f.stunt === 'roll') return { kind: 'step', loud: LOUD.roll };
     const k = Math.min(1, (-fell - 6.5) / 9);
     const [low, high] = LOUD.land;
     return { kind: 'land', loud: guard ? LOUD.guardLand : (low + (high - low) * k) * (f.low ? 0.65 : 1) };
   }
   if (f.how === 'climb') g.gone += Math.abs(f.vel.y) * dt;
-  else if (f.how === 'hang' || (f.how === 'foot' && Math.abs(f.vel.y) < 2)) g.gone += speed * dt;
+  else if (f.stunt === 'zip') g.gone += speed * dt * 0.5;
+  else if (f.how === 'hang' || (f.how === 'foot' && (wall || (Math.abs(f.vel.y) < 2 && f.stunt !== 'leap')))) g.gone += speed * dt;
   const stride = guard ? 1.9 : f.how === 'foot' && !f.low ? 1.7 : 0.9;
   if (g.gone < stride) return;
   g.gone = 0;
   g.left = !g.left;
   if (guard) return { kind: 'heavy', loud: speed > (GUARD.walk + GUARD.run) / 2 ? LOUD.guardRun : LOUD.guardWalk };
+  if (f.stunt === 'zip') return { kind: 'climb', loud: LOUD.zip };
+  if (wall) return { kind: 'step', loud: LOUD.wallRun };
+  if (f.stunt === 'roll') return;
   if (f.how === 'climb') return { kind: 'climb', loud: LOUD.climb };
   if (f.how === 'hang') return { kind: 'climb', loud: LOUD.hang };
   if (duct) return { kind: 'rattle', loud: speed > SPY.crawl * 1.15 ? LOUD.crawl * 2.2 : speed > SPY.crawl * 0.6 ? LOUD.crawl : 0 };
-  if (f.low) return speed > SPY.sneak * 1.6 ? { kind: 'step', loud: LOUD.slide } : undefined;
+  if (f.low) return speed > SPY.sneak * 1.5 ? { kind: 'step', loud: LOUD.slide } : undefined;
   return { kind: 'step', loud: speed > (SPY.walk + SPY.run) / 2 ? LOUD.run : LOUD.walk };
 }
