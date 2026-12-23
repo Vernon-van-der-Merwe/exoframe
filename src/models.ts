@@ -679,6 +679,12 @@ export function makeShield(): THREE.Mesh {
   return m;
 }
 
+/** The bubble of someone who cannot be hurt yet is plain to see. Fortify has plates of its own and needs only a breath of it. */
+export function showShield(shield: THREE.Mesh, on: boolean, safe: boolean) {
+  shield.visible = on;
+  (shield.material as THREE.MeshBasicMaterial).opacity = safe ? 0.22 : 0.06;
+}
+
 /** Makes a shield cover whoever is inside it. */
 export function fitShield(shield: THREE.Mesh, suit: SuitId) {
   const [half, tall] = HITBOX[suit];
@@ -697,7 +703,7 @@ export function makeField(radius: number, height: number, color: number): THREE.
   };
   add(new THREE.RingGeometry(radius - 0.18, radius, 64).rotateX(-Math.PI / 2), 0.9).position.y = 0.05;
   add(new THREE.CircleGeometry(radius, 48).rotateX(-Math.PI / 2), 0.1).position.y = 0.04;
-  add(new THREE.CylinderGeometry(radius, radius, height, 48, 1, true).translate(0, height / 2, 0), 0.05);
+  add(new THREE.CylinderGeometry(radius, radius, height, 48, 1, true).translate(0, height / 2, 0), 0.025);
   g.userData.rings = Array.from({ length: 4 }, () => add(new THREE.TorusGeometry(radius, 0.035, 4, 64).rotateX(Math.PI / 2), 0.6));
   return g;
 }

@@ -1,7 +1,7 @@
 // Runs inside the game page for gallery.mjs: puts fighters, guns and effects in front of the game's own camera and picture.
 import * as THREE from 'three';
 import { act, animateAvatar, recoil } from '/src/animate.ts';
-import { buildAvatar, disposeAvatar, fitShield, makeField, makeShield } from '/src/models.ts';
+import { buildAvatar, disposeAvatar, fitShield, makeField, makeShield, showShield } from '/src/models.ts';
 import { FIGHTERS } from '/src/post.ts';
 import { applyQuality, camera, canvas, fx, render, renderer, scene } from '/src/scene.ts';
 import { me, rockets, S, settings } from '/src/state.ts';
@@ -30,7 +30,7 @@ export function add(suit, at, yaw = 0, o = {}) {
   if (o.fort) {
     f.shield = makeShield();
     fitShield(f.shield, suit);
-    f.shield.visible = true;
+    showShield(f.shield, true, false);
     holder.add(f.shield);
   }
   cast.push(f);
@@ -63,7 +63,7 @@ export function set(f, { move, vel, fort, over, cloaked, grounded }) {
       fitShield(f.shield, f.suit);
       f.holder.add(f.shield);
     }
-    f.shield.visible = fort;
+    showShield(f.shield, fort, false);
   }
   if (over !== undefined) f.state.over = over;
   if (cloaked !== undefined) f.cloaked = cloaked;

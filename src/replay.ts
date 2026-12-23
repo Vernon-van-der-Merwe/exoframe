@@ -16,7 +16,7 @@ import { makeVisor, muzzleOf, otherHands, plateOf, poseHands, seamOf, spentOf, t
 import { span } from './hud.ts';
 import { keyFor, keyName } from './input.ts';
 import { buttonFor } from './gamepad.ts';
-import { buildAvatar, disposeAvatar, fitShield, makeField, makeShield, setGhost } from './models.ts';
+import { buildAvatar, disposeAvatar, fitShield, makeField, makeShield, setGhost, showShield } from './models.ts';
 import { packet } from './net.ts';
 import { burst } from './plates.ts';
 import { FIGHTERS } from './post.ts';
@@ -541,7 +541,7 @@ function pose(s: Show, a: Actor, dt: number, first: boolean) {
   }
   a.holder.position.copy(look.pos);
   a.avatar.rotation.y = look.yaw;
-  a.shield.visible = look.shielded;
+  showShield(a.shield, look.shielded, look.protected);
   fx.follow(a.id, { ...look, fort: look.shielded && !look.protected, over: look.overT > 0 }, dt);
   // The killer's cloak has done its work; anyone else's still hides them
   const show = killer || a.id === s.clip.m.victim;

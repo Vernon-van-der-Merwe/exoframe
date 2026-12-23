@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { SIZES, SUITS, type SuitId } from './suits.ts';
 import { moveArm, newArm } from './arm.ts';
-import { buildAvatar, disposeAvatar, fitShield, setGhost, makeShield } from './models.ts';
+import { buildAvatar, disposeAvatar, fitShield, setGhost, makeShield, showShield } from './models.ts';
 import { animateAvatar } from './animate.ts';
 import { me, S, settings } from './state.ts';
 import { scene, camera, fx, mood } from './scene.ts';
@@ -221,7 +221,7 @@ export function updateCamera() {
   myHolder.position.copy(me.pos);
   myHolder.rotation.y = me.yaw;
   myHolder.visible = camOut > 0 && !me.dead && dist > 1.2;
-  myShield.visible = me.fortT > 0;
+  showShield(myShield, me.fortT > 0, false);
   // Also while it still goes on out of sight, so its pieces are heard as they lock
   if (camOut > 0 || (me.suitT < 1 && !me.dead)) animateAvatar(myAvatar, me, S.now, { armour: me.armor / (SUITS[me.suit].armor || 1), fort: me.fortT > 0, over: me.overT > 0 });
   const cloaked = me.cloakT > 0;

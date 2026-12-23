@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { SUITS, SUIT_ORDER } from './suits.ts';
 import { current } from './world.ts';
-import { buildAvatar, disposeAvatar, fitShield, makeShield, makeField, setGhost } from './models.ts';
+import { buildAvatar, disposeAvatar, fitShield, makeShield, makeField, setGhost, showShield } from './models.ts';
 import { animateAvatar } from './animate.ts';
 import { fell, giveBack, vanished } from './bodies.ts';
 import { burst } from './plates.ts';
@@ -163,8 +163,8 @@ export function updateRemotes(dt: number) {
       play('death', { at: r.pos });
     }
     // Of cloaked players (flag 8) only a shimmer is left, see bodies.ts; a Kestrel close by sees them
-    r.shield.visible = (s[6] & 4) === 4;
     r.protected = (s[6] & 16) === 16;
+    showShield(r.shield, (s[6] & 4) === 4, r.protected);
     r.cloaked = (s[6] & 8) === 8;
     // A little further once seen, or they would flicker at the edge
     const spotted = r.cloaked && !r.dead && !me.dead && me.suit === 'kestrel' && me.suitT >= 1 && r.pos.distanceTo(me.pos) < SPOT + (r.spotted ? 1.5 : 0);
