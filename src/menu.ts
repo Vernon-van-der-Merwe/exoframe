@@ -9,6 +9,8 @@ import { COLORS, connect, connectSolo, joinedAt, roster, setWho, share } from '.
 import { hosting } from './session.ts';
 import { respawn } from './combat.ts';
 import { current } from './world.ts';
+import { MAPS } from './maps/index.ts';
+import { HEALTH } from './rules.ts';
 import { applyQuality, camera, noCard, scene } from './scene.ts';
 import { profileLine, watchProfile } from './profile.ts';
 import { play, unlockAudio } from './sound.ts';
@@ -304,6 +306,7 @@ function drawSetup() {
       : me.deployed
         ? S.online ? 'You are the host. A new map starts a new round for everyone.' : 'Changes start when you resume. A new map starts a new round.'
         : S.online ? 'You are the host, so everyone plays what you pick.' : '';
+  if (MAPS.find((m) => m.id === el.map.value)?.onFoot) el.botHint.prepend(row('b', 'On foot only. Nobody can call a suit in this arena. '));
   if (!S.online) return;
 
   // Two people cannot share a colour: the one who came last moves to a free one
@@ -701,6 +704,10 @@ function stopRebinding() {
 // ---- how to play
 
 function drawHelp() {
+  // In a match without suits, nothing about them
+  const foot = me.deployed && !!current.onFoot;
+  el.idea.hidden = el.suitIdea.hidden = el.suitHead.hidden = el.suitList.hidden = foot;
+  el.footIdea.textContent = `${foot ? 'This arena is' : `${MAPS.filter((m) => m.onFoot).map((m) => m.name).join(' and ')} is`} on foot only: nobody can call a suit. Stand alone in the core and your health rises at once, up to ${HEALTH.most}. It stays until it is shot off. Green pads launch you up and across.`;
   const names = CALLABLE.map((_, i) => i + 1);
   el.suitKeys.replaceChildren(...(S.gamepad ? ['press its button'] : S.touch ? ['tap its button'] : ['press ', row('b', `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`)]));
   el.goal.textContent = `First to ${rules.kills} kills wins the round.`;
@@ -714,16 +721,23 @@ function drawHelp() {
     }),
   );
   const k = (code: string) => keyName(keyFor(code));
+  const suits = (...list: [string, string][]) => (foot ? [] : list);
+  const slide = foot ? 'Slide' : 'Slide on foot, dash in a suit';
+  const jump = (rise: string) => `Jump twice, kick off walls${foot ? '' : `. In a suit: take off, ${rise}`}`;
+  const aim = foot ? 'Aim' : 'Aim, or second weapon';
+  const ability = foot ? 'Grenade' : 'Ability';
   const fingers: [string, string][] = [
     ['Left thumb', 'Move. Push all the way to sprint'],
     ['Right thumb', 'Look. You can also drag from any button'],
     ['Fire', 'Hold it, and drag to keep aiming'],
     ['Aim', 'Tap for on, tap again for off'],
-    ['Jump', 'Jump twice, kick off walls. In a suit: take off, hold to rise'],
-    ['Slide, Dash', 'Slide on foot, dash in a suit'],
-    ['Flying', 'Stick forward all the way: fly fast where you look. Fire slows you down to shoot'],
-    ['Suits', 'The buttons show up at full charge'],
-    ['Scrap', 'Hold it to leave your suit for some charge'],
+    ['Jump', jump('hold to rise')],
+    [foot ? 'Slide' : 'Slide, Dash', slide],
+    ...suits(
+      ['Flying', 'Stick forward all the way: fly fast where you look. Fire slows you down to shoot'],
+      ['Suits', 'The buttons show up at full charge'],
+      ['Scrap', 'Hold it to leave your suit for some charge'],
+    ),
     ['Your name', 'Tap it, top left, for what your weapons do'],
     ['II', 'Menu, with everyone\'s score'],
   ];
@@ -732,28 +746,30 @@ function drawHelp() {
     ['Left stick', `Move. All the way sprints, and so does pressing it (${b('sprint')})`],
     ['Right stick', 'Look'],
     [b('fire'), 'Fire'],
-    [b('alt'), 'Aim, or second weapon'],
-    [b('jump'), 'Jump twice, kick off walls. In a suit: take off, hold to rise'],
-    [`${b('burst')} or ${b('burst2')}`, 'Slide on foot, dash in a suit'],
-    [b('ability'), 'Ability'],
+    [b('alt'), aim],
+    [b('jump'), jump('hold to rise')],
+    [`${b('burst')} or ${b('burst2')}`, slide],
+    [b('ability'), ability],
     [b('reload'), 'Reload'],
-    [b('swap'), 'Swap to the Piercer and back. In a suit, hold to scrap it'],
-    [`${b('sprint')} in the air`, 'Fly fast where you look. Fire slows you down to shoot'],
-    ['D-pad', CALLABLE.map((id) => `${b(id)} ${SUITS[id].name}`).join(', ')],
+    ...suits(
+      [b('swap'), 'Swap to the Piercer and back. In a suit, hold to scrap it'],
+      [`${b('sprint')} in the air`, 'Fly fast where you look. Fire slows you down to shoot'],
+      ['D-pad', CALLABLE.map((id) => `${b(id)} ${SUITS[id].name}`).join(', ')],
+    ),
     [`Hold ${b('info')}`, 'What your weapons do'],
     [b('pause'), 'Pause'],
   ];
   const list: [string, string][] = S.gamepad ? pad : S.touch ? fingers : [
     [['KeyW', 'KeyA', 'KeyS', 'KeyD'].map(k).join(' '), 'Move'],
     ['Left click', 'Fire'],
-    ['Right click', 'Aim, or second weapon'],
+    ['Right click', aim],
     [k('KeyR'), 'Reload'],
-    [k('KeyQ'), 'Swap to the Piercer and back, on foot'],
-    [k('KeyE'), 'Ability'],
-    [k('Space'), 'Jump twice, kick off walls. In a suit: take off, rise'],
-    [k('ShiftLeft'), 'Sprint. In the air, fly fast where you look'],
-    [k('KeyC'), 'Slide on foot, dash in a suit'],
-    [`Hold ${k('KeyX')}`, 'Scrap your suit for some charge'],
+    ...suits([k('KeyQ'), 'Swap to the Piercer and back, on foot']),
+    [k('KeyE'), ability],
+    [k('Space'), jump('rise')],
+    [k('ShiftLeft'), foot ? 'Sprint' : 'Sprint. In the air, fly fast where you look'],
+    [k('KeyC'), slide],
+    ...suits([`Hold ${k('KeyX')}`, 'Scrap your suit for some charge']),
     [`Hold ${k('F1')}`, 'What your weapons do'],
     ['Esc', 'Menu'],
   ];

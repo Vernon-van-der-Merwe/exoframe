@@ -356,3 +356,12 @@ export const KIT_INFO: Record<SuitId, KitEntry[]> = {
     SCRAP,
   ],
 };
+
+/** What it shows in an arena without suits: nothing there that is only about them. */
+export const FOOT_INFO: KitEntry[] = [
+  ...KIT_INFO.marine
+    .filter((k) => !['Piercer', 'Shelter', 'Call a suit'].includes(k.name))
+    .map((k) => (k.name === 'Carbine' ? { ...k, desc: 'Light automatic rifle. Hits to the head do over half as much again.' } : k.name === 'Reload' ? { ...k, desc: 'Works on the move. Throwing a grenade stops it.' } : k)),
+  { key: 'Core', name: 'Extra health', desc: 'Stand alone in the core and your health rises at once, up to 150. Anywhere else it comes back to 100 after 5 seconds without being hit.' },
+  { key: 'On foot', name: 'No suits here', desc: 'Nobody can call a suit in this arena.' },
+];

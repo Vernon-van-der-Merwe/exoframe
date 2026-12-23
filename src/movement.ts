@@ -6,7 +6,7 @@ import { me, S } from './state.ts';
 import { fx } from './scene.ts';
 import { input, keys } from './input.ts';
 import { coreContested, addCharge, enemySuits, respawn, slam } from './combat.ts';
-import { chargeRate } from './rules.ts';
+import { chargeRate, heal } from './rules.ts';
 import { fwd, right, flat } from './view.ts';
 import { play } from './sound.ts';
 import { controls, shove, stepBody, type Moment } from './body.ts';
@@ -55,7 +55,6 @@ export function updateMe(dt: number) {
   }
 
   me.protT -= dt;
-  if (S.now - me.hurtAt > 5) me.hp = Math.min(100, me.hp + 15 * dt);
 
   const held = (code: string) => (S.locked && keys.has(code) ? 1 : 0);
   c.wish.set(0, 0, 0).addScaledVector(flat, held('KeyW') - held('KeyS')).addScaledVector(right, held('KeyD') - held('KeyA'));
@@ -67,5 +66,7 @@ export function updateMe(dt: number) {
   c.low = !!held('KeyC');
   stepBody(me, c, dt);
   for (const m of me.moments) HEARD[m]?.();
-  if (me.suit === 'marine') addCharge(chargeRate(inCore(me.pos) && !coreContested(), ...enemySuits()) * dt);
+  const alone = me.suit === 'marine' && inCore(me.pos) && !coreContested();
+  heal(me, S.now - me.hurtAt, alone, dt);
+  addCharge(chargeRate(alone, ...enemySuits()) * dt);
 }

@@ -13,7 +13,7 @@ import { play } from './sound.ts';
 import { note } from './replay.ts';
 import { settle, suitUp } from './body.ts';
 import { EARLY, rearm, refill, stopReload } from './ammo.ts';
-import { fitNear } from './world.ts';
+import { current, fitNear } from './world.ts';
 import { mechOutside } from './nav.ts';
 import { addField, groundBelow, heavyAt, scrapped, tickFields } from './rules.ts';
 
@@ -119,7 +119,9 @@ export function suitFx(p: THREE.Vector3, kind: string, color: number) {
 }
 
 export function callSuit(id: SuitId) {
-  if (me.dead || me.suit !== 'marine' || me.charge < 100) return;
+  if (me.dead || me.suit !== 'marine') return;
+  if (current.onFoot) return toast('NO SUITS IN THIS ARENA');
+  if (me.charge < 100) return;
   // It is built out larger than the body, so there has to be room for it, and a way out for something that size
   const spot = fitNear(me.pos, SIZES[id]);
   if (!spot || !mechOutside(spot)) {

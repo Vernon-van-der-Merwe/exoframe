@@ -1,8 +1,8 @@
 /** Shooting, projectiles, damage, death and respawning. */
 import * as THREE from 'three';
 import { SIZES, SUITS, HITBOX, SLIDE_HEIGHT, PROJ, type SuitId, type Weapon } from './suits.ts';
-import { blast, CHARGE, FIELD, FORTIFY, heavyAt, isBehind, isHead, pelletDir, reward, shotHarm, slamAt, slamReach, soak, worth, type Harm } from './rules.ts';
-import { rayWorld, rayBox, inCore, pickSpawn } from './world.ts';
+import { blast, charge, CHARGE, FIELD, FORTIFY, heavyAt, isBehind, isHead, pelletDir, reward, shotHarm, slamAt, slamReach, soak, worth, type Harm } from './rules.ts';
+import { current, rayWorld, rayBox, inCore, pickSpawn } from './world.ts';
 import { me, type Drone, type Remote, remotes, rockets, nameOf, arr, S } from './state.ts';
 import { beats, canFire, EARLY, gunOf, lastRounds, PAUSE, rearm, roundsIn, spend, startReload, SWAP, swap, tickReload, type Beat } from './ammo.ts';
 import { input } from './input.ts';
@@ -93,9 +93,7 @@ export function enemySuits(): [suited: number, all: number] {
   return [all.filter((r) => !r.dead && r.suit !== 'marine').length, all.length];
 }
 
-export function addCharge(amount: number) {
-  if (me.suit === 'marine') me.charge = Math.min(100, me.charge + amount);
-}
+export const addCharge = (amount: number) => charge(me, amount);
 
 /** Delivers damage, and any shove that comes with it, to whoever owns the target: this player, a bot run here, or another client. */
 export function hurt(id: string, harm: Harm, from: string) {
@@ -170,7 +168,8 @@ let fireAsk = 0;
 /** Once a frame: swapping, reloading and shooting. */
 export function updateGun(dt: number) {
   const free = S.locked && !me.dead;
-  if (free && input.swapPressed && swap(me)) {
+  // The second gun is for suits
+  if (free && input.swapPressed && !current.onFoot && swap(me)) {
     me.nextShot = S.now + SWAP;
     play('swap');
   }
@@ -409,8 +408,8 @@ export function onKill(killer: string, victim: string) {
 export function respawn() {
   const enemies = [...remotes.values()].filter((r) => r.seen && !r.dead).map((r) => r.pos);
   const spot = pickSpawn(enemies);
-  const [x, z] = spot;
-  me.pos.set(x, 0, z);
+  const [x, z, y = 0] = spot;
+  me.pos.set(x, y, z);
   me.vel.set(0, 0, 0);
   settle(me);
   rearm(me);

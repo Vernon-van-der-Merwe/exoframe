@@ -90,6 +90,11 @@ export const el = {
   roomInvite: button('roominvite'),
   leave: button('leave'),
   suitKeys: $('suitkeys'),
+  /** how to play: the parts about suits, and the one about arenas without them */
+  idea: $('idea'),
+  suitIdea: $('suitidea'),
+  suitHead: $('suithead'),
+  footIdea: $('footidea'),
   goal: $('goal'),
   suitList: $('suitlist'),
   keyList: $('keylist'),

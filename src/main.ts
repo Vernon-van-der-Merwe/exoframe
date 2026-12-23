@@ -8,6 +8,7 @@ import { pulse } from './online.ts';
 import { bots, lastTick, updateBots, tickMatch } from './session.ts';
 import { updateRemotes, updateDrones } from './fighters.ts';
 import { updateBodies } from './bodies.ts';
+import { current } from './world.ts';
 import { updateGun, updateRockets, applyDamage, respawn } from './combat.ts';
 import { updateTips } from './tips.ts';
 import { updateSkills } from './skills.ts';
@@ -94,7 +95,7 @@ document.addEventListener('visibilitychange', () => {
 
 // Testing shortcut: add ?dev to the address to start with a full suit charge
 if (dev) {
-  me.charge = 100;
+  me.charge = current.onFoot ? 0 : 100;
   Object.assign(window, { exo: { me, S, remotes, bots, rockets, standings, applyDamage, match: () => S.match } });
 }
 

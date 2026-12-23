@@ -5,7 +5,7 @@ import { controls, newBody, settle, shove, stepBody, suitUp, type Body, type Con
 import { MOVES } from './moves.ts';
 import { canFire, gunOf, newArms, PAUSE, rearm, refill, roundsIn, spend, startReload, stopReload, SWAP, swap, tickReload, type Arms } from './ammo.ts';
 import { findPath, lookFrom, mechFits, mechOutside, pathToSky } from './nav.ts';
-import { CHARGE, chargeRate, FIELD, fields, FORTIFY, groundBelow, heavyAt, isBehind, isHead, pelletDir, reward, shotHarm, soak, SPOT, worth, type Harm } from './rules.ts';
+import { charge, CHARGE, chargeRate, FIELD, fields, FORTIFY, groundBelow, heal, HEALTH, heavyAt, isBehind, isHead, pelletDir, reward, shotHarm, soak, SPOT, worth, type Harm } from './rules.ts';
 import type { MapDef } from './maps/kit.ts';
 
 /** Computer-controlled fighters. They run on the room host only and play by the same rules as people. */
@@ -212,6 +212,9 @@ export class Bots {
       b.suitT = st.s[9] ?? 1;
       b.held = st.s[12] ?? 0;
       Object.assign(b, { k: st.k, d: st.d, hp: st.hp, armor: st.armor, charge: st.charge });
+      // The last host may have gone just as the arena changed
+      if (current.onFoot && b.suit !== 'marine') this.toFoot(b);
+      if (current.onFoot) b.charge = 0;
       return b;
     });
   }
@@ -361,8 +364,8 @@ export class Bots {
     this.toFoot(b);
     const others = this.world.actors().filter((a) => a.id !== b.id && !a.dead);
     const spot = pickSpawn(others.map((a) => a.pos));
-    const [x, z] = spot;
-    b.pos.set(x, 0, z);
+    const [x, z, y = 0] = spot;
+    b.pos.set(x, y, z);
     b.vel.set(0, 0, 0);
     b.yaw = lookFrom(spot);
     b.pitch = 0;
@@ -385,8 +388,9 @@ export class Bots {
     b.suitAt = 0;
   }
 
-  private addCharge(b: Bot, amount: number) {
-    if (b.suit === 'marine') b.charge = Math.min(100, b.charge + amount);
+  /** Whether the core still has something for this bot on foot. */
+  private needs(b: Bot) {
+    return current.onFoot ? b.hp < HEALTH.most : b.charge < 100;
   }
 
   private step(b: Bot, dt: number) {
@@ -395,11 +399,11 @@ export class Bots {
     const def = SUITS[b.suit];
     const actors = this.world.actors();
     for (const t of ['protT', 'cd2', 'cdE', 'fortT', 'cloakT', 'overT'] as const) b[t] -= dt;
-    if (now - b.hurtAt > 5) b.hp = Math.min(100, b.hp + 15 * dt);
+    const alone = b.suit === 'marine' && inCore(b.pos) && !actors.some((a) => a.id !== b.id && !a.dead && a.suit === 'marine' && inCore(a.pos));
+    heal(b, now - b.hurtAt, alone, dt);
     if (b.suit === 'marine') {
-      const alone = inCore(b.pos) && !actors.some((a) => a.id !== b.id && !a.dead && a.suit === 'marine' && inCore(a.pos));
       const enemies = actors.filter((a) => a.id !== b.id);
-      this.addCharge(b, chargeRate(alone, enemies.filter((a) => !a.dead && a.suit !== 'marine').length, enemies.length) * dt);
+      charge(b, chargeRate(alone, enemies.filter((a) => !a.dead && a.suit !== 'marine').length, enemies.length) * dt);
       if (b.charge >= 100) {
         b.suitAt ||= now + rand(0.3, 2) + skill.wait * rand(0.6, 1.4);
         if (now >= b.suitAt) this.callSuit(b);
@@ -910,7 +914,7 @@ export class Bots {
     }
     // On the way to the core or holding it: keep at it while shooting, or nobody would ever get there
     // Nor would a full charge be used by someone chasing people through a building
-    if (b.suit === 'marine' && this.now < b.goalUntil && (b.charge < 100 ? inCore(b.goal) : mechFits(b.goal))) return;
+    if (b.suit === 'marine' && this.now < b.goalUntil && (this.needs(b) ? inCore(b.goal) : !current.onFoot && mechFits(b.goal))) return;
     if (target || this.now < b.huntUntil) {
       b.goal.copy(target && target.suit !== 'marine' ? this.behind(target, RANGE[b.suit] * 0.6) : target ? target.pos : b.lastSeen);
       b.goalUntil = 0;
@@ -918,7 +922,7 @@ export class Bots {
       return;
     }
     const arrived = Math.hypot(b.goal.x - b.pos.x, b.goal.z - b.pos.z) < 1.5;
-    const holding = arrived && b.suit === 'marine' && inCore(b.pos) && b.charge < 100;
+    const holding = arrived && b.suit === 'marine' && inCore(b.pos) && this.needs(b);
     if (this.now < b.goalUntil && (!arrived || holding)) return;
     const { all, core, indoors, outdoors, perches } = goals();
     // Suits are seen and heard from far off, so they go looking for each other
@@ -934,7 +938,7 @@ export class Bots {
     const enemies = this.world.actors().filter((a) => a.id !== b.id);
     const shy = b.suit === 'marine' && b.charge < 100 && indoors.length > 0 && enemies.filter((a) => a.suit !== 'marine').length > enemies.length * 0.7;
     if (shy) b.goal.copy([pick(indoors), pick(indoors), pick(indoors)].reduce((x, y) => (y.distanceTo(b.pos) < x.distanceTo(b.pos) ? y : x)));
-    else b.goal.copy(pick(b.suit === 'marine' ? (Math.random() < 0.75 ? core : all) : b.suit !== 'bastion' && perches.length && Math.random() < 0.4 ? perches : outdoors));
+    else b.goal.copy(pick(b.suit === 'marine' ? (Math.random() < (current.onFoot && !this.needs(b) ? 0 : 0.75) ? core : all) : b.suit !== 'bastion' && perches.length && Math.random() < 0.4 ? perches : outdoors));
     b.goalUntil = this.now + 14;
     b.repathAt = 0;
   }
@@ -990,7 +994,7 @@ export class Bots {
     for (const [id, [pellets, heads]] of dealt) {
       const a = actors.find((x) => x.id === id)!;
       const harm = shotHarm(w, pellets, isBehind(a.yaw, a.pos, b.pos), heads);
-      this.addCharge(b, worth(harm, a.suit, 1) * CHARGE.damage);
+      charge(b, worth(harm, a.suit, 1) * CHARGE.damage);
       this.world.hurt(id, harm, b.id);
     }
   }

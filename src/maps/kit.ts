@@ -41,6 +41,8 @@ export interface Built {
 }
 
 export type Spot = [x: number, y: number, z: number];
+/** Where people start: on the floor, or at a height of their own. */
+export type Start = [x: number, z: number, y?: number];
 
 /** An opening in a wall: its middle along the wall, width, height, and how far the sill is above the wall's foot. */
 export type Gap = [mid: number, width: number, height: number, sill?: number];
@@ -60,18 +62,20 @@ export interface MapDef {
   name: string;
   /** half the arena's width; it is always square and centred on 0,0 */
   half: number;
+  /** for people on foot only: nobody can call a suit here, and the core gives health instead of charge */
+  onFoot?: boolean;
   /** nobody can fly above this */
   ceiling: number;
   boxes: Box[];
-  /** x, z on the floor; at least 8, spread out */
-  spawns: [number, number][];
+  /** at least 8, spread out */
+  spawns: Start[];
   /** launch pads, for getting about on foot */
   pads: Pad[];
   /** where bots wander, as standable spots */
   places: Spot[];
   /** high spots only a flyer gets to, for bots that can fly */
   perches: Spot[];
-  /** power core: a square zone charging the suit of whoever holds it alone on foot */
+  /** power core: a square zone charging the suit of whoever holds it alone on foot, or their health where there are no suits */
   core: { x: number; z: number; half: number; floor: number; top: number; spots: Spot[] };
   /** practice drones shown in warm-up */
   drones: Spot[];

@@ -22,7 +22,7 @@ import { packet } from './net.ts';
 import { burst } from './plates.ts';
 import { FIGHTERS } from './post.ts';
 import type { Pose, Rig } from './rig.ts';
-import { FIELD } from './rules.ts';
+import { FIELD, HEALTH } from './rules.ts';
 import { camera, plain, scene, stage } from './scene.ts';
 import { newPile, onPile, updateScrap } from './scrap.ts';
 import { hearReplay, play, type SoundName, type SoundOptions } from './sound.ts';
@@ -302,7 +302,7 @@ function begin(from: Tape, kill: Kill, final: boolean) {
     if (killer.dead) el.replayLeft.append(span('Already down'));
     else {
       if (armor) bar('armor', killer.armor01, `${Math.round(killer.armor01 * armor)} armor left`);
-      bar('hp', killer.hp / 100, `${killer.hp} health left`);
+      bar('hp', killer.hp / Math.max(HEALTH.full, killer.hp), `${killer.hp} health left`);
     }
   }
   el.replayMark.textContent = name(m.victim).toUpperCase();

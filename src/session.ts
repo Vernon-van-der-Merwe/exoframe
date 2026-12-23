@@ -168,7 +168,7 @@ for (let i = 0; i <= 5; i++) el.bots.add(new Option(i ? String(i) : 'None', Stri
 
 LEVELS.forEach((name, i) => el.level.add(new Option(name, String(i))));
 
-for (const m of MAPS) el.map.add(new Option(m.name, m.id));
+for (const m of MAPS) el.map.add(new Option(m.onFoot ? `${m.name} (on foot)` : m.name, m.id));
 if (!MAPS.some((m) => m.id === settings.map)) settings.map = MAPS[0].id;
 if (!LEVELS[settings.level]) settings.level = DEFAULTS.level;
 if (![...el.bots.options].some((o) => o.value === String(settings.bots))) settings.bots = DEFAULTS.bots;
@@ -245,6 +245,10 @@ function switchMap(id: string, restart = hosting()) {
   // Where everyone stood in the last arena says nothing about this one
   for (const r of remotes.values()) r.seen = false;
   bots.reset();
+  if (current.onFoot) {
+    loseSuit(false);
+    me.charge = 0;
+  }
   respawn();
   if (!me.deployed) {
     me.dead = true;
@@ -266,7 +270,7 @@ export function startRound() {
   me.round = S.match.n;
   takeScore();
   loseSuit(false);
-  me.charge = dev ? 100 : 0;
+  me.charge = dev && !current.onFoot ? 100 : 0;
   if (me.deployed) {
     respawn();
     toast(`ROUND ${S.match.n} · FIRST TO ${rules.kills}`);

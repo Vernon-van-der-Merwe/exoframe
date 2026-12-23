@@ -102,7 +102,7 @@ kbd { font: 600 13px/1.4 var(--display); }
   clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
 .bar i { display: block; height: 100%; width: 0; transition: width .1s linear; }
 .bar.armor i { background: #5cc6ff; }
-.bar.hp i { background: #4be08f; }
+.bar.hp i { background: linear-gradient(90deg, #e9fff2 var(--more, 0%), #4be08f 0); }
 .bar.energy { height: 5px; }
 .bar.energy i { background: #f2ead0; }
 .bar.charge i { background: var(--amber); }
@@ -133,7 +133,7 @@ kbd { font: 600 13px/1.4 var(--display); }
 #suits.ready .card { border-top-color: var(--c); color: var(--ink); }
 #suits.ready .card b { opacity: 1; }
 #suits.ready .card kbd { background: var(--amber); color: #1a1204; }
-#suits.suited #cards { display: none; }
+#suits.suited #cards, #suits.none :is(#cards, .bar) { display: none; }
 
 #dead { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column;
   font: 700 46px var(--display); background: radial-gradient(rgba(120,10,10,.06), rgba(120,10,10,.42)); text-shadow: 0 2px 12px #000; }

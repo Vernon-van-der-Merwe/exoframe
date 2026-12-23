@@ -4,15 +4,16 @@ import { el } from './dom.ts';
 import { me, remotes, restore, S } from './state.ts';
 import { keyFor, keyName } from './input.ts';
 import { buttonFor } from './gamepad.ts';
-import { inCore } from './world.ts';
+import { current, inCore } from './world.ts';
+import { HEALTH } from './rules.ts';
 import { mechOutside } from './nav.ts';
 import { weaponsLocked } from './combat.ts';
 
-type Tip = 'earn' | 'piercer' | 'back' | 'inside' | 'outside' | 'fly' | 'land' | 'skills';
+type Tip = 'core' | 'earn' | 'piercer' | 'back' | 'inside' | 'outside' | 'fly' | 'land' | 'skills';
 
 const KEY = 'exoframe-tips';
 /** How often each tip has been shown. `ENOUGH` or more means it is done with. */
-const shown: Record<Tip, number> = { earn: 0, piercer: 0, back: 0, inside: 0, outside: 0, fly: 0, land: 0, skills: 0 };
+const shown: Record<Tip, number> = { core: 0, earn: 0, piercer: 0, back: 0, inside: 0, outside: 0, fly: 0, land: 0, skills: 0 };
 restore(KEY, shown);
 const ENOUGH = 3;
 
@@ -38,6 +39,7 @@ const press = (key: string, button: string) => (S.gamepad ? buttonFor(button) : 
 const byTouch = () => S.touch && !S.gamepad;
 
 const TEXT: Record<Tip, () => [key: string, text: string]> = {
+  core: () => ['', `No suits here. Stand in the core for up to ${HEALTH.most} health`],
   earn: () => ['', 'Get kills or stand in the core to charge a suit'],
   piercer: () => (byTouch() ? ['', 'Tap Piercer. It breaks suits'] : [press('KeyQ', 'swap'), 'Swap to the Piercer. It breaks suits']),
   back: () => ['', 'Hit the glowing light on its back for more damage'],
@@ -57,6 +59,7 @@ const fits = (name: Tip) => {
   if (name === 'fly' || name === 'skills') return me.suit !== 'marine';
   if (name === 'land') return me.flying;
   if (me.suit !== 'marine') return false;
+  if (name === 'core' || current.onFoot) return name === 'core' && !!current.onFoot;
   if (name === 'earn') return me.charge < 100;
   if (name === 'piercer') return !me.held;
   if (name === 'outside') return me.charge >= 100 && !mechOutside(me.pos);
@@ -118,6 +121,11 @@ export function updateTips() {
     return;
   }
   landedAt ||= S.now;
+  if (current.onFoot) {
+    if (me.hp > HEALTH.full + 20) learned('core');
+    else if (S.now - landedAt > 2.5) tip('core');
+    return;
+  }
   if (me.held) learned('piercer');
   if (me.charge >= 100) {
     if (!mechOutside(me.pos)) tip('outside');

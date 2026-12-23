@@ -1,6 +1,7 @@
 /** Everything drawn over the game in HTML. */
-import { SUITS, CALLABLE, KIT_INFO, PIERCER } from './suits.ts';
-import { inCore } from './world.ts';
+import { SUITS, CALLABLE, FOOT_INFO, KIT_INFO, PIERCER } from './suits.ts';
+import { current, inCore } from './world.ts';
+import { HEALTH } from './rules.ts';
 import { me, nameOf, remotes, standings, rules, S } from './state.ts';
 import { weaponsLocked, coreContested, enemySuits } from './combat.ts';
 import { gunOf, lastRounds, roundsIn } from './ammo.ts';
@@ -54,7 +55,7 @@ export function showInfo(on: boolean) {
   role.className = 'role';
   role.textContent = def.armor ? def.role + ' · ' + def.armor + ' armor' : def.role + ' · 100 health, no armor';
   el.info.replaceChildren(title, role);
-  for (const k of KIT_INFO[me.suit]) {
+  for (const k of current.onFoot ? FOOT_INFO : KIT_INFO[me.suit]) {
     const button = S.gamepad ? (PAD[k.key]?.() ?? k.key) : S.touch ? (TOUCH[k.key] ?? k.key) : withKeys(k.key);
     const row = document.createElement('div');
     row.className = 'entry';
@@ -250,7 +251,7 @@ export function drawHud() {
   el.ammo.textContent = String(left);
   el.mag.textContent = ` / ${gun.mag}`;
   el.arms.classList.toggle('few', few);
-  el.swap.hidden = suited;
+  el.swap.hidden = suited || !!current.onFoot;
   el.keyQ.textContent = S.gamepad ? buttonFor('swap') : key('KeyQ');
   el.key2.textContent = S.gamepad ? buttonFor('alt') : 'RMB';
   CALLABLE.forEach((id, i) => {
@@ -279,7 +280,9 @@ export function drawHud() {
   skill(el.sk2, def.secondary.name, me.cd2);
   skill(el.skE, def.ability.name, me.cdE);
   el.armor.style.width = (suited ? (me.armor / def.armor) * 100 : 0) + '%';
-  el.hp.style.width = me.hp + '%';
+  // What the core gave on top of full health lies over the bar in another colour
+  el.hp.style.width = Math.min(HEALTH.full, me.hp) + '%';
+  el.hp.style.setProperty('--more', `${(Math.max(0, me.hp - HEALTH.full) / (HEALTH.most - HEALTH.full)) * 100}%`);
   el.energy.style.width = (suited ? me.energy : 0) + '%';
   el.charge.style.width = me.charge + '%';
   el.chargeLabel.textContent = suited
@@ -301,6 +304,11 @@ export function drawHud() {
       ? me.ejectT > 0 ? 'Ejecting…' : me.charge ? `Next suit ${share}%` : ''
       : !inCore(me.pos) || me.dead ? `Suit ${share}%` : coreContested() ? 'Core contested' : `Core charging ${share}%`;
   }
+  if (current.onFoot) {
+    const health = Math.floor(me.hp);
+    el.chargeLabel.textContent = me.dead ? '' : me.hp >= HEALTH.most ? `Health ${health}. That is all it gives` : !inCore(me.pos) ? (health > HEALTH.full ? `Health ${health}` : S.touch ? '' : `Hold the core for up to ${HEALTH.most} health`) : coreContested() ? (S.touch ? 'Core contested' : 'Core contested. Clear them out') : `Core healing you: ${health}`;
+  }
+  el.suits.classList.toggle('none', !!current.onFoot);
   el.suits.classList.toggle('ready', !suited && me.charge >= 100);
   el.suits.classList.toggle('suited', suited);
   el.dead.classList.toggle('on', me.dead && me.deployed && S.match.phase !== 'end');

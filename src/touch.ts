@@ -15,6 +15,7 @@ import { stage } from './scene.ts';
 import { callSuit } from './skills.ts';
 import { handheld, me, S, settings } from './state.ts';
 import { CALLABLE, PIERCER, SUITS } from './suits.ts';
+import { current } from './world.ts';
 
 const layer = document.getElementById('touch')!;
 const stick = document.getElementById('stick')!;
@@ -159,8 +160,8 @@ const BUTTONS: Button[] = [
   { id: 'burst', label: () => (onFoot() ? 'Slide' : 'Dash'), icon: () => 'dash', show: alive, down: () => (input.burstPressed = true), key: 'KeyC' },
   { id: 'ability', label: () => SUITS[me.suit].ability.name, icon: () => iconFor(SUITS[me.suit].ability.name), show: () => alive() && me.suitT >= 1, down: () => (input.abilityPressed = true), wait: () => me.cdE },
   { id: 'reload', label: () => 'Reload', icon: () => 'reload', show: () => alive() && me.suitT >= 1 && me.reloadT >= 1 && roundsIn(me) < gunOf(me).mag, down: () => (input.reloadPressed = true) },
-  { id: 'swap', label: otherGun, icon: () => iconFor(otherGun()), show: () => alive() && onFoot(), down: () => (input.swapPressed = true) },
-  ...CALLABLE.map((id) => ({ id, label: () => SUITS[id].name, icon: () => id, show: () => alive() && onFoot() && me.charge >= 100, down: () => callSuit(id), color: SUITS[id].color })),
+  { id: 'swap', label: otherGun, icon: () => iconFor(otherGun()), show: () => alive() && onFoot() && !current.onFoot, down: () => (input.swapPressed = true) },
+  ...CALLABLE.map((id) => ({ id, label: () => SUITS[id].name, icon: () => id, show: () => alive() && onFoot() && !current.onFoot && me.charge >= 100, down: () => callSuit(id), color: SUITS[id].color })),
   { id: 'scrap', label: () => 'Hold to scrap', icon: () => 'scrap', show: () => alive() && !onFoot() && me.suitT >= 1, key: 'KeyX' },
   {
     id: 'rematch',

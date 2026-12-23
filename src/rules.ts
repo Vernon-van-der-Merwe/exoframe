@@ -1,7 +1,7 @@
 /** Rules shared by people, bots and the simulation: how shots spread, what hits and blasts do, how suits are earned, and heavy ground. Pure. */
 import * as THREE from 'three';
 import { PROJ, SIZES, SLAM, SUITS, type SuitId, type Weapon } from './suits.ts';
-import { rayWorld } from './world.ts';
+import { current, rayWorld } from './world.ts';
 import { mechOutside } from './nav.ts';
 
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -91,6 +91,25 @@ export const FORTIFY = { damage: 0.5, push: 0.4 };
 /** What a hit takes off someone, as well as others can tell. */
 export const worth = (harm: Harm, suit: SuitId, suitT: number) => (suit !== 'marine' && suitT >= 1 ? harm.suit : harm.foot);
 
+// ---- health
+
+export const HEALTH = {
+  full: 100,
+  /** seconds without a hit until it comes back, and how fast */
+  wait: 5,
+  rate: 15,
+  /** alone in the core of an arena without suits it rises at once, and up to this */
+  most: 150,
+  core: 15,
+} as const;
+
+/** Lets health come back. What the core gave on top stays until it is shot off. */
+export function heal(who: { hp: number }, sinceHit: number, aloneInCore: boolean, dt: number) {
+  const more = (rate: number, most: number) => (who.hp = Math.max(who.hp, Math.min(most, who.hp + rate * dt)));
+  if (sinceHit > HEALTH.wait) more(HEALTH.rate, HEALTH.full);
+  if (aloneInCore && current.onFoot) more(HEALTH.core, HEALTH.most);
+}
+
 // ---- earning suits
 
 export const CHARGE = {
@@ -113,8 +132,14 @@ export const CHARGE = {
 export const chargeRate = (aloneInCore: boolean, suited: number, enemies: number) =>
   (aloneInCore ? CHARGE.core : CHARGE.slow) + (suited ? (CHARGE.answer * suited) / enemies : 0);
 
+/** Adds to someone's charge on foot. Where there are no suits, there is nothing to charge. */
+export function charge(who: { suit: SuitId; charge: number }, amount: number) {
+  if (who.suit === 'marine' && !current.onFoot) who.charge = Math.min(100, who.charge + amount);
+}
+
 /** Someone's charge after breaking a suit or killing someone. */
 export function reward(who: { suit: SuitId; charge: number }, what: 'broke' | 'kill') {
+  if (current.onFoot) return;
   const suited = who.suit !== 'marine';
   who.charge = Math.min(suited ? CHARGE.saved : 100, who.charge + CHARGE[what][suited ? 1 : 0]);
 }
