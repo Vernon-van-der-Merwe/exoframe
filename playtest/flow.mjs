@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { controls, newBody, stepBody } from '../src/body.ts';
 import { CALLABLE, SIZES, SUITS } from '../src/suits.ts';
-import { boxesNear, current, loadMap, roomAt } from '../src/world.ts';
+import { boxesNear, current, over, loadMap, roomAt } from '../src/world.ts';
 
 const [map = 'tower', count = '3000'] = process.argv.slice(2);
 loadMap(map);
@@ -18,7 +18,7 @@ function why(b, vx, vz) {
   const { half, height } = SIZES[b.suit];
   const [dx, dz] = Math.abs(vx) > Math.abs(vz) ? [Math.sign(vx), 0] : [0, Math.sign(vz)];
   const [x, y, z] = [b.pos.x + dx * 0.15, b.pos.y + 0.01, b.pos.z + dz * 0.15];
-  const hit = boxesNear(b.pos).filter((k) => x + half > k.min.x && x - half < k.max.x && y + height > k.min.y && y < k.max.y && z + half > k.min.z && z - half < k.max.z);
+  const hit = boxesNear(b.pos).filter((k) => y + height > k.min.y && y < k.max.y && over(k, x, z, half));
   if (!hit.length) return 'something else';
   const caught = Math.max(...hit.map((k) => (dx ? Math.min(b.pos.z + half - k.min.z, k.max.z - b.pos.z + half) : Math.min(b.pos.x + half - k.min.x, k.max.x - b.pos.x + half))));
   if (caught < half * 0.55) return 'a corner';

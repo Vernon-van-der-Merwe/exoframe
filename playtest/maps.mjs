@@ -9,11 +9,11 @@ const page = async () => (pages.push(await open({ width: 960, height: 540 })), p
 /** What this page has loaded, and whether everyone it can see stands somewhere sensible. */
 const look = (p) =>
   p.evaluate(async () => {
-    const { current, boxes, PR, PH } = await import('/src/world.ts');
+    const { current, boxes, over, PR, PH } = await import('/src/world.ts');
     const bad = [];
     const check = (name, q) => {
       if (Math.abs(q.x) > current.half || Math.abs(q.z) > current.half) bad.push(`${name} is outside`);
-      if (boxes.some((b) => q.x + PR > b.min.x + 0.05 && q.x - PR < b.max.x - 0.05 && q.z + PR > b.min.z + 0.05 && q.z - PR < b.max.z - 0.05 && q.y + PH > b.min.y + 0.1 && q.y < b.max.y - 0.1)) bad.push(`${name} is inside a wall`);
+      if (boxes.some((b) => over(b, q.x, q.z, PR - 0.05) && q.y + PH > b.min.y + 0.1 && q.y < b.max.y - 0.1)) bad.push(`${name} is inside a wall`);
     };
     check('me', exo.me.pos);
     for (const r of exo.remotes.values()) if (!r.dead) check(r.name, r.target);

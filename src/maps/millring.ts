@@ -1,3 +1,5 @@
+import { millringBuilt } from './millring-look.ts';
+import type { Kind } from '../parts/build.ts';
 import { both, bothPads, kit, turned, type MapDef, type Pad, type Spot, type Start } from './kit.ts';
 
 /**
@@ -7,12 +9,44 @@ import { both, bothPads, kit, turned, type MapDef, type Pad, type Spot, type Sta
  */
 
 const EARTH = 0xc98d5c;
+const CURB = 0xd9a070;
+const ISLAND = 0xd79a68;
 const STONE = 0xd9c7a2;
 const CLAY = 0xe6b184;
 const ROCK = 0xb08a68;
 const WOOD = 0x9c6f43;
-const TILE = 0x2f8f8a;
+const SOIL = 0x966a40;
+const LEAVES = 0x4b7836;
+const CABINET = 0xa87a4c;
+const TANK = 0xe4dccb;
+const BARK = 0x7a5a40;
+const TOWER = 0xe2b88a;
+export const TILE = 0x2f8f8a;
 const FRAME = 0xb07d48;
+const GLASS = 0xd8f4ee;
+const WHEELS = 0xb98650;
+const WALLS = [CLAY, 0xf0dcb8, 0xd99a6c, 0xeccba0];
+const ROOFS = [0xf2e6cc, TILE, 0xe9b04a];
+/** What a solid piece of each colour is made of: its sides, its top and its underside. `own` ones are drawn as a whole of their own. */
+export const SKINS: Record<number, { side: Kind | 'own'; top?: Kind; topHex?: number; under?: Kind; underHex?: number }> = {
+  [EARTH]: { side: 'earth', top: 'turf', topHex: 0x86a045, under: 'plaster', underHex: 0xf0e2c8 },
+  [CURB]: { side: 'earth', top: 'stone', topHex: 0xd9c7a2 },
+  [ISLAND]: { side: 'earth', top: 'slab', topHex: 0xbf9f70 },
+  [STONE]: { side: 'stone', top: 'slab' },
+  [ROCK]: { side: 'layers', top: 'turf', topHex: 0x6d8440 },
+  [WOOD]: { side: 'wood', top: 'deck' },
+  [SOIL]: { side: 'wood', top: 'soil', topHex: 0x5a3f2a },
+  [LEAVES]: { side: 'bush', top: 'wood', topHex: 0xa87a4c },
+  [CABINET]: { side: 'wood' },
+  [TANK]: { side: 'ceramic' },
+  [BARK]: { side: 'wood' },
+  [TOWER]: { side: 'earth' },
+  [FRAME]: { side: 'wood', under: 'deck' },
+  [GLASS]: { side: 'own' },
+  [WHEELS]: { side: 'own' },
+  ...Object.fromEntries(WALLS.map((c) => [c, { side: 'earth' as const }])),
+  ...Object.fromEntries(ROOFS.map((c) => [c, { side: 'tile' as const, under: 'wood' as const, underHex: 0xb98650 }])),
+};
 
 export const PI = Math.PI;
 /** Where the terraces begin and the rock ends them, and how high they lie. */
@@ -26,14 +60,14 @@ const half = 72;
 const ring = (r0: number, r1: number, y0: number, y1: number, a0: number, a1: number, color = EARTH) => p.arc(0, 0, r0, r1, y0, y1, a0, a1, color);
 
 // ---- The island: a colonnade under a glass roof in tiers, open at the top
-whole.arc(0, 0, 0, R.island, 0, Y.island, 0, PI * 2, EARTH);
+whole.arc(0, 0, 0, R.island, 0, Y.island, 0, PI * 2, ISLAND);
 /** Every tier of the roof: how far out it reaches and where its deck lies. */
 export const ROOF: [r: number, y: number][] = [[16.2, 8], [13.4, 10.6], [10.4, 13], [7.2, 14.8]];
 export const EYE = 5;
 ROOF.forEach(([r, y], i) => {
   const next = ROOF[i + 1];
-  whole.arc(0, 0, next ? next[0] - 0.4 : EYE, r, y - 0.4, y, 0, PI * 2, FRAME);
-  if (next) whole.arc(0, 0, next[0] - 0.4, next[0], y, next[1] - 0.4, 0, PI * 2, FRAME);
+  whole.arc(0, 0, next ? next[0] - 0.4 : EYE, r, y - 0.4, y, 0, PI * 2, GLASS);
+  if (next) whole.arc(0, 0, next[0] - 0.4, next[0], y, next[1] - 0.4, 0, PI * 2, GLASS);
 });
 export const POSTS = 10;
 for (let i = 0; i < POSTS; i++) {
@@ -42,13 +76,13 @@ for (let i = 0; i < POSTS; i++) {
 }
 /** Cabinets of drawers round the core, and garden beds between them and the posts. */
 export const CABINETS = [0.5, 1.75, 2.75];
-for (const a of CABINETS) ring(6.4, 7.2, Y.island, 4.4, a - 0.36, a + 0.36, TILE);
+for (const a of CABINETS) ring(6.4, 7.2, Y.island, 4.4, a - 0.36, a + 0.36, CABINET);
 export const BEDS = [1.1, 2.3];
-for (const a of BEDS) ring(9.6, 12.4, Y.island, 2.5, a - 0.32, a + 0.32, WOOD);
+for (const a of BEDS) ring(9.6, 12.4, Y.island, 2.5, a - 0.32, a + 0.32, SOIL);
 
 // ---- The moat, its lip and the bridge
-ring(R.lip, R.street, 0, 0.5, 0, PI / 2 - 0.1);
-ring(R.lip, R.street, 0, 0.5, PI / 2 + 0.1, PI);
+ring(R.lip, R.street, 0, 0.5, 0, PI / 2 - 0.1, CURB);
+ring(R.lip, R.street, 0, 0.5, PI / 2 + 0.1, PI, CURB);
 export const BRIDGE = 2.5;
 for (let i = 0; i < 4; i++) p.block(-BRIDGE, BRIDGE, 29.2 - i, 30.2 - i, 0, (i + 1) / 2, WOOD);
 p.block(-BRIDGE, BRIDGE, 17.4, 26.2, 2.1, 2.5, WOOD);
@@ -183,9 +217,9 @@ export const doors = (h: Home) => [h.a + PI + h.open! * 1.05, h.a + PI + h.open!
 /** Rows of tiles on a round roof: how far out each lies, as a share of the house, and its top above the wall. */
 export const TILES: [number, number][] = [[1.09, 0.45], [0.92, 0.9], [0.72, 1.35], [0.46, 1.8]];
 export const WALL = 3.1;
-for (const h of HOMES) {
+for (const [i, h] of HOMES.entries()) {
   const [x, , z] = at(h.a, h.r);
-  const disc = (r0: number, r1: number, y0: number, y1: number, a0 = 0, a1 = PI * 2, color = CLAY) => p.arc(x, z, r0, r1, h.y + y0, h.y + y1, a0, a1, color);
+  const disc = (r0: number, r1: number, y0: number, y1: number, a0 = 0, a1 = PI * 2, color = WALLS[i % WALLS.length]) => p.arc(x, z, r0, r1, h.y + y0, h.y + y1, a0, a1, color);
   if (!h.open) disc(0, h.size, 0, WALL);
   else {
     // Neither door looks at the middle of town, so nobody sees the core from inside
@@ -196,21 +230,21 @@ for (const h of HOMES) {
     for (const d of [d0, d1]) disc(h.size - 0.4, h.size, 2.6, WALL, d - w, d + w);
   }
   let low = WALL;
-  for (const [r, y] of TILES) disc(0, h.size * r, low, (low = WALL + y), 0, PI * 2, TILE);
+  for (const [r, y] of TILES) disc(0, h.size * r, low, (low = WALL + y), 0, PI * 2, ROOFS[i % ROOFS.length]);
 }
 
 // ---- Wind towers: to run round, and to land on
 export const TOWERS: [a: number, r: number, h: number][] = [[0.79, 61, 13], [1.57, 61.4, 11], [2.53, 61, 14]];
 for (const [a, r, h] of TOWERS) {
   const [x, , z] = at(a, r);
-  p.arc(x, z, 0, 1.7, Y.high, Y.high + h, 0, PI * 2, CLAY);
+  p.arc(x, z, 0, 1.7, Y.high, Y.high + h, 0, PI * 2, TOWER);
   p.arc(x, z, 0, 2.2, Y.high + h, Y.high + h + 0.5, 0, PI * 2, TILE);
 }
 
 // ---- Meltwater: an arched channel from the rock to the wheel. Mechs walk under it on the street and the lower terrace; on
 // the upper one it hangs so low that only people pass, and mechs go over
 export const CHANNEL = 1.5;
-const chan = (x0: number, x1: number, y0: number, y1: number, color = EARTH) => p.block(x0, x1, -CHANNEL, CHANNEL, y0, y1, color);
+const chan = (x0: number, x1: number, y0: number, y1: number, color = CURB) => p.block(x0, x1, -CHANNEL, CHANNEL, y0, y1, color);
 /** The arches under it: from where to where, where the opening begins and ends, and how far the stones step in at the top. */
 export const ARCHES: [x0: number, x1: number, y0: number, y1: number, corbel: number][] = [[28.4, 39, 0, 11, 1.1], [42.4, 51.6, Y.low, 11.8, 0.9]];
 const BED = 13.8;
@@ -235,7 +269,7 @@ for (let i = 0; i < 12; i++) {
   const { x, y, z, r, w } = WHEEL;
   const [y0, y1] = [y - r + (i * r) / 6, y - r + ((i + 1) * r) / 6];
   const wide = Math.sqrt(Math.max(0, r * r - Math.min(Math.abs(y0 - y), Math.abs(y1 - y)) ** 2)) * 0.97;
-  p.block(x - wide, x + wide, z - w / 2, z + w / 2, y0, y1, WOOD);
+  p.block(x - wide, x + wide, z - w / 2, z + w / 2, y0, y1, WHEELS);
 }
 
 // ---- On the street: roofs of solar panels that shelter it from the terraces, market counters, growing racks and crates
@@ -249,14 +283,20 @@ export const COUNTERS = [1.16, 1.33, 1.85];
 for (const a of COUNTERS) ring(33, 34.2, 0, 1.15, a - 0.055, a + 0.055, WOOD);
 /** Growing racks, three shelves high: nobody sees over or through them. */
 export const RACKS: [a: number, r: number][] = [[0.45, 32.5], [0.77, 31.2], [0.77, 34.8], [2.29, 33], [2.62, 31.4]];
-for (const [a, r] of RACKS) ring(r - 0.6, r + 0.6, 0, 2.6, a - 0.09, a + 0.09, WOOD);
+for (const [a, r] of RACKS) ring(r - 0.6, r + 0.6, 0, 2.6, a - 0.09, a + 0.09, LEAVES);
 export const PLANTERS: [a: number, r: number, w: number][] = [[1.02, 29.4, 0.09], [2.02, 29.4, 0.09], [2.95, 34, 0.08]];
-for (const [a, r, w] of PLANTERS) ring(r - 0.8, r + 0.8, 0, 0.9, a - w, a + w, WOOD);
+for (const [a, r, w] of PLANTERS) ring(r - 0.8, r + 0.8, 0, 0.9, a - w, a + w, SOIL);
 /** Tanks and crates for cover on the terraces. */
 export const TANKS: [a: number, r: number, y: number][] = [[0.75, 51.4, Y.low], [1.62, 46, Y.low], [2.62, 45.4, Y.low], [0.72, 56.4, Y.high], [1.92, 56.2, Y.high], [1.18, 60.5, Y.high]];
 for (const [a, r, y] of TANKS) {
   const [x, , z] = at(a, r);
-  p.arc(x, z, 0, 1.1, y, y + 2.4, 0, PI * 2, STONE);
+  p.arc(x, z, 0, 1.1, y, y + 2.4, 0, PI * 2, TANK);
+}
+/** Trees: only the trunk stops anyone, and the leaves begin above a mech's head. */
+export const TREES: [a: number, r: number, y: number, tall: number][] = [[1.76, 30.2, 0, 7], [0.84, 47, Y.low, 5.6], [2.76, 48, Y.low, 6], [0.9, 62.4, Y.high, 6.4], [2.04, 62, Y.high, 5.8], [2.64, 63, Y.high, 6.6]];
+for (const [a, r, y, tall] of TREES) {
+  const [x, , z] = at(a, r);
+  p.arc(x, z, 0, 0.32, y, y + tall, 0, PI * 2, BARK);
 }
 
 /** A spot in the middle of every room in the terraces, this far in from the wall in front. */
@@ -283,6 +323,9 @@ const pads: Pad[] = [
   { at: [31, Y.water, 0], to: [14.8, 8, 0], apex: 19 },
 ];
 
+/** From this one on, the boxes belong to the half that is turned round. */
+export const TURNED = whole.boxes.length + p.boxes.length;
+
 export const millring: MapDef = {
   id: 'millring',
   name: 'Millring',
@@ -303,5 +346,9 @@ export const millring: MapDef = {
   perches: both([...TOWERS.map(([a, r, h]) => at(a, r, Y.high + h + 0.5)), [34, Y.water, 0], at(0.9, 8.6, 13), at(2, 14.8, 8), at(0.77, 33, CANOPY.y), at(2.29, 33, CANOPY.y)]),
   core: { x: 0, z: 0, half: 4.2, floor: Y.island, top: Y.island + 3.4, spots: [[0, 2, 0], [3, 2, -3], [-3, 2, 3], [3, 2, 1], [-3, 2, -1]] },
   drones: both([at(0.6, 24, 6), at(1.4, 35, 9), at(2.4, 48, 14), at(2.2, 12, 18)]),
-  look: { sky: 0x2f6fb4, floor: 0xc7a878, grid: [0xc2a985, 0x86a045], core: 0xffb347, clad: { [EARTH]: 'brick', [CLAY]: 'wall', [STONE]: 'wall', [WOOD]: 'ribs', [FRAME]: 'ribs', [TILE]: 'wall', [ROCK]: 'brick' } },
+  look: {
+    sky: 0x2f6fb4, floor: 0xc7a878, grid: [0xc2a985, 0x86a045], core: 0xffb347,
+    light: { sun: 0xffc27e, sunPower: 5.6, sunAt: [-52, 34, 24], up: 0xc6d8f0, down: 0xb08a62, around: 1.25, fill: 0xb0c0e8, fillPower: 0.55, shine: 0.55, exposure: 0.95 },
+  },
+  built: millringBuilt,
 };

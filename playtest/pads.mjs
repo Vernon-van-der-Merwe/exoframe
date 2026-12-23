@@ -19,13 +19,13 @@ try {
     if (i % 2) continue;
     // Start beside the pad, on the side away from where it leads, and walk
     const from = await p.evaluate(async (pad) => {
-      const { boxes } = await import('/src/world.ts');
+      const { boxes, over } = await import('/src/world.ts');
       const a = Math.atan2(pad.at[0] - pad.to[0], pad.at[2] - pad.to[2]);
       for (let k = 0; k < 16; k++) {
         const way = a + ((k % 2 ? -1 : 1) * Math.ceil(k / 2) * Math.PI) / 8;
         const [x, y, z] = [pad.at[0] + Math.sin(way) * 2.4, pad.at[1], pad.at[2] + Math.cos(way) * 2.4];
-        if (boxes.some((b) => x + 0.5 > b.min.x && x - 0.5 < b.max.x && z + 0.5 > b.min.z && z - 0.5 < b.max.z && y + 1.9 > b.min.y && y + 0.01 < b.max.y)) continue;
-        if (y && !boxes.some((b) => x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z && Math.abs(b.max.y - y) < 0.01)) continue;
+        if (boxes.some((b) => over(b, x, z, 0.5) && y + 1.9 > b.min.y && y + 0.01 < b.max.y)) continue;
+        if (y && !boxes.some((b) => over(b, x, z) && Math.abs(b.max.y - y) < 0.01)) continue;
         exo.me.pos.set(x, y, z);
         exo.me.vel.set(0, 0, 0);
         Object.assign(exo.me, { yaw: way, pitch: 0, hp: 100, protT: 99 });
@@ -62,8 +62,10 @@ try {
 
   await p.evaluate(async () => {
     Object.assign(exo.me, { charge: 100, hp: 100, dead: false });
-    const { current } = await import('/src/world.ts');
+    const [{ current, roomAt }, { mechFits }] = await Promise.all([import('/src/world.ts'), import('/src/nav.ts')]);
     exo.me.pos.set(current.half * 0.4, 0, current.half * 0.42);
+    // Some arenas have a wall just there
+    if (!roomAt(exo.me.pos)) exo.me.pos.set(...current.places.find(([x, y, z]) => !y && mechFits(exo.me.pos.clone().set(x, y, z))));
     Object.assign(exo.me, { yaw: 0.8, pitch: -0.05, energy: 100, protT: 99 });
   });
   await p.keyboard.press('Digit1');
