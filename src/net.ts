@@ -137,7 +137,7 @@ export async function connect(roomCode: string | undefined, onGone: (why: string
     if (d.t === me.id) applyDamage(harm, from);
     else if (hosting()) bots.damage(d.t, harm, from);
   });
-  onCall('slam', (d: { p: number[]; by: string }) => showSlam(vec(d.p), d.by));
+  onCall('slam', (d: { p: number[]; by: string; r: number }) => showSlam(vec(d.p), d.by, d.r));
   onCall('field', (d: { p: number[]; by: string }) => dropField(vec(d.p), d.by, vec(d.p)));
   onCall('kill', (d: { k: string; v: string }) => onKill(d.k, d.v));
   onCall('broke', (d: { k: string; v: string; s: SuitId }) => onBroke(d.k, d.v, d.s));

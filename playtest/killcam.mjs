@@ -1,9 +1,11 @@
 // Kill cams: two people kill each other on foot, in a suit and with explosives, through to the winning kill, while a
 // third browser plays alone and tries what can go wrong:  node playtest/killcam.mjs [screenshot folder] [duo|solo]
 import { mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { createRoom, escape, open, ready, serve, wait } from './lib.mjs';
 
-const [shots, only] = process.argv.slice(2);
+// Always with pictures: taking them holds the page at the right moments, and the checks count on that
+const [shots = `${tmpdir()}/exoframe-killcam`, only] = process.argv.slice(2);
 if (shots) mkdirSync(shots, { recursive: true });
 const check = (ok, what) => {
   console.log(ok ? 'ok    ' : 'FAILED', what);
@@ -75,6 +77,8 @@ const load = (p) =>
 const start = async () => {
   const p = await open();
   p.setDefaultTimeout(8000);
+  // Loading the game is not what is tested, and takes long on a busy computer
+  p.setDefaultNavigationTimeout(30000);
   await p.addInitScript(watcher);
   return p;
 };

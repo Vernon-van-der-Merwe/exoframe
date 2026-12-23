@@ -1,6 +1,7 @@
 /** A small record of this browser's play: rounds won, kills and suits called. It never leaves the machine. */
 import { SUITS, type SuitId } from './suits.ts';
-import { isHere, roomNow } from './online.ts';
+import { findNotes, leaveNote } from './notes.ts';
+import { roomNow } from './online.ts';
 import { me, restore, S } from './state.ts';
 
 const KEY = 'exoframe-profile';
@@ -43,23 +44,33 @@ export function profileLine() {
 
 const SCORE = 'exoframe-score';
 
+interface Score {
+  room: string;
+  /** who they were in that room. Someone who comes back is the same one again, and nobody else is, see online.ts */
+  id: string;
+  /** the round, and how much of it was left */
+  n: number;
+  left: number;
+  at: number;
+  k: number;
+  d: number;
+}
+
 /** Notes this player's score, for when they leave the room or lose it, and come back within the round. */
 export function keepScore() {
   if (S.match.phase !== 'play' || me.round !== S.match.n || !(me.kills || me.deaths)) return;
-  try {
-    localStorage.setItem(SCORE, JSON.stringify({ room: roomNow(), id: me.id, n: me.round, left: S.match.left, at: Date.now(), k: me.kills, d: me.deaths }));
-  } catch {
-    // Storage blocked: they start again at zero
-  }
+  leaveNote(SCORE, { room: roomNow(), id: me.id, n: me.round, left: S.match.left, at: Date.now(), k: me.kills, d: me.deaths } satisfies Score);
 }
 
 /** The score this player left the running round with, if they did. */
 export function keptScore() {
-  const note = { room: '', id: '', n: 0, left: 0, at: 0, k: 0, d: 0 };
-  restore(SCORE, note);
-  // The clock only runs down, so more time left means another round. Someone still here with that id is another tab
-  if (!S.online || note.room !== roomNow() || note.n !== S.match.n || S.match.left > note.left || Date.now() - note.at > 1800e3 || isHere(note.id)) return;
-  // Those kills are in the record already
-  kills = note.k;
-  return note;
+  if (!S.online) return;
+  for (const { room, id, n, left = 0, at = 0, k, d } of findNotes<Score>(SCORE)) {
+    // The clock only runs down, so more time left means another round
+    if (room !== roomNow() || id !== me.id || n !== S.match.n || S.match.left > left || Date.now() - at > 1800e3) continue;
+    if (typeof k !== 'number' || typeof d !== 'number') continue;
+    // Those kills are in the record already
+    kills = k;
+    return { k, d };
+  }
 }

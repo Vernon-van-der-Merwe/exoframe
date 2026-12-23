@@ -158,14 +158,17 @@ export function blast(kind: number, p: THREE.Vector3, feet: THREE.Vector3, own: 
   return { ...harm, push: push.setY(P.push * 0.9 * (mul / near)) };
 }
 
+const share = (fell: number, [low, high]: readonly [number, number]) => low + (high - low) * Math.max(0, Math.min(1, fell / SLAM.from - 1));
+/** How far from a Bastion's landing it hurts, after falling at speed `fell`. */
+export const slamReach = (fell: number) => share(fell, SLAM.radius);
+
 /** What a Bastion landing at `p` after falling at speed `fell` does to someone at `feet`, or undefined when out of reach. */
 export function slamAt(fell: number, p: THREE.Vector3, feet: THREE.Vector3): Harm | undefined {
-  const hard = Math.min(1, fell / SLAM.from - 1);
-  const at = ([low, high]: readonly [number, number]) => low + (high - low) * hard;
+  const at = (range: readonly [number, number]) => share(fell, range);
   const away = feet.clone().sub(p);
   // It runs through the ground, so people in the air above it are safe
-  if (hard < 0 || away.y > 1.6 || away.y < -1.6) return;
-  const near = 1 - 0.5 * (away.setY(0).length() / at(SLAM.radius));
+  if (fell < SLAM.from || away.y > 1.6 || away.y < -1.6) return;
+  const near = 1 - 0.5 * (away.setY(0).length() / slamReach(fell));
   if (near <= 0.5) return;
   const push = away.lengthSq() > 0.01 ? away.normalize() : away.set(0, 0, 0);
   return { foot: Math.round(at(SLAM.damage) * near), suit: Math.round(at(SLAM.vsSuit) * near), push: push.multiplyScalar(at(SLAM.push) * near).setY(at(SLAM.push) * 0.7) };
