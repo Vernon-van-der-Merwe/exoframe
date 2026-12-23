@@ -39,6 +39,7 @@ export function buildPlace(renderer: THREE.WebGLRenderer): Arena {
     sky: { group: out.group, background: out.background, environment: out.environment, fog: new THREE.Color(color), update() {}, dispose: out.dispose },
     update(time) {
       shop.time.value = time;
+      town.move(time);
       core.update(time);
       motes.time.value = time;
     },

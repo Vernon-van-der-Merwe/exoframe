@@ -1,5 +1,6 @@
 /** Houses and everything a small mountain town has standing about. All of it faces +z. Only drawn: what is solid is up to the map. */
 import { type Build, tinted, V, type Kind, type P } from './build.ts';
+import { rounds } from './motion.ts';
 
 const TAU = Math.PI * 2;
 export const GREEN = [0x6f9a3c, 0x5b8636, 0x86ad4a, 0x4b7836];
@@ -370,6 +371,49 @@ export function stake(b: Build, x: number, y: number, z: number, turn = 0) {
     b.put(0, 1.1, 0, 0, () => { b.box('metal', 0xf2ede0, 0, 0, 0, 0.62, 0.42, 0.07); b.box('screen', 0x8df0a8, 0, 0.05, 0.03, 0.52, 0.32, 0.03, 0, 0, 'f'); }, 1, -0.35);
   }));
 }
+/** A plain screen on a wall, as wide as people are tall: what is stored, what is ripe, what needs mending. */
+export function notice(b: Build, x: number, y: number, z: number, turn: number, w = 3, h = 1.7, hex = 0x7de3c8) {
+  b.flat(() => b.put(x, y, z, turn, () => {
+    b.box('metal', 0x3b4046, 0, 0, 0.05, w + 0.24, h + 0.24, 0.1, 0, 0, 'fblrtu');
+    b.box('screen', hex, 0, 0.12, 0.11, w, h, 0.02, 0, 0, 'f');
+    b.tube('metal', 0x24282d, [V(w / 2 - 0.2, 0, 0.05), V(w / 2 - 0.1, -0.7, 0.06), V(w / 2 + 0.5, -1, 0.05)], 0.04, 4);
+  }));
+}
+/** Plates of other colours, bolted over what broke. */
+export function mended(b: Build, x: number, y: number, z: number, turn: number, w = 1.6, h = 1.2, hexes = [0xd9a03c, 0x8fb0a8, 0xc9cdc6]) {
+  b.flat(() => b.put(x, y, z, turn, () => {
+    b.box('metal', b.pick(hexes), 0, 0, 0.02, w, h, 0.05, 0, 0, 'fblrtu');
+    b.box('metal', b.pick(hexes), w * 0.38, h * 0.52, 0.035, w * 0.6, h * 0.62, 0.05, 0, 0, 'fblrtu');
+    b.small(() => { for (const a of [-0.44, 0.44]) for (const c of [0.08, 0.92]) b.box('metal', 0x3b4046, a * w, c * h - 0.03, 0.06, 0.07, 0.07, 0.04, 0, 0, 'f'); });
+  }));
+}
+/** Cables hung from place to place, a few beside each other, each sagging a little more than the last. */
+export function wires(b: Build, stops: readonly P[], many = 2, sag = 0.7) {
+  b.flat(() => { for (let i = 1; i < stops.length; i++) for (let k = 0; k < many; k++) { const from = V(...stops[i - 1]), to = V(...stops[i]), n = 8, low = sag * (1 + k * 0.45); b.tube('metal', [0x24282d, 0x3f5a5e, 0x6a3f2c][k % 3], Array.from({ length: n + 1 }, (_, j) => { const t = j / n; return from.clone().lerp(to, t).add(V(k * 0.12, -low * 4 * t * (1 - t), k * 0.12)); }), 0.035, 4); } });
+}
+/** A low lift in a metal case that brings crates up from the stores below, for whoever fetches them. */
+export function lift(b: Build, x: number, y: number, z: number, turn = 0, hex = 0xe88a62) {
+  b.put(x, y, z, turn, () => {
+    b.box('metal', 0xf2ede0, 0, 0, 0, 1.4, 1.1, 1.4, 0, 0, 'fblr');
+    for (const s of [-1, 1]) { b.box('metal', hex, s * 0.62, 1.1, 0, 0.18, 0.06, 1.42, 0, 0, 'fblrt'); b.box('metal', hex, 0, 1.1, s * 0.62, 1.1, 0.06, 0.18, 0, 0, 'fbt'); }
+    b.box('grille', 0x59626a, 0, 0.5, 0, 1.3, 0.02, 1.3, 0, 0, 't');
+    b.box('screen', 0x7de3c8, 0.3, 0.6, 0.71, 0.5, 0.3, 0.02, 0, 0, 'f');
+    b.box('grille', 0x59626a, -0.34, 0.2, 0.71, 0.5, 0.7, 0.02, 0, 0, 'f');
+  });
+}
+/** A frame that runs along a bed, stops at every plant, and waters and weeds it. */
+export function tender(b: Build, x: number, y: number, z: number, w: number, d: number, turn = 0, hex = 0xe88a62, late = 0) {
+  const n = Math.max(2, Math.round(w / 1.3)), stops = Array.from({ length: n * 2 - 2 }, (_, i) => [((i < n ? i : 2 * n - 2 - i) / (n - 1) - 0.5) * (w - 0.8)]);
+  const along = rounds(stops, 2.2, 1.6, late), dip = (t: number) => { const k = (((t + late) % 3.8) + 3.8) % 3.8; return k < 2.2 ? Math.sin((k / 2.2) * Math.PI) ** 2 : 0; };
+  b.put(x, y, z, turn, () => {
+    for (const s of [-1, 1]) b.box('metal', 0x59626a, 0, 0.36, s * (d / 2 - 0.05), w, 0.05, 0.08, 0, 0, 'fbt');
+    b.moving((t, q) => { q.position.x = along(t)[0]; }, () => {
+      for (const s of [-1, 1]) { b.box('metal', 0xf2ede0, 0, 0.4, s * (d / 2 - 0.05), 0.34, 0.24, 0.16); b.rod('metal', 0x59626a, [0, 0.6, s * (d / 2 - 0.05)], [0, 1.5, s * (d / 2 - 0.05)], 0.035); }
+      b.box('metal', hex, 0, 1.46, 0, 0.12, 0.1, d, 0, 0, 'fblrtu');
+      b.moving((t, q) => { q.position.set(0, 1.5 - 0.5 * dip(t), (d / 2 - 0.5) * Math.sin(t * 0.31 + late)); }, () => { b.box('metal', 0x3b4046, 0, 0, 0, 0.26, 0.2, 0.3); b.rod('metal', 0x8d949b, [0, 0, 0], [0, -0.4, 0], 0.03); b.box('glow', 0x9dffd0, 0.14, 0.06, 0, 0.02, 0.06, 0.14, 0, 0, 'r'); });
+    });
+  });
+}
 /** Pipes and cables along a wall, held by clips: where they go is meant to be seen. */
 export function lines(b: Build, from: P, to: P, out: P, colors = [0xc07c48, 0x3f8f8a, 0x2d3238]) {
   const A = V(...from), B = V(...to), O = V(...out);
@@ -399,7 +443,7 @@ export function layers(b: Build, x0: number, x1: number, z0: number, z1: number,
     const nu = Math.max(1, Math.round((a1 - a0) / 8)), nv = Math.max(1, Math.round((y1 - y0) / 6));
     for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
       const [a, e, y, Y] = [a0 + ((a1 - a0) * i) / nu, a0 + ((a1 - a0) * (i + 1)) / nu, y0 + ((y1 - y0) * j) / nv, y0 + ((y1 - y0) * (j + 1)) / nv];
-      for (const [l, r, low, high] of open ? open(axis, s, [a, e, y, Y]) : [[a, e, y, Y]]) sheet(l, r, low, high, -0.05, hex);
+      for (const [l, r, low, high] of open ? open(axis, s, [a, e, y, Y]) : [[a, e, y, Y]]) sheet(l, r, low, high, -0.004, hex);
     }
     // Blocks that stand out from it by a hand's thickness
     for (let y = y0; y < y1 - 0.6; ) {
@@ -409,7 +453,7 @@ export function layers(b: Build, x0: number, x1: number, z0: number, z1: number,
         if (keep && !gone(a + 0.1, (y + Y) / 2) && !gone(e - 0.1, (y + Y) / 2)) {
           // Its thin sides only show at the corners of the rock
           b.flat(() => sheet(a, e, y, Y, 0.01, c));
-          for (const [p, k] of [[a, -1], [e, 1]]) if (p === a0 || p === a1) { const q = [spot(p, y, -0.05), spot(p, y, 0.01), spot(p, Y, 0.01), spot(p, Y, -0.05)] as [P, P, P, P]; if (k * (axis ? -s : s) > 0) q.reverse(); b.quad('layers', c, ...q, [0, 0, 0.06, 1]); }
+          for (const [p, k] of [[a, -1], [e, 1]]) if (p === a0 || p === a1) { const q = [spot(p, y, -0.004), spot(p, y, 0.01), spot(p, Y, 0.01), spot(p, Y, -0.004)] as [P, P, P, P]; if (k * (axis ? -s : s) > 0) q.reverse(); b.quad('layers', c, ...q, [0, 0, 0.06, 1]); }
         }
         a = e;
       }
