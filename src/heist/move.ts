@@ -322,7 +322,7 @@ const beamUnder = (p: THREE.Vector3) => heist.beams.find(({ from: [ax, , az], to
 /** Keeps someone who goes along a beam on the middle of it. */
 function balance(f: Fighter, { from, to }: (typeof heist.beams)[number], wish: THREE.Vector3, dt: number) {
   const across = from[0] === to[0] ? 'x' : 'z';
-  if (Math.abs(wish[across]) > 0.7) return;
+  if (Math.abs(wish[across]) > 0.6 * wish.length()) return;
   const off = from[across === 'x' ? 0 : 2] - f.pos[across];
   f.pos[across] += off * Math.min(1, dt * 8);
   f.vel[across] *= Math.max(0, 1 - dt * 14);

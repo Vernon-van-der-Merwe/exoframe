@@ -79,7 +79,7 @@ export const SEEN = {
   close: 2.6,
 };
 
-export const VAULT = { seconds: 11, /** speed with two */ two: 1.7, reach: 2.1, need: 2, /** guards are told from this share on */ alarm: 0.15, /** faster than this is running about, not opening */ still: 1 };
+export const VAULT = { seconds: 12, /** speed with two */ two: 1.7, reach: 2.1, need: 2, /** guards are told from this share on */ alarm: 0.15, /** faster than this is running about, not opening */ still: 1 };
 
 export const ROUND = {
   seconds: 210,

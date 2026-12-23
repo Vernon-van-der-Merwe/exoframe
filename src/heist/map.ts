@@ -244,7 +244,7 @@ beam(6.5, 16.5, 14, 14, 8, 8.3, 0.2); beam(-8.5, 8.5, 7, 7, 8, 8.3, 0.2);
 // Up through the courtyard without a pipe: bar, beam, bar, and over it at the height of the roof
 bar(2.4, 2.4, -5, 5, 3.1); bar(-5, 5, 2.2, 2.2, 8.5); beam(-5, 5, -2, -2, 9.65, 10);
 // Across the lobby above everybody's heads: a tightrope between office and archive, and a bar to swing to it from the gallery
-beam(-6, 6, 15.4, 15.4, 5, 5.3); bar(-6, 6, 11.2, 11.2, 7.3);
+beam(-6, 6, 15.4, 15.4, 5, 5.3, 0.2); bar(-6, 6, 11.2, 11.2, 7.3);
 hole(-6.35, -5.95, 5.3, 6.25, 15.4 - W, 15.4 + W); hole(5.95, 6.35, 5.3, 6.25, 15.4 - W, 15.4 + W);
 
 // Outside, steps for those who jump: planter, sun roof, balcony with a window, awning, gutter. The same on both sides
@@ -287,7 +287,7 @@ crate(0, 9, 11, 13.6, 14.4, 0.9); crate(0, 13.4, 15.4, 13.6, 14.4, 0.9);
 crate(0, -3.8, -2.6, 13.4, 15, 1.1); crate(0, 2.6, 3.8, 13.4, 15, 1.1);
 crate(0, -15.6, -13.4, 11.4, 12.2, 1.5); crate(0, -10.4, -8.6, 13.2, 14, 1.5);
 crate(0, -12.6, -10.4, -5.6, -2.6, 1.3); crate(0, -16.5, -15.5, -8.5, -6.6);
-crate(0, -2, 2, -1.4, 1.4, 0.7); crate(0, -4.6, -2.6, -4.4, -3.2); crate(0, 2.6, 4.6, 3.4, 4.4);
+crate(0, -2, 2, -1.4, 1.4, 0.7); crate(0, -4, -2.2, -5, -3.9); crate(0, 2.8, 4.2, 3.9, 5);
 crate(5, -14.4, -10.6, -14.5, -13.6, 1); crate(5, -9, -7.6, -12.6, -11, 1);
 crate(5, 1.4, 2.2, -16.5, -12.7, 1.7); crate(5, 5.8, 6.6, -14.4, -10.4, 1.7); crate(5, 10, 10.8, -16.5, -12.4, 1.7);
 crate(5, 9, 9.6, 9, 10.4, 2); crate(5, 14.6, 16.5, 11.4, 12.2, 1.3); crate(5, 7.4, 8.6, 14.4, 16.5, 1.3);

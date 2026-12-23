@@ -149,7 +149,9 @@ export class HeistBots {
     const from = nodeAt(nav, game.fighters[seat].pos);
     const way = findWay(nav, from, goals, price);
     m.path = way ?? [];
-    m.at = Math.min(1, m.path.length - 1);
+    // The first place is where they are, unless that is the way into a gap they stand beside
+    const [p, q] = m.path.map((s) => nav.nodes[s.node]);
+    m.at = q && (p.tight || q.tight) && flat(game.fighters[seat].pos, p) > 0.2 ? 0 : Math.min(1, m.path.length - 1);
     m.goal = m.path.length ? m.path[m.path.length - 1].node : -1;
     return !!way;
   }
@@ -204,7 +206,7 @@ export class HeistBots {
     if (f.pos.distanceTo(m.mark) > 0.35) m.mark.copy(f.pos), (m.stuck = 0);
     else if (m.stuck > (f.how === 'foot' ? 1.2 : 2.5)) {
       this.stuck++;
-      this.stuckAt.push(`${game.spy(seat) ? 'spy' : 'guard'} ${f.pos.toArray().map((v) => Math.round(v))} ${f.how} ${step.go} to ${[n.x, n.y, n.z].map((v) => v.toFixed(1))}`);
+      this.stuckAt.push(`${game.spy(seat) ? 'spy' : 'guard'} ${f.pos.toArray().map((v) => +(Math.round(v * 5) / 5).toFixed(1))} ${f.how} ${step.go} to ${[n.x, n.y, n.z].map((v) => v.toFixed(1))}`);
       m.stuck = 0;
       m.think = 0;
       m.path = [];

@@ -9,6 +9,8 @@ import { loadMap } from '../world.ts';
 import { moveArm, newArm } from '../arm.ts';
 import { viewGun, myHolder } from '../view.ts';
 import { inspect } from '../sound.ts';
+import { placeDrones } from '../fighters.ts';
+import { updatePads } from '../pads.ts';
 import { heist, roomAt } from './map.ts';
 import { buildHeist, lamps } from './build.ts';
 import { Game, type News } from './game.ts';
@@ -421,6 +423,9 @@ export function start(): Mode {
   heist.build = buildHeist;
   loadMap(heist);
   showArena();
+  // The arena's practice drones and launch pads go: this building has none
+  placeDrones();
+  updatePads(0);
   dusk();
   makeRifle();
   viewGun.visible = myHolder.visible = false;

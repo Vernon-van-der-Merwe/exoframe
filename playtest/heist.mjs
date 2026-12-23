@@ -440,7 +440,10 @@ async function guard() {
   await g.end();
 }
 
-/** One guard on his rounds, one careful spy. Every second: what the spy's screen tells them. */
+/**
+ * One guard on their rounds, one careful ninja, who knows only what the screen tells: steps, how close they sound, whether
+ * a guard is in view, and the meter. In through a gap, to the cold store, out the lamp, open the vault, away over the roof side.
+ */
 async function sneak() {
   const g = await play('spy');
   const { p } = g;
@@ -448,38 +451,53 @@ async function sneak() {
   await p.evaluate(() => {
     const { game, bots } = heist;
     game.round.seats[3].back = -1;
+    game.round.seats[1].out = true;
     bots.awake = [2];
     const was = heist.hud.heard;
     heist.ears = [];
-    heist.hud.heard = function (n, k, f) { heist.ears.push([n.kind, +k.toFixed(2), +n.at.distanceTo(game.fighters[0].pos).toFixed(1)]); return was.call(this, n, k, f); };
+    heist.hud.heard = function (n, k, f) { heist.ears.push([n.kind, k, performance.now()]); return was.call(this, n, k, f); };
+    // The way in: by the gap in the west wall, through garage and hall into the cold store. Waits in dark places
+    heist.route = [[-20, 5], [-17.6, 5], [-15, 5], [-14.6, 0.2, 1], [-13, -7], [-13, -9.6], [-14.6, -12, 1], [-9, -12.6, 2]];
+    heist.leg = 0;
+    heist.log = [];
   });
-  await g.put(1, [20, 0, -20]);
-  await g.put(2, [-4, 0, -7], Math.PI / 2);
-  await g.put(0, [-12.5, 0, -10.5], -2.4, { low: true });
-  await p.evaluate(() => (heist.game.round.vaults = [0, 0, 0]));
-  // In the dark corner of the cold store; to the vault when nobody is near, back into the corner when steps come close
+  await g.put(1, [22, 0, -22]);
+  await g.put(2, [-7, 0, -4], 0);
+  await g.put(0, [-20.5, 0, 11], 0, { low: true });
   const t0 = Date.now();
   let i = 0;
-  while (Date.now() - t0 < 60000) {
+  let last = '';
+  let still = 0;
+  while (Date.now() - t0 < 75000) {
     const s = await p.evaluate(() => {
-      const { game } = heist;
+      const { game, route } = heist;
       const [f, q] = [game.fighters[0], game.fighters[2]];
-      const loud = heist.ears.splice(0).filter((e) => e[0] === 'heavy');
-      const most = loud.sort((a, b) => b[1] - a[1])[0];
-      const goal = most && most[1] > 0.55 ? [-15.6, -15.6] : [-9, -12.6];
-      if (!most && heist.goal === undefined) heist.goal = goal;
-      if (most) heist.goal = goal, (heist.when = performance.now());
-      else if (performance.now() - (heist.when ?? 0) > 1500) heist.goal = [-9, -12.6];
-      const to = heist.goal ?? goal;
-      const away = Math.hypot(to[0] - f.pos.x, to[1] - f.pos.z);
-      if (away > 0.4) exo.me.yaw = Math.atan2(-(to[0] - f.pos.x), -(to[1] - f.pos.z));
-      return { away, t: +(game.round.left).toFixed(0), guard: +f.pos.distanceTo(q.pos).toFixed(1), heard: most?.[1] ?? 0, shown: +f.shown.toFixed(2), seen: heist.my.seenT > 0, vault: +game.round.vaults[0].toFixed(2), doing: heist.bots.brains[2].doing, hp: game.round.seats[0].hp, phase: game.round.phase };
+      const now = performance.now();
+      const steps = heist.ears.filter((e) => e[0] === 'heavy' && now - e[2] < 900);
+      const near = Math.max(0, ...steps.map((e) => e[1]));
+      const goal = route[heist.leg];
+      const away = Math.hypot(goal[0] - f.pos.x, goal[1] - f.pos.z);
+      const open = game.round.vaults[0] >= 1;
+      const dark = f.shown < 0.2;
+      // Freezes when steps are close and it is dark here, backs off when it is not
+      const freeze = near > 0.5 && dark && !open;
+      const back = near > 0.6 && !dark && heist.leg > 0;
+      const to = back ? route[heist.leg - 1] : goal;
+      if (!back && away < 0.45 && heist.leg < route.length - 1 && !(goal[2] === 1 && near > 0.35)) heist.leg++;
+      exo.me.yaw = Math.atan2(-(to[0] - f.pos.x), -(to[1] - f.pos.z));
+      const go = !freeze && Math.hypot(to[0] - f.pos.x, to[1] - f.pos.z) > 0.4 && !(goal[2] === 1 && away < 0.45);
+      const did = back ? 'back off' : freeze ? 'freeze' : go ? 'prowl' : goal[2] === 2 ? 'at the vault' : 'wait';
+      return { go, did, t: Math.round(game.round.left), room: document.querySelector('#heist .room').textContent, guard: +f.pos.distanceTo(q.pos).toFixed(1), steps: +near.toFixed(2), shown: +f.shown.toFixed(2), seen: heist.my.seenT > 0, vault: +game.round.vaults[0].toFixed(2), doing: heist.bots.brains[2].doing, hp: game.round.seats[0].hp, phase: game.round.phase };
     });
-    s.away > 0.5 ? await p.keyboard.down('KeyW') : await p.keyboard.up('KeyW');
-    if (i++ % 5 === 0) console.log(JSON.stringify(s));
-    if (i % 15 === 1) await g.shot(`sneak-${String(Math.floor(i / 15)).padStart(2, '0')}`);
+    s.go ? await p.keyboard.down('KeyW') : await p.keyboard.up('KeyW');
+    if (s.did !== last || i % 12 === 0) console.log(`  ${s.t} s ${s.room.padEnd(12)} ${s.did.padEnd(12)} guard ${s.guard} m ${s.doing}, steps ${s.steps}, shown ${s.shown}${s.seen ? ', SEEN' : ''}, vault ${s.vault}, hp ${s.hp}`);
+    if (s.did !== last || i % 25 === 0) await g.shot(`sneak-${String(i).padStart(3, '0')}`);
+    still = s.did === last ? still + 1 : 0;
+    if (still > 120) break;
+    last = s.did;
+    i++;
     if (s.phase === 'end' || !s.hp || s.vault >= 1) break;
-    await wait(180);
+    await wait(110);
   }
   await p.keyboard.up('KeyW');
   await g.shot('sneak-last');
