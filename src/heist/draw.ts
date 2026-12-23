@@ -121,7 +121,7 @@ export class Stage {
         // Nothing more than the light that is really there. Someone barely seen is only a hint of a shape
         least = 0.04;
         k = k > 0.96 ? 1 : k * 0.75;
-      } else if (i === eyes) k *= Math.min(Math.max(0, Math.min(1, (away - 1.1) / 0.9)), 1 - Math.max(0, fade - 0.15));
+      } else if (i === eyes) k *= Math.min(Math.max(0, Math.min(1, (away - 0.95) / 0.45)), 1 - Math.max(0, fade - 0.15));
       at.copy(f.pos).setY(f.pos.y + 1);
       const light = game.light.near(at);
       g.held = guard && game.fighters.some((s) => s.how === 'hold' && s.on === i);
