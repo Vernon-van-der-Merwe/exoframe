@@ -187,7 +187,7 @@ for (const box of [el.bots, el.level, el.map]) {
 }
 
 /** A room can be playing the other mode: gets that going. */
-export const rightMode = async () => !mode.on && S.online && (getState(HEIST) || (invited && isHost())) && startHeist();
+export const rightMode = async () => !mode.on && S.online && (getState(HEIST) || (invited && !getState('setup'))) && startHeist();
 
 export let lastTick = performance.now();
 

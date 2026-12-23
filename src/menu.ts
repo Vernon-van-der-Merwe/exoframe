@@ -18,7 +18,7 @@ import { dotEdge, icon } from './icons.ts';
 import { BUILD, install, newest, offer, outdated } from './install.ts';
 import { startPlay } from './touch.ts';
 import { buttonFor, drawPad } from './gamepad.ts';
-import { mode, startHeist } from './mode.ts';
+import { HEIST, mode, startHeist } from './mode.ts';
 
 type Screen = 'main' | 'friends' | 'busy' | 'setup' | 'settings' | 'help' | 'pause';
 
@@ -252,7 +252,7 @@ document.addEventListener('visibilitychange', () => !document.hidden && renew())
 // An invite link pasted into the address bar of an open game only changes the part after #
 addEventListener('hashchange', () => {
   const code = location.hash.includes('r=R') ? readCode(location.hash) : '';
-  if (code && code !== roomCode && !trail.includes('busy')) leaveTo(code);
+  if (code && code !== roomCode && !trail.includes('busy')) location.hash.endsWith(HEIST) ? location.reload() : leaveTo(code);
 });
 
 // ---- what each screen says

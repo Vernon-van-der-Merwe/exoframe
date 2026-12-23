@@ -34,5 +34,5 @@ export const startHeist = () =>
       throw e;
     },
   ));
-/** The invite link says so too, for whoever comes when nobody is in the room to tell. */
+/** The invite link says so too, for whoever comes when nobody is in the room to tell, or before the host has told. */
 export const invited = location.hash.endsWith(`&${HEIST}`);

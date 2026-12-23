@@ -78,6 +78,12 @@ const STALE = 0.4;
 const rider = newMover(0);
 const was = new THREE.Vector3();
 
+/** Where the host says a bot is. Nothing for a seat a person has, or had until a moment ago. */
+const botSpot = (i: number) => {
+  const p = (getState(BOTS) as number[][] | undefined)?.[i];
+  return p?.length ? p : undefined;
+};
+
 /** The steady path of whoever sits in each seat. */
 const paths = [0, 1, 2, 3].map((i) => {
   let id = '';
@@ -87,7 +93,7 @@ const paths = [0, 1, 2, 3].map((i) => {
     const now = s.bot ? 'bots' : s.id;
     if (now !== id) {
       id = now;
-      path = s.bot ? smooth(() => (getState(BOTS) as number[][] | undefined)?.[i], () => S.now) : smooth(() => personSays(s.id, SPOT) as number[] | undefined, () => S.now);
+      path = s.bot ? smooth(() => botSpot(i), () => S.now) : smooth(() => personSays(s.id, SPOT) as number[] | undefined, () => S.now);
     }
     return path();
   };
@@ -155,9 +161,8 @@ export const room = {
       // Carries on with the round and the bots as they stand
       follow();
       seen = undefined;
-      const spots = getState(BOTS) as number[][] | undefined;
       game.round.seats.forEach((s, i) => {
-        const p = spots?.[i];
+        const p = botSpot(i);
         if (s.bot && p) game.fighters[i].pos.set(p[0], p[1], p[2]);
       });
       bots.reset();
@@ -226,10 +231,11 @@ export const room = {
     if (!location.hash.endsWith(HEIST)) history.replaceState(null, '', `${location.hash}&${HEIST}`);
     const setup = getState(HEIST) as Setup | undefined;
     if (isHost()) {
-      // The room screen goes by this for who hosts
-      if ((getState('setup') as { host?: string } | undefined)?.host !== me.id) setState('setup', { host: me.id, map: '', count: 0, level: 0 }, true);
+
       if (!setup) setState(HEIST, { level: picked.level, together: picked.together } satisfies Setup, true);
       else if (!hosted) Object.assign(picked, { level: setup.level, together: setup.together });
+      // The room screen goes by this for who hosts. Comes after the value above, which says what is played, see rightMode()
+      if ((getState('setup') as { host?: string } | undefined)?.host !== me.id) setState('setup', { host: me.id, map: '', count: 0, level: 0 }, true);
     } else {
       if (setup) Object.assign(picked, { level: setup.level, together: setup.together });
       if (me.deployed) watchHost();
