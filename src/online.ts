@@ -513,14 +513,14 @@ async function claim(id: string) {
 
 /**
  * After a crash the server and the others wait up to 14 seconds for this page's old self. This says goodbye for it, which
- * only works with its key. If it is not there any more, nobody hears of this. False when the id is someone else's now.
+ * only works with its key. If it is not there any more, nobody hears of this. Gives back the server's reason if it refused.
  */
 const farewell = (id: string, key: string) =>
-  new Promise<boolean>((done) => {
+  new Promise<string>((done) => {
     const s = new WebSocket(address(id, key, true));
-    const late = setTimeout(() => (s.close(), done(true)), 3000);
+    const late = setTimeout(() => (s.close(), done('')), 3000);
     s.onmessage = () => s.close(1000);
-    s.onclose = (e) => (clearTimeout(late), done(e.reason !== 'denied'));
+    s.onclose = (e) => (clearTimeout(late), done(e.code === REFUSED ? e.reason : ''));
   });
 
 /** Someone who was in this room before goes on as who they were. */
@@ -528,8 +528,11 @@ async function comeBack() {
   for (const { room: where, id, key: proof } of findNotes<{ room: string; id: string; key: string }>(SELF)) {
     if (where !== room || typeof id !== 'string' || typeof proof !== 'string') continue;
     if (!(await claim(id))) continue;
-    if (await farewell(id, proof)) return void ([myId, key] = [id, proof]);
+    const why = await farewell(id, proof);
+    // Taken only means that others are in the room. Denied: the id is someone else's now
+    if (!why || why === 'taken') return void ([myId, key] = [id, proof]);
     letGo();
+    if (why !== 'denied') throw new Error(why);
   }
 }
 
@@ -599,7 +602,8 @@ let doubtAt = 0;
 export function watchHost() {
   const p = people.get(host);
   const now = performance.now();
-  if (!p || now - Math.max(p.tookAt, p.link?.heard ?? 0) < 1000) return void (doubts = 0);
+  // Someone who has just come in and heard nothing yet would start the match afresh for everyone
+  if (!p || !shared.size || now - Math.max(p.tookAt, p.link?.heard ?? 0) < 1000) return void (doubts = 0);
   if (!online() || now < doubtAt) return;
   // They answer the server, so it is the way between that is broken: no hurry then
   doubtAt = now + (++doubts > 4 ? 5000 : 650);

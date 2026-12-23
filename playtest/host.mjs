@@ -51,6 +51,8 @@ const watch = (p) => p.evaluate(() => {
   }, 30);
 });
 const still = (p) => p.evaluate(() => still);
+/** What a missing score can come from. */
+const why = (p) => p.evaluate(() => JSON.stringify({ id: exo.me.id, round: exo.me.round, n: exo.match().n, left: exo.match().left, wins: exo.match().wins, note: localStorage['exoframe-score'] }));
 const round = (p) => p.evaluate(() => exo.match().n);
 const row = (p, name) => p.evaluate((name) => exo.standings().filter((s) => s.name === name).map((s) => `${s.k}/${s.d}`).join(), name);
 /** Everybody lives, so that only the hosting changes something. */
@@ -147,7 +149,8 @@ try {
   await ready(goes);
   await goes.click('#go');
   await until(async () => (await row(stays, name)) === '', 3000);
-  check(await again(), `and after reloading the page: ${await row(stays, name)} and ${await row(goes, name)}`);
+  const kept = await again();
+  check(kept, `and after reloading the page: ${await row(stays, name)} and ${await row(goes, name)}${kept ? '' : ` ${await why(goes)} ${await why(stays)}`}`);
   await stays.evaluate(async () => {
     const { S } = exo;
     S.match = { ...S.match, phase: 'warmup' };

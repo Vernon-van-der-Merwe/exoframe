@@ -1,8 +1,10 @@
 // Someone's page crashes in a match, and they come back at once: with their score and the rounds they won, and without
-// their old self standing there. Someone else with the same name gets none of it:  node playtest/back.mjs [real]
-// With `real` it goes through the real room server, started on this computer.
+// their old self standing there. Someone else with the same name gets none of it:  node playtest/back.mjs [real|quiet]
+// With `real` it goes through the real room server, started on this computer. With `quiet` only this: the host stops without
+// a word just as they come back, and nobody loses the round to someone who does not know it yet.
 import { createRoom, open, ready, serve, wait } from './lib.mjs';
 import { startServer } from './real-server.mjs';
+import { service } from './rooms.mjs';
 
 const real = process.argv.includes('real');
 const [server, site] = await Promise.all([real && startServer(), serve()]);
@@ -36,13 +38,53 @@ const kill = async (p, by) => {
   await until(() => p.evaluate(() => !exo.me.dead));
   await p.evaluate((by) => ((exo.me.protT = 0), exo.applyDamage({ foot: 999, suit: 999 }, by)), by);
 };
+/** Stops everything in a page. */
+const freeze = async (p) => {
+  const wire = await p.context().newCDPSession(p);
+  await wire.send('Debugger.enable');
+  const stopped = new Promise((r) => wire.once('Debugger.paused', r));
+  await wire.send('Debugger.pause');
+  await stopped;
+};
 const crash = async (p) => {
   const wire = await p.context().newCDPSession(p);
   const gone = new Promise((r) => p.once('crash', r));
   wire.send('Page.crash').catch(() => {});
   await gone;
 };
+async function quiet() {
+  // Over direct connections the onlooker would notice first
+  service.direct = 'none';
+  await ben.goto(`${site.url}?dev&kills=50&seconds=900`);
+  await createRoom(ben);
+  await ben.selectOption('#bots', '2');
+  const link = ben.url();
+  // Someone who only looks on from the room screen knows the round too
+  await other.goto(link);
+  await ready(other);
+  await first.goto(link);
+  await Promise.all([enter(first, 'Ann'), enter(ben, 'Ben')]);
+  await until(() => first.evaluate(() => exo.match().phase === 'play' && exo.me.round === exo.match().n));
+  await first.evaluate(async () => ((exo.me.kills = 7), (await import('/src/net.ts')).share()));
+  await until(() => ben.evaluate(() => exo.standings().some((s) => s.k === 7)));
+  const round = await ben.evaluate(() => (exo.S.match = { ...exo.S.match, n: 5 }).n);
+  await until(() => first.evaluate(() => exo.me.round === 5));
+  await first.evaluate(async () => ((exo.me.kills = 7), (await import('/src/net.ts')).share()));
+  await until(() => other.evaluate(() => exo.match().n === 5));
+  await freeze(ben);
+  await first.reload();
+  await enter(first);
+  await until(() => first.evaluate(() => !exo.standings().some((s) => s.name === 'Ben') && exo.match().n > 0 && exo.me.round === exo.match().n), 30000);
+  await wait(1000);
+  const [n, k] = await first.evaluate(() => [exo.match().n, exo.me.kills]);
+  check(n === round && k === 7, `the round goes on, and Ann has her score: round ${n}, ${k} kills`);
+}
+
 try {
+  if (process.argv.includes('quiet')) {
+    await quiet();
+    throw 'done';
+  }
   await first.goto(`${site.url}?dev&kills=2&seconds=900`);
   await createRoom(first);
   const link = first.url();
@@ -117,7 +159,7 @@ try {
   const table = (await ben.$$eval('#results .line:not(.head)', (l) => l.map((n) => [...n.children].map((c) => c.textContent).join(' ')))).sort().join(', ');
   check(table === 'Ann 0 / 0 0, Ann 1 / 1 1, Ben 1 / 1 0', `and the results show it: ${table}`);
 } catch (e) {
-  check(false, e.stack);
+  if (e !== 'done') check(false, e.stack);
 }
 for (const p of pages) if (p.errors.length) check(false, `PAGE ERRORS ${[...new Set(p.errors)]}`);
 await Promise.all(pages.map((p) => p.quit()));

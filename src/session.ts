@@ -102,7 +102,10 @@ export function takeOver() {
     if (map && map !== current.id) switchMap(map, false);
     S.match = (getState('match') as Match | undefined) ?? S.match;
     // Joining a round that is under way does not start it again
-    me.round ||= S.match.n;
+    if (!me.round) {
+      me.round = S.match.n;
+      takeScore();
+    }
     if (!followed || performance.now() - followed < 1500) settled = performance.now() + 1500;
     followed = 0;
     botStates = (getState('bots') as BotState[] | undefined) ?? botStates;
@@ -248,13 +251,19 @@ function switchMap(id: string, restart = hosting()) {
   }
 }
 
+/** Nothing yet, or what this player had when they left the round. */
+function takeScore() {
+  const kept = keptScore();
+  me.kills = kept?.k ?? 0;
+  me.deaths = kept?.d ?? 0;
+  if (kept) share();
+}
+
 export function startRound() {
   if (hosting()) bots.reset();
   fields.length = 0;
   me.round = S.match.n;
-  const kept = keptScore();
-  me.kills = kept?.k ?? 0;
-  me.deaths = kept?.d ?? 0;
+  takeScore();
   loseSuit(false);
   me.charge = dev ? 100 : 0;
   if (me.deployed) {
