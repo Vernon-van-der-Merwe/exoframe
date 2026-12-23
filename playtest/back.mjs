@@ -8,7 +8,7 @@ const real = process.argv.includes('real');
 const [server, site] = await Promise.all([real && startServer(), serve()]);
 const small = { width: 480, height: 270, real };
 const check = (ok, what) => (console.log(ok ? 'ok    ' : 'FAILED', what), ok || (process.exitCode = 1));
-const until = async (what, ms = 8000) => {
+const until = async (what, ms = 20000) => {
   for (const end = Date.now() + ms; Date.now() < end; await wait(50)) if (await what()) return true;
   return false;
 };

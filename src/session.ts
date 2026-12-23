@@ -81,8 +81,8 @@ export let ranBots = false;
 /** A bot just died. The next host must know that as surely as the kill, or someone could kill it again. */
 let died = false;
 
-/** Seconds a round waits for someone to come back when only one player is left in it, and how long it has. */
-const PATIENCE = 10;
+/** Seconds a round waits for someone to come back when only one player is left in it, and how long it has. Enough to open the browser again. */
+const PATIENCE = 20;
 let waited = 0;
 
 /** Until then a new host leaves the round and the bots alone: a page that just loaded has not let the others in yet. */

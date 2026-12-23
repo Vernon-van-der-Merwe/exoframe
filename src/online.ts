@@ -496,7 +496,7 @@ let letGo = () => {};
 /** Makes this the only page that is `id`. False when another tab still is. However a page ends, also in a crash, the browser frees its lock. */
 async function claim(id: string) {
   // The page before this one can take a moment to go
-  for (let i = 0; i < 4 && claimed !== id && navigator.locks; i++) {
+  for (let i = 0; i < 8 && claimed !== id && navigator.locks; i++) {
     if (i) await new Promise((r) => setTimeout(r, 100));
     await new Promise<void>((asked) => {
       const answer = (lock: Lock | null) => {

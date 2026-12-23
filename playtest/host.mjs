@@ -128,7 +128,8 @@ try {
   const [name, goes] = next === b ? ['Ben', b] : ['Cas', c];
   const [killer, victim] = [await goes.evaluate(() => exo.me.id), stays];
   for (let i = 0; i < 2; i++) {
-    await until(() => victim.evaluate(() => !exo.me.dead));
+    // On a busy computer the game's three seconds take longer
+    await until(() => victim.evaluate(() => !exo.me.dead), 25000);
     await victim.evaluate((by) => ((exo.me.protT = 0), exo.applyDamage({ foot: 999, suit: 999 }, by)), killer);
     await wait(700);
   }
@@ -140,14 +141,13 @@ try {
   await goes.goto(link);
   await ready(goes);
   await goes.click('#go');
-  await until(async () => (await row(stays, name)) !== '');
-  await wait(1000);
-  check((await row(stays, name)) === before && (await row(goes, name)) === before, `back by the link with it: ${await row(stays, name)} and ${await row(goes, name)}`);
+  const again = () => until(async () => (await row(stays, name)) === before && (await row(goes, name)) === before);
+  check((await again()) && (await goes.evaluate(() => exo.me.id)) === killer, `back by the link with it: ${await row(stays, name)} and ${await row(goes, name)}`);
   await goes.reload();
   await ready(goes);
   await goes.click('#go');
-  await wait(3000);
-  check((await row(stays, name)) === before && (await row(goes, name)) === before, `and after reloading the page: ${await row(stays, name)} and ${await row(goes, name)}`);
+  await until(async () => (await row(stays, name)) === '', 3000);
+  check(await again(), `and after reloading the page: ${await row(stays, name)} and ${await row(goes, name)}`);
   await stays.evaluate(async () => {
     const { S } = exo;
     S.match = { ...S.match, phase: 'warmup' };
