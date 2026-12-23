@@ -25,6 +25,7 @@ export const TILE = 0x2f8f8a;
 const FRAME = 0xb07d48;
 const GLASS = 0xd8f4ee;
 const WHEELS = 0xb98650;
+const MACHINE = 0x59626a;
 const WALLS = [CLAY, 0xf0dcb8, 0xd99a6c, 0xeccba0];
 const ROOFS = [0xf2e6cc, TILE, 0xe9b04a];
 /** What a solid piece of each colour is made of: its sides, its top and its underside. `own` ones are drawn as a whole of their own. */
@@ -44,6 +45,7 @@ export const SKINS: Record<number, { side: Kind | 'own'; top?: Kind; topHex?: nu
   [FRAME]: { side: 'wood', under: 'deck' },
   [GLASS]: { side: 'own' },
   [WHEELS]: { side: 'own' },
+  [MACHINE]: { side: 'own' },
   ...Object.fromEntries(WALLS.map((c) => [c, { side: 'earth' as const }])),
   ...Object.fromEntries(ROOFS.map((c) => [c, { side: 'tile' as const, under: 'wood' as const, underHex: 0xb98650 }])),
 };
@@ -86,10 +88,11 @@ for (let i = 0; i < POSTS; i++) {
   const a = ((i + 0.5) / POSTS) * PI * 2;
   whole.arc(0, 0, 15.1, 16.2, Y.island, 7.6, a - 0.035, a + 0.035, FRAME);
 }
-/** Cabinets of drawers round the core, few enough to shoot past, and garden beds between them and the posts. */
+/** Cabinets of drawers round the core, taller than a person but low and few enough for a mech to shoot past, and garden beds between them and the posts. */
 export const CABINETS = [0.8, 2.4];
 export const CABINET_WIDE = 0.26;
-for (const a of CABINETS) ring(6.4, 7.2, Y.island, 4.4, a - CABINET_WIDE, a + CABINET_WIDE, CABINET);
+export const CABINET_TOP = 3.85;
+for (const a of CABINETS) ring(6.4, 7.2, Y.island, CABINET_TOP, a - CABINET_WIDE, a + CABINET_WIDE, CABINET);
 export const BEDS = [0.35, 1.95];
 for (const a of BEDS) ring(9.6, 12.4, Y.island, 2.5, a - 0.32, a + 0.32, SOIL);
 
@@ -241,6 +244,9 @@ for (const [i, h] of HOMES.entries()) {
     disc(h.size - 0.4, h.size, 0, WALL, d0 + w, d1 - w);
     disc(h.size - 0.4, h.size, 0, WALL, d1 + w, d0 - w + PI * 2);
     for (const d of [d0, d1]) disc(h.size - 0.4, h.size, 2.6, WALL, d - w, d + w);
+    // A bench along the wall away from both doors
+    const far = (d0 + d1) / 2 + PI;
+    disc(h.size - 1.05, h.size - 0.4, 0, 0.85, far - 0.65, far + 0.65, WOOD);
   }
   let low = WALL;
   for (const [r, y] of TILES) disc(0, h.size * r, low, (low = WALL + y), 0, PI * 2, ROOFS[i % ROOFS.length]);
@@ -305,6 +311,15 @@ for (const [a, r, y] of TANKS) {
   const [x, , z] = at(a, r);
   p.arc(x, z, 0, 1.1, y, y + 2.4, 0, PI * 2, TANK);
 }
+/** Machines that tend the beds under the dome. Their carriage stops people, the thin arm above it does not. */
+export const ARMS: [a: number, turn: number][] = [[BEDS[0], 0.5], [BEDS[1], -0.6]];
+for (const [a] of ARMS) {
+  const [x, , z] = at(a, 11);
+  p.arc(x, z, 0, 0.75, 2.5, 3.6, 0, PI * 2, MACHINE);
+}
+/** Carriers that wait between two rounds, along the ring. */
+export const ROVERS: [a: number, r: number, y: number][] = [[2.11, 38.7, 0], [1.9, 50.5, Y.low], [1.24, 58, Y.high]];
+for (const [a, r, y] of ROVERS) ring(r - 0.64, r + 0.64, y, y + 1.15, a - 1.1 / r, a + 1.1 / r, MACHINE);
 /** Trees: only the trunk stops anyone, and the leaves begin above a mech's head. */
 export const TREES: [a: number, r: number, y: number, tall: number][] = [[1.76, 30.2, 0, 7], [0.84, 47, Y.low, 5.6], [2.76, 48, Y.low, 6], [0.9, 62.4, Y.high, 6.4], [2.04, 62, Y.high, 5.8], [2.64, 63, Y.high, 6.6]];
 for (const [a, r, y, tall] of TREES) {

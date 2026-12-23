@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import { type Build, tinted, V, type Kind, type P } from '../parts/build.ts';
 import { ridges, rough, smooth } from '../parts/height.ts';
-import { archLine, BLOOM, CROPS, DEEP, GREEN, lamp, SAGE, stake, wheel, window_ } from '../parts/town.ts';
+import { archLine, BLOOM, CROPS, DEEP, GREEN, lamp, rover, SAGE, stake, wheel, window_ } from '../parts/town.ts';
 import { within, newRound, type Round } from '../round.ts';
 import type { Box, Built } from './kit.ts';
 import * as M from './millring.ts';
@@ -156,8 +156,8 @@ function dome(b: Build) {
   });
   // Drawers with seeds on the backs of the cabinets, and machines that see to them
   for (const s of [0, PI]) for (const a of M.CABINETS) {
-    strip(b, 'drawers', s ? OTHER : M.TILE, 7.23, 2.12, 4.3, s + a - M.CABINET_WIDE + 0.02, s + a + M.CABINET_WIDE - 0.02, 1);
-    strip(b, 'drawers', s ? OTHER : M.TILE, 6.37, 2.12, 4.3, s + a - M.CABINET_WIDE + 0.02, s + a + M.CABINET_WIDE - 0.02, -1);
+    strip(b, 'drawers', s ? OTHER : M.TILE, 7.23, 2.1, M.CABINET_TOP - 0.08, s + a - M.CABINET_WIDE + 0.02, s + a + M.CABINET_WIDE - 0.02, 1);
+    strip(b, 'drawers', s ? OTHER : M.TILE, 6.37, 2.1, M.CABINET_TOP - 0.08, s + a - M.CABINET_WIDE + 0.02, s + a + M.CABINET_WIDE - 0.02, -1);
   }
 }
 
@@ -212,6 +212,13 @@ function town(b: Build) {
           const [d0, d1] = M.doors(h);
           for (const a of [(d0 + d1) / 2 - 0.45, (d0 + d1) / 2 + 0.45, (d0 + d1) / 2 + PI]) wall(a, () => window_(b, 0, 1.15, h.size, 0.95, 1.15, shut, 0xffcf8a, false));
           b.lathe('glow', 0xffc878, 0, 0, [[0, 2.72], [0.2, 2.76], [0.24, 2.9]]);
+          // Lived in: a rug, drawers and a screen over the bench, and pots on it
+          b.arc('cloth', shut, 0, 0, 0, 1.3, 0.02, 0.03);
+          b.arc('cloth', 0xf0dcb8, 0, 0, 0.75, 0.95, 0.03, 0.035);
+          const far = (d0 + d1) / 2 + PI, r = h.size - 0.45;
+          strip(b, 'drawers', shut, r, 1.05, 2.5, far - 0.62, far + 0.2, -1);
+          wall(far + 0.45, () => { b.box('metal', 0x59626a, 0, 1.35, r - 0.02, 0.9, 0.62, 0.08); b.box('screen', 0x7de3c8, 0, 1.4, r - 0.07, 0.8, 0.52, 0.02, 0, 0, 'b'); });
+          b.small(() => { for (const k of [-0.5, -0.15, 0.25]) wall(far + k, () => { b.lathe('plaster', 0xc9714a, 0, h.size - 0.72, [[0.1, 0.85], [0.15, 1.05]], 6); b.leaf(V(0, 1.18, h.size - 0.72), V(0, 0.6, -1), 0.14, GREEN); }); });
         } else {
           const front = h.a + PI + (i % 2 ? 0.35 : -0.35);
           wall(front, () => shutDoor(b, h.size, shut));
@@ -252,6 +259,8 @@ function town(b: Build) {
       b.small(() => b.rows(0, 0, 0, 5.6, 2.2, CROPS, 0.6));
       stake(b, 2.6, 0, 1.2);
     });
+    for (const [a, turn] of M.ARMS) spot(a, 11, 2.5, inward(a) + turn, () => b.arm(0, 0, 0, 0, 0xf4ecdc, tile(s), 1.05));
+    for (const [i, [a, r, y]] of M.ROVERS.entries()) spot(a, r, y, facing(a) + PI / 2, () => rover(b, 0, 0, 0, 0, [tile(s), 0xe0a63c][i % 2], i === 1 ? 'pots' : 'crate'));
     for (const [a, r, y, tall] of M.TREES) {
       const [x, , z] = M.at(a, r), colors = [GREEN, SAGE, DEEP][Math.floor(a * 7) % 3];
       const top = y + tall;
