@@ -31,5 +31,26 @@ The owner's picture, in their words: the spies are "solar punk ninjas", the guar
 | `src/heist/draw.ts`, `hud.ts`, `sounds.ts` | what is seen and heard |
 | `src/heist/figures.ts`, `gun.ts` | the ninja and the robot, and how they move; the gun a guard holds |
 
+## Online
+The host's page decides: the clock, vaults, takedowns, alarms, and what bots do. Everybody moves their own player, and whoever shoots or takes hold of a guard says so: what they saw counts. How things get to the others is in `online.ts`. The host can change at any moment, so everything the next one needs is in the room values.
+
+| Name | Kind | Holds |
+|---|---|---|
+| `heist` | room value | what the host picked: how good bots are, friends on the same side or split up. Its being there makes a page load this mode. The invite link ends in `&heist`, for a room that is empty or slow to tell |
+| `hr` | room value | the round, see `Round` in `rules.ts`: seats, clock, vaults, dark lamps, alarms, a takedown under way, wins. Four times a second, and at once and for sure when something in it is news |
+| `hb` | room value | where bots are, one packet for each seat, empty for people. 20 times a second |
+| `setup` | room value | from the arena, here only for its `host`, which the room screen shows |
+| `hp` | a player's own | where they are: the same packet as for bots, see `packet` in `room.ts`. It grows only at its end |
+| `hs` | a player's own | the seat they have or had. Whoever comes back gets it again if a bot has it. Also kept in their browser |
+| `ha` | message | what somebody does, see `Act` in `game.ts`: a shot, dart, throw, alarm, scan, bang, takedown, reload, locker |
+
+- **News** is never sent. Every screen finds it by comparing the round with the last one (`Game.notice`). So are steps and landings: every screen works them out from how somebody moves, and that is why their speed is in the packet.
+- **Seats.** The first in the room gets the first seat. Somebody new takes over a bot as it stands, also in the middle of a round, and a bot goes on for whoever leaves. A fifth person watches until a seat is free.
+- **Starting.** The first round waits up to 25 seconds for people who are still on the room screen.
+- **Other teams**, picked while people play, start a new match when the round is over.
+- **Hidden things.** A guard's page knows where spies are, since it has to draw them. It draws and sounds only what `plain()` and `heard()` allow. There is no protection against changed pages.
+
+`node playtest/heist-four.mjs round|pair|come|host|sleep|slow|hidden [folder]` checks all of it, each in about a minute.
+
 ## Steps
 Hiding from one guard in a lit and a dark room first, then building and rounds, bots, online, tuning.

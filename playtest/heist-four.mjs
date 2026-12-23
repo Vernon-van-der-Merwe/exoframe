@@ -2,7 +2,7 @@
  * Spies and guards with friends, on up to four pages:  node playtest/heist-four.mjs [scene,scene ...] [folder]
  * Scenes: round (four people, a whole round, everything somebody can do), pair (two people and two bots, same side and split
  * up), come (joining, leaving and coming back in the middle of a round), host (the host leaves in a round and in a takedown),
- * slow (a bad connection, and one person only reached through the server), hidden (what a guard's screen gives away).
+ * sleep (the host's page stops without a word and wakes up again), slow (a bad connection, and one person only reached through the server), hidden (what a guard's screen gives away).
  * Each takes about a minute, and they can run side by side.
  */
 import { open, ready, serve, wait } from './lib.mjs';
@@ -407,9 +407,8 @@ const scenes = {
     const rest = [b, c, d];
     await agree(ps, 'a round with an alarm, dark lamps and an open vault', (s) => s.traps.length === 1 && s.dark.length === 3 && s.vaults[0] === 1 && s.hp[1] === 48);
     await put(a, [-22, 0, -8], 0);
-    await wait(500);
+    await agree(ps, 'the host stands in the same place for all', (s) => Math.hypot(s.at[0][0] + 22, s.at[0][2] + 8) < 1);
     const before = await look(b);
-    check(Math.hypot(before.at[0][0] + 22, before.at[0][2] + 8) < 1, 'the host stands somewhere', JSON.stringify([before.at[0], (await look(a)).at[0], (await look(a)).seat]));
     const t = Date.now();
     await a.quit();
     check(await until(async () => (await looks(rest)).filter((s) => s.host).length === 1), 'the host leaves, and someone else hosts');
@@ -428,24 +427,55 @@ const scenes = {
     }, 8000), 'and goes on playing');
     await calm(next);
 
-    // A takedown while the host goes. Cas is the only spy left, and takes a guard who is not the host
-    const guard = rest.find((p) => p !== next && p !== c);
-    const [gs, cs] = [(await look(guard)).seat, (await look(c)).seat];
-    if (next === c) return void check(false, 'Cas hosts, so there is no takedown to watch');
-    await put(next, [0, 0, 5], 0);
+    // A takedown while the host goes. One person is still a spy: the one who hosts now, and then a bot has to finish it, or another
+    const now2 = await looks(rest);
+    const spy = rest[now2.findIndex((s) => s.side === 'spy')];
+    const guard = rest.find((p) => p !== next && p !== spy);
+    const [gs, cs] = [(await look(guard)).seat, (await look(spy)).seat];
+    for (const p of rest) if (p !== spy && p !== guard) await put(p, [0, 0, 5], 0);
     await put(guard, [22, 0, 0], 0);
-    await put(c, [22, 0, 1.1], 0);
+    await put(spy, [22, 0, 1.1], 0);
     await wait(400);
-    await tap(c, 'KeyE');
-    await until(async () => (await look(c)).grab, 1000);
-    const held = (await look(c)).grab;
+    await tap(spy, 'KeyE');
+    await until(async () => (await look(guard)).grab, 1000);
+    const held = (await look(guard)).grab;
     await next.quit();
-    check(held?.join() === `${cs},${gs}`, 'the next host leaves in the middle of a takedown', JSON.stringify(held));
-    const two = [c, guard];
+    check(held?.join() === `${cs},${gs}`, `the next host leaves in the middle of a takedown${next === spy ? ', which is their own' : ''}`, JSON.stringify(held));
+    const two = rest.filter((p) => p !== next);
     await agree(two, 'which goes on to its end', (s) => s.down[gs], 6000);
     now = await looks(two);
     check(now.filter((s) => s.host).length === 1 && now.every((s) => s.n === before.n && s.phase === 'play' && s.dark.length === 3), 'in the same round, with one host', JSON.stringify(now));
     await agree(two, 'and the guard comes back', (s) => !s.down[gs], 25000);
+  },
+
+  /** The host's page stops, as on a phone that goes to sleep, and wakes up again. */
+  async sleep() {
+    const { ps } = await gather(['Ann', 'Ben', 'Cas']);
+    const [a, b, c] = ps;
+    await playing(ps);
+    await a.evaluate(() => (heist.game.round.vaults = [0.5, 0, 0]));
+    await agree(ps, 'a round is on', (s) => s.vaults[0] === 0.5);
+    const names = (await look(b)).names;
+    const wire = await a.context().newCDPSession(a);
+    await wire.send('Debugger.enable');
+    const stopped = new Promise((r) => wire.once('Debugger.paused', r));
+    await wire.send('Debugger.pause');
+    await stopped;
+    const t = Date.now();
+    const from = (await look(b)).left;
+    check(await until(async () => (await looks([b, c])).filter((s) => s.host).length === 1, 8000), 'the host falls asleep, and someone else hosts');
+    console.log(`      after ${Date.now() - t} ms`);
+    await wait(3000);
+    const now = await looks([b, c]);
+    check(now.every((s) => Math.abs(s.left - (from - (Date.now() - t) / 1000)) < 4 && s.vaults[0] === 0.5 && s.phase === 'play'), 'the round goes on', JSON.stringify(now.map((s) => [s.left, from])));
+    await wire.send('Debugger.resume');
+    await wire.send('Debugger.disable');
+    check(await until(async () => (await looks(ps)).filter((s) => s.host).length === 1 && !(await look(a)).host), 'they wake up as an ordinary player, with one host');
+    await agree(ps, 'everybody has the seat they had', (s) => s.names.join() === names.join());
+    await put(a, [-22, 0, -8], 0);
+    await agree(ps, 'and the one who slept is seen again', (s) => Math.hypot(s.at[0][0] + 22, s.at[0][2] + 8) < 1);
+    const clocks = (await looks(ps)).map((s) => s.left);
+    check(Math.max(...clocks) - Math.min(...clocks) < 0.8, 'with the same clock', clocks.join(' '));
   },
 
   /** One of four can only be reached through the server, and every connection is slow and loses packets. */

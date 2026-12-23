@@ -55,13 +55,14 @@ let had = -1;
 let asked = false;
 function keepSeat() {
   had = seat;
+  setMine(HAD, had);
   try {
     localStorage.setItem(KEPT, JSON.stringify({ room: roomNow(), seat }));
   } catch {
     // Storage blocked: they get any free seat
   }
 }
-/** Tells the host which seat it was, before going in. */
+/** Tells the others which seat it was, before going in. */
 function askSeat() {
   asked = true;
   const note = { room: '', seat: -1 };
@@ -231,7 +232,6 @@ export const room = {
     if (!location.hash.endsWith(HEIST)) history.replaceState(null, '', `${location.hash}&${HEIST}`);
     const setup = getState(HEIST) as Setup | undefined;
     if (isHost()) {
-
       if (!setup) setState(HEIST, { level: picked.level, together: picked.together } satisfies Setup, true);
       else if (!hosted) Object.assign(picked, { level: setup.level, together: setup.together });
       // The room screen goes by this for who hosts. Comes after the value above, which says what is played, see rightMode()
