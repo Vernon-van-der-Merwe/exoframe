@@ -55,6 +55,7 @@ const TEXT: Record<Tip, () => [key: string, text: string]> = {
 const fits = (name: Tip) => {
   if (name === 'back') return true;
   if (name === 'fly' || name === 'skills') return me.suit !== 'marine';
+  if (name === 'land') return me.flying;
   if (me.suit !== 'marine') return false;
   if (name === 'earn') return me.charge < 100;
   if (name === 'piercer') return !me.held;
