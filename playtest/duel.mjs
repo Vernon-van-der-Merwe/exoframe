@@ -99,6 +99,40 @@ try {
   const front = await hit('front');
   check(front === 100 && behind === 150, `the piercer does ${front} from in front and ${behind} from behind`);
 
+  // ---- a hard landing: the ring on the ground is as wide as it hurts, for both and in the kill cam
+  for (const p of [a, b])
+    await p.evaluate(async () => {
+      const { fx } = await import('/src/scene.ts');
+      const slam = fx.slam.bind(fx);
+      window.rings = [];
+      fx.slam = (at, r) => (rings.push(r), slam(at, r));
+    });
+  /** B comes down this fast from `high` up, with A `far` away. Returns the rings on both screens. */
+  const land = async (high, fast, far, hp) => {
+    await place(far);
+    for (const p of [a, b]) await p.evaluate(() => (rings.length = 0));
+    await a.evaluate((hp) => (exo.me.hp = hp), hp);
+    await b.evaluate(([y, v]) => (exo.me.pos.set(42, y, 0), exo.me.vel.set(0, -v, 0), Object.assign(exo.me, { grounded: false, flying: false, cut: true })), [high, fast]);
+    await until(async () => (await a.evaluate(() => rings.length)) && (await b.evaluate(() => rings.length)));
+    await shot(a, `landing-${high}`);
+    await shot(b, `landing-${high}-wearer`);
+    await wait(200);
+    return Promise.all([a, b].map((p) => p.evaluate(() => [rings[0], exo.me.fell])));
+  };
+  const reach = (fell) => 4 + 2.5 * Math.min(1, fell / 13 - 1);
+  const soft = await land(1.5, 13.5, 5.6, 100);
+  check(soft.every(([r]) => Math.abs(r - reach(soft[1][1])) < 0.02) && (await mine(a)).hp === 100, `landing at ${soft[1][1].toFixed(1)} m/s both screens show a ring of ${soft.map(([r]) => r?.toFixed(2)).join(' and ')} m, and 5.6 m away nothing happens`);
+  const hard = await land(8, 25, 5.6, 5);
+  check(hard.every(([r]) => Math.abs(r - reach(hard[1][1])) < 0.02) && hard[0][0] > 6, `at ${hard[1][1].toFixed(1)} m/s it is ${hard.map(([r]) => r?.toFixed(2)).join(' and ')} m`);
+  check(await a.evaluate(() => exo.me.dead), 'and it reaches someone 5.6 m away');
+  check(await until(() => a.evaluate(() => rings.length > 1), 8000), 'the kill cam shows the landing again');
+  await shot(a, 'landing-kill-cam');
+  const again = await a.evaluate(() => rings);
+  check(again.every((r) => Math.abs(r - again[0]) < 0.02), `with the same ring: ${again.map((r) => r.toFixed(2)).join(', ')} m`);
+  await until(() => a.evaluate(() => !exo.me.dead), 15000);
+  await a.keyboard.press('KeyQ');
+  await until(async () => (await mine(a)).held === 1);
+
   // ---- breaking it
   await place(8);
   await b.evaluate(() => (exo.me.armor = 30));

@@ -1,7 +1,7 @@
 /** Shooting, projectiles, damage, death and respawning. */
 import * as THREE from 'three';
 import { SIZES, SUITS, HITBOX, SLIDE_HEIGHT, PROJ, type SuitId, type Weapon } from './suits.ts';
-import { blast, CHARGE, FIELD, FORTIFY, heavyAt, isBehind, isHead, pelletDir, reward, shotHarm, slamAt, soak, worth, type Harm } from './rules.ts';
+import { blast, CHARGE, FIELD, FORTIFY, heavyAt, isBehind, isHead, pelletDir, reward, shotHarm, slamAt, slamReach, soak, worth, type Harm } from './rules.ts';
 import { rayWorld, rayBox, inCore, pickSpawn } from './world.ts';
 import { me, type Drone, type Remote, remotes, rockets, nameOf, arr, S } from './state.ts';
 import { beats, canFire, EARLY, gunOf, lastRounds, PAUSE, rearm, roundsIn, spend, startReload, SWAP, swap, tickReload, type Beat } from './ammo.ts';
@@ -298,8 +298,9 @@ export function explode(p: THREE.Vector3, auth: boolean, kind: number, owner: st
 
 /** A Bastion hits the ground: hurts and throws whoever stands close. `fell` is how fast it came down. */
 export function slam(p: THREE.Vector3, fell: number, owner = me.id) {
-  showSlam(p, owner);
-  send('slam', { p: arr(p), by: owner });
+  const reach = slamReach(fell);
+  showSlam(p, owner, reach);
+  send('slam', { p: arr(p), by: owner, r: +reach.toFixed(2) });
   for (const [id, r] of remotes) {
     if (r.dead || !r.seen || id === owner) continue;
     const hit = slamAt(fell, p, r.pos);
@@ -311,9 +312,10 @@ export function slam(p: THREE.Vector3, fell: number, owner = me.id) {
   if (hit) applyDamage(hit, owner);
 }
 
-export function showSlam(p: THREE.Vector3, owner: string) {
-  note('slam', owner, [p]);
-  fx.explosion(p.clone().setY(p.y + 0.15), 2.6, 'drone');
+/** The ring along the ground stops where the landing stops hurting. */
+export function showSlam(p: THREE.Vector3, owner: string, reach: number) {
+  note('slam', owner, [p], '', reach);
+  fx.slam(p, reach);
   if (p.distanceTo(me.pos) < 14) fx.shake = Math.min(1, fx.shake + (owner === me.id ? 0.55 : 0.3));
   play('slam', owner === me.id ? {} : { at: p.clone() });
 }

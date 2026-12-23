@@ -607,7 +607,7 @@ function happen(s: Show, e: TapeEvent, first: boolean) {
       if (own) landed(s);
     }
   } else if (e.kind === 'slam') {
-    fx.explosion(p.setY(p.y + 0.15), 2.6, 'drone');
+    fx.slam(p, e.n);
     sound('slam', { at: p });
     shove(s, p, 7, e.by);
   } else if (e.kind === 'field') {

@@ -1,7 +1,7 @@
 /** Short-lived visual effects. Game code names the moment; this file decides what it looks like. */
 import * as THREE from 'three';
 import { me, remotes, rockets } from './state.ts';
-import { HITBOX, PIERCER, PROJ, SLAM, SLUG, SUITS, type SuitId } from './suits.ts';
+import { HITBOX, PIERCER, PROJ, SLUG, SUITS, type SuitId } from './suits.ts';
 import type { Move } from './moves.ts';
 import { FIELD, fields } from './rules.ts';
 import { boxes, rayWorld } from './world.ts';
@@ -256,8 +256,6 @@ export class Fx {
   /** `kind` is the projectile kind, or 'drone'. The shock wave stops exactly where the blast does. */
   explosion(p: THREE.Vector3, radius: number, kind: number | 'drone') {
     const floor = this.drop(p);
-    // Drones never go down at ankle height: that is a Bastion landing
-    if (kind === 'drone' && floor < 0.3) return this.slam(p.clone().setY(p.y - floor));
     if (kind !== 'drone' && PROJ[kind]?.push) return this.lift(p, radius, floor, PROJ[kind].color);
     const r = radius;
     const color = new THREE.Color(kind === 'drone' ? 0xff4a34 : kind === 1 ? 0xff9440 : 0xff7a1e);
@@ -325,7 +323,7 @@ export class Fx {
   }
 
   /** A Bastion lands hard: the shock runs along the floor and breaks it. `radius` is how far it hurts. */
-  slam(p: THREE.Vector3, radius: number = SLAM.radius[0]) {
+  slam(p: THREE.Vector3, radius: number) {
     const orange = SUITS.bastion.color;
     const g = p.clone().setY(p.y + 0.06);
     const few = this.low ? 0.5 : 1;

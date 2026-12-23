@@ -168,7 +168,7 @@ const DO = {
       ['in the air', 'G.fx.explosion(G.v(36,5,33),5.5,0)', BURST, { far: 14, high: 4 }],
       ['lift charge', 'G.fx.explosion(G.v(36,.4,33),6,3)', BURST, { far: 14 }],
       ['drone', "G.fx.explosion(G.v(36,3,33),2.5,'drone')", BURST],
-      ['slam', "G.add('bastion',[36,0,33],2.6),G.fx.explosion(G.v(36,.15,33),2.6,'drone')", BURST, { far: 12 }],
+      ['slam', "G.add('bastion',[36,0,33],2.6),G.fx.slam(G.v(36,0,33),4)", BURST, { far: 12 }],
       ['suit drop', 'G.fx.suitDrop(G.v(36,0,33),0x35b8ff)', BURST, { far: 12 }],
       ['suit break', 'G.fx.suitBreak(G.v(36,0,33),0xff8a3d)', BURST, { far: 11 }],
       ['death', 'G.fx.death(G.v(36,0,33))', BURST],
