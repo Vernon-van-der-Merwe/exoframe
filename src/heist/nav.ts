@@ -67,7 +67,7 @@ export function buildNav(side: Side): Nav {
   for (let z = -edge; z <= edge; z++) for (let x = -edge; x <= edge; x++) {
     const here: number[] = [];
     for (const y of floors(x, z, size.half)) {
-      if (y > 13 || !fits(x, y, z, size)) continue;
+      if (y > 14.5 || !fits(x, y, z, size)) continue;
       const tight = side === 'spy' && !fits(x, y, z, SPY.tall);
       here.push(nodes.length);
       nodes.push({ x, y, z, tight, duct: tight && !fits(x, y, z, { ...SPY.low, height: 1.3 }) && ((y > 3.6 && y < 4.9) || (y > 8.6 && y < 9.9)), edges: [] });
@@ -83,7 +83,8 @@ export function buildNav(side: Side): Nav {
       const j = to && at(x, to.y, z);
       if (to && j !== undefined) {
         const drop = to.most > 0.6;
-        if (!drop || len === 1) a.edges.push({ to: j, cost: len + (drop ? 0.5 + to.most * 0.8 : 0) + Math.abs(to.y - a.y) * 0.3, go: drop ? 'drop' : 'walk', on: -1 });
+        // Straight into gaps, never across a corner
+        if (len === 1 || (!drop && nodes[j].tight === a.tight)) a.edges.push({ to: j, cost: len + (drop ? 0.5 + to.most * 0.8 : 0) + Math.abs(to.y - a.y) * 0.3, go: drop ? 'drop' : 'walk', on: -1 });
       }
       if (side === 'guard' || len > 1) continue;
       // Up an edge in front, where there is room above to pull up
@@ -116,7 +117,7 @@ export function nodeAt({ nodes, find }: Nav, at: { x: number; y: number; z: numb
   let best = -1;
   let least = Infinity;
   const [cx, cz] = [Math.round(at.x), Math.round(at.z)];
-  for (let r = 0; r <= reach && (best < 0 || r < 2); r++)
+  for (let r = 0; r <= reach && (best < 0 || r < 4); r++)
     for (let z = cz - r; z <= cz + r; z++) for (let x = cx - r; x <= cx + r; x++) {
       if (Math.max(Math.abs(x - cx), Math.abs(z - cz)) !== r) continue;
       for (const i of find.get(key(x, z)) ?? []) {

@@ -16,12 +16,13 @@ const [side, teams, level] = ['heistside', 'heistteams', 'heistlevel'].map(find)
 level.value = '1';
 
 /** Told whenever something is picked. */
-export const onPick: { then?: () => void } = {};
+export const onPick: { then?: () => void; solo?: () => void } = {};
 box.addEventListener('change', () => {
   picked.side = side.value as 'spy' | 'guard';
   picked.together = !!teams.value;
   picked.level = Number(level.value);
   onPick.then?.();
+  onPick.solo?.();
 });
 
 /** Brings it up to date and says what will be played. */

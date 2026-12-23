@@ -67,8 +67,9 @@ export class HeistBots {
   private guards = new Map<number, Clue>();
   private game: Game;
   private rnd: () => number;
-  /** for tests: how often each got stuck */
+  /** for tests: how often somebody got stuck, and where */
   stuck = 0;
+  stuckAt: string[] = [];
 
   constructor(game: Game, rnd: () => number = Math.random) {
     this.game = game;
@@ -179,7 +180,9 @@ export class HeistBots {
       want.use = press();
     } else if (f.how === 'hang') want.jump = press();
     else if (f.how === 'foot') {
-      if (away < 0.34 && Math.abs(f.pos.y - n.y) < 0.7) {
+      // Gaps are narrow: go to the middle of the way in first
+      const narrow = spy && [m.at, m.at + 1].some((i) => m.path[i] && navOf('spy').nodes[m.path[i].node].tight);
+      if (away < (narrow ? 0.16 : 0.34) && Math.abs(f.pos.y - n.y) < 0.7) {
         m.at++;
         if (m.at >= m.path.length) return true;
       } else if (step.go === 'pipe' || step.go === 'locker') {
@@ -187,17 +190,21 @@ export class HeistBots {
         want.use = press();
         want.wish.set(x - f.pos.x, 0, z - f.pos.z).normalize().multiplyScalar(0.5);
       } else {
+        // On the way down there is nothing to steer, or it would catch the edge again
+        if (f.vel.y < -1 && step.go === 'drop' && away < 0.6) return false;
         // Slower on the last bit before a corner in a crawl way, so as not to miss it
         want.wish.copy(dir).multiplyScalar(Math.min(1, 0.35 + away * 1.4));
         if (step.go === 'climb') want.jump = press();
       }
     }
-    if (n.tight && spy) want.low = true;
+    // Down before a gap, and up again only once through
+    if (spy && [m.at - 1, m.at, m.at + 1].some((i) => m.path[i] && navOf('spy').nodes[m.path[i].node].tight)) want.low = true;
     // Not getting on: another way
     m.stuck += dt;
     if (f.pos.distanceTo(m.mark) > 0.35) m.mark.copy(f.pos), (m.stuck = 0);
     else if (m.stuck > (f.how === 'foot' ? 1.2 : 2.5)) {
       this.stuck++;
+      this.stuckAt.push(`${game.spy(seat) ? 'spy' : 'guard'} ${f.pos.toArray().map((v) => Math.round(v))} ${f.how} ${step.go} to ${[n.x, n.y, n.z].map((v) => v.toFixed(1))}`);
       m.stuck = 0;
       m.think = 0;
       m.path = [];

@@ -61,15 +61,14 @@ class Figure {
   constructor(guard: boolean, tint: number) {
     this.guard = guard;
     this.tint = tint;
-    this.avatar = buildAvatar(guard ? 'bastion' : 'marine', tint);
+    // Spies wear their colour dark
+    this.avatar = buildAvatar(guard ? 'bastion' : 'marine', guard ? tint : new THREE.Color(tint).multiplyScalar(0.3).getHex());
     if (guard) this.avatar.scale.setScalar(GUARD_SCALE);
     const rig = this.avatar.userData.rig as Rig;
     this.rest = { crouch: rig.style.crouch, hunch: rig.style.hunch };
     this.style = rig.style = { ...rig.style };
     lamplit(this.avatar, { shows: this.shows, lamp: this.lamp });
     this.avatar.traverse((o) => (o as THREE.Mesh).isMesh && this.meshes.push(o as THREE.Mesh));
-    // Spies keep their gun at home
-    if (!guard) for (const n of ['carbine', 'piercer', 'slungC', 'slungP']) rig.bones[n]?.scale.setScalar(0.0001);
     this.tilt.add(this.avatar);
     this.holder.add(this.tilt);
     scene.add(this.holder);
@@ -104,6 +103,8 @@ class Figure {
     this.holder.position.copy(f.pos);
     this.avatar.rotation.y = f.yaw;
     animateAvatar(this.avatar, pose, S.now, { quiet: true, armour: 1 });
+    // Spies leave their guns at home
+    if (!this.guard) for (const n of ['carbine', 'piercer', 'slungC', 'slungP']) (this.avatar.userData.rig as Rig).bones[n]?.scale.setScalar(0.0001);
     // Flat on the belly in a crawl way, on the back under a beam
     const t = this.tilt;
     if (this.flat > 0.01) {
@@ -250,7 +251,7 @@ export class Stage {
         // Nothing more than the light that is really there. Someone barely seen is only a hint of a shape
         least = 0.04;
         k = k > 0.96 ? 1 : k * 0.75;
-      } else if (i === eyes) k *= Math.max(0.12, Math.min(1, (away - 0.7) / 0.6));
+      } else if (i === eyes) k *= Math.max(0, Math.min(1, (away - 1.1) / 0.9));
       at.copy(f.pos).setY(f.pos.y + 1);
       const light = game.light.near(at);
       g.show(f, guard ? light : Math.max(light, f.shown * 0.9), k, least, down, dt);

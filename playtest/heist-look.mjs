@@ -77,10 +77,10 @@ try {
     const G = [-8, 0, 7];
     const list = {
       stand: { at: [0, 0, 7], yaw: 1 }, crouch: { at: [0, 0, 7], yaw: 1, low: true }, sneak: { at: [0, 0, 7], yaw: 1, low: true, vel: [1, 0, 0] },
-      hang: { at: [3, 1.85, -7], yaw: 1.57, how: 'hang', on: 4, low: true }, duct: { at: [-7, 3.85, -3], yaw: 0, low: true }, pipe: { at: [-4, 3, 3], yaw: 1.57, how: 'climb', on: 7 }, hold: { at: [-8 + Math.sin(-1.57) * 0.72, 0.75, 7], yaw: -1.57, how: 'hold', on: 2 },
+      hang: { at: [3, 1.85, -7], yaw: 1.57, how: 'hang', on: 4, low: true }, duct: { at: [-7, 3.85, -3], yaw: 0, low: true }, pipe: { at: [-4, 3, 3], yaw: 1.57, how: 'climb', on: 7 }, hold: { at: [2.28, 0.75, 7], yaw: -1.57, how: 'hold', on: 2 },
     };
     for (const [name, q] of Object.entries(list)) {
-      await pose({ as: 0, f: [q, null, { at: G, yaw: -1.57 }, { at: [6, 0, 7], yaw: 1.57 }] });
+      await pose({ as: 0, f: [q, null, name === 'hold' ? { at: [3, 0, 7], yaw: -1.57 } : { at: G, yaw: -1.57 }, { at: [6, 0, 7], yaw: 1.57 }] });
       await wait(700);
       await shot(`pose-${name}`);
     }

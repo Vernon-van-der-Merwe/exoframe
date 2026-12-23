@@ -22,7 +22,7 @@ import { GADGET_ORDER, GADGETS, GUARD, GUN, LOUD, ROUND, SPY, type Gadget } from
 import { clear } from './light.ts';
 import { botSeat, guardsOf, heard, lookDir, matchOver, newRound, sees, sideOf, spiesOf, tallOf, teamOf, type Noise } from './rules.ts';
 import { room, startRoom } from './room.ts';
-import { drawSetup, picked } from './setup.ts';
+import { drawSetup, onPick, picked } from './setup.ts';
 
 export const game = new Game();
 export const bots = new HeistBots(game);
@@ -298,7 +298,7 @@ function look(dt: number, who: number) {
     const eye = f.how === 'hang' ? 0.5 : f.how === 'hold' ? 1.3 : f.how === 'hide' ? 1.5 : tight ? 0.5 : f.low ? 0.95 : 1.5;
     my.eye += (eye - my.eye) * ease(12);
     pivot.copy(f.pos).setY(f.pos.y + my.eye);
-    const back = tight ? 1.5 : f.how === 'hang' ? 2.4 : f.how === 'hide' ? 2.6 : f.low ? 2.5 : 3.1;
+    const back = tight ? 1.5 : f.how === 'hang' ? 2.4 : f.how === 'hold' ? 4.2 : f.how === 'hide' ? 2.6 : f.low ? 2.5 : 3.1;
     const place: [number, number, number] = [(tight ? 0.12 : 0.5) + my.zoom * 0.1, tight ? 0.12 : 0.18, back * (1 - my.zoom * 0.5)];
     const turn = Math.atan2(Math.sin(yaw - lastYaw), Math.cos(yaw - lastYaw));
     moveArm(arm, { pos: f.pos, vel: f.vel, size: { half: 0.35, height: tallOf(f), step: 0.55 }, turning: turn / Math.max(dt, 1e-3) }, pivot, right, fwd, place, dt, camera.position);
@@ -311,6 +311,8 @@ function look(dt: number, who: number) {
     fov = GUARD.fov - my.zoom * 24;
   }
   lastYaw = yaw;
+  // Eyes used to the dark: spies find their way without a torch, guards need theirs
+  night.intensity = spy ? 0.42 : 0.05;
   my.dist = camera.position.distanceTo(pivot);
   camera.position.x += Math.sin(S.now * 47) * s * 0.08;
   camera.position.y += Math.sin(S.now * 53) * s * 0.08;
@@ -414,12 +416,14 @@ const self: Mode = {
   }),
 };
 
+const night = new THREE.HemisphereLight(0x8fb4e8, 0x42526e, 0.05);
 /** Night: next to no light that belongs to the arena, or dark places would not be dark. */
 function dusk() {
   sun.intensity = 0;
   sun.castShadow = false;
   fill.intensity = 0;
-  scene.traverse((o) => (o as THREE.HemisphereLight).isHemisphereLight && ((o as THREE.HemisphereLight).intensity = 0.05));
+  scene.traverse((o) => (o as THREE.HemisphereLight).isHemisphereLight && ((o as THREE.HemisphereLight).intensity = 0));
+  scene.add(night);
   scene.environmentIntensity = 0;
   Object.assign(scene.fog!, { near: 40, far: 130 });
 }
@@ -442,6 +446,7 @@ export function start(): Mode {
   renderer.shadowMap.needsUpdate = true;
   startRoom();
   if (!S.online) begin();
+  onPick.solo = () => !S.online && !me.deployed && begin();
   if (import.meta.env.DEV) Object.assign(window, { heist: { game, bots, hud, stage, my, mode, take, seat: () => seat, eyes, camera, begin, clear } });
   return self;
 }
