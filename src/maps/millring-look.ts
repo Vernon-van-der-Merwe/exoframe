@@ -54,15 +54,18 @@ function solids(b: Build, boxes: Box[], firstTurned: number) {
       if (seen.includes('u')) b.box(skin.under ?? skin.side, skin.underHex ?? hex, x, y0, z, w, h, d, 0, 0, 'u');
       return;
     }
-    curved(b, q.r, y0, y1, hex, { ...skin, side: skin.side }, gone);
+    // Where a neighbour on the same circle begins or ends, a stretch can turn from hidden to seen
+    const ends = near.flatMap((o) => (o.r && !o.r.full && o.r.x === q.r!.x && o.r.z === q.r!.z ? [o.r.a0, o.r.a1] : []));
+    curved(b, q.r, y0, y1, hex, { ...skin, side: skin.side }, gone, ends);
   });
 }
 
 /** A round piece: its faces cut into short stretches, of which only those are drawn that someone can see. */
-function curved(b: Build, r: Round, y0: number, y1: number, hex: number, skin: Skin & { side: Kind }, gone: (x: number, y: number, z: number) => boolean) {
-  const n = around(r.x, r.z, r.r1), step = TAU / n, cuts = [r.a0];
-  for (let k = Math.floor(r.a0 / step) + 1; k * step < r.a1 - 1e-6; k++) if (k * step > r.a0 + 1e-6) cuts.push(k * step);
-  cuts.push(r.a1);
+function curved(b: Build, r: Round, y0: number, y1: number, hex: number, skin: Skin & { side: Kind }, gone: (x: number, y: number, z: number) => boolean, ends: number[]) {
+  const n = around(r.x, r.z, r.r1), step = TAU / n, marks = [r.a0, r.a1];
+  for (let k = Math.floor(r.a0 / step) + 1; k * step < r.a1; k++) marks.push(k * step);
+  for (const e of ends) for (const a of [e - TAU, e, e + TAU]) if (a > r.a0 && a < r.a1) marks.push(a);
+  const cuts = marks.sort((a, c) => a - c).filter((a, i, l) => !i || a - l[i - 1] > 1e-5);
   const at = (a: number, q: number, y: number) => V(r.x + Math.cos(a) * q, y, r.z + Math.sin(a) * q);
   /** Stretches in a row that can be seen, never past a quarter of the arena, so what is behind the camera is not drawn. */
   const runs = (hidden: (a: number) => boolean, draw: (list: number[]) => void) => {
@@ -76,14 +79,17 @@ function curved(b: Build, r: Round, y0: number, y1: number, hex: number, skin: S
     }
     end();
   };
-  const T = [0.04, 0.35, 0.65, 0.96], tall = y1 - y0;
-  const wall = (q: number, out: number) => runs((a) => T.every((v) => { const p = at(a, q + out * 0.02, 0); return gone(p.x, y0 + tall * v, p.z); }), (list) => {
+  const tall = y1 - y0;
+  /** Places across a face, no more than a pace apart, so that a strip between two neighbours is not missed. */
+  const across = (long: number) => { const k = Math.max(4, Math.ceil(long / 0.4)); return Array.from({ length: k }, (_, i) => 0.02 + (0.96 * i) / (k - 1)); };
+  const up = across(tall), wide = across(r.r1 - r.r0);
+  const wall = (q: number, out: number) => runs((a) => up.every((v) => { const p = at(a, q + out * 0.02, 0); return gone(p.x, y0 + tall * v, p.z); }), (list) => {
     const N = list.length - 1, a = (u: number) => list[out > 0 ? N - Math.round(u * N) : Math.round(u * N)];
     b.grid(skin.side, hex, N, 1, (u, v) => at(a(u), q, y0 + tall * v), (u, v) => [-out * a(u) * q, y0 + tall * v]);
   });
   if (r.r1 < 100) wall(r.r1, 1);
   if (r.r0 > 0) wall(r.r0, -1);
-  const flat = (q0: number, q1: number, y: number, up: boolean, kind: Kind, c: number) => runs((a) => T.every((v) => { const p = at(a, q0 + (q1 - q0) * v, 0); return gone(p.x, y + (up ? 0.02 : -0.02), p.z); }), (list) => {
+  const flat = (q0: number, q1: number, y: number, up: boolean, kind: Kind, c: number) => runs((a) => across(q1 - q0).every((v) => { const p = at(a, q0 + (q1 - q0) * v, 0); return gone(p.x, y + (up ? 0.02 : -0.02), p.z); }), (list) => {
     const N = list.length - 1, spot = (u: number, v: number) => at(list[Math.round(u * N)], up ? q0 + (q1 - q0) * v : q1 + (q0 - q1) * v, y);
     b.grid(kind, c, N, 1, spot, (u, v) => { const p = spot(u, v); return [p.x, p.z]; });
   });
@@ -92,7 +98,7 @@ function curved(b: Build, r: Round, y0: number, y1: number, hex: number, skin: S
   else flat(r.r0, r.r1, y1, true, skin.top ?? skin.side, skin.topHex ?? hex);
   if (y0 > 0.1) flat(r.r0, r.r1, y0, false, skin.under ?? skin.side, skin.underHex ?? hex);
   if (!r.full) for (const [a, s] of [[r.a0, -1], [r.a1, 1]]) {
-    if (T.every((u) => T.every((v) => { const p = at(a + (s * 0.02) / r.r1, r.r0 + (r.r1 - r.r0) * u, 0); return gone(p.x, y0 + tall * v, p.z); }))) continue;
+    if (wide.every((u) => up.every((v) => { const p = at(a + (s * 0.02) / r.r1, r.r0 + (r.r1 - r.r0) * u, 0); return gone(p.x, y0 + tall * v, p.z); }))) continue;
     const q = (u: number) => (s > 0 ? r.r0 + (r.r1 - r.r0) * u : r.r1 + (r.r0 - r.r1) * u);
     b.grid(skin.side, hex, 1, 1, (u, v) => at(a, q(u), y0 + tall * v), (u, v) => [q(u), y0 + tall * v]);
   }
@@ -130,13 +136,13 @@ function dome(b: Build) {
       const top = (q0: number, q1: number, h: number, kind: Kind | 'glass', c: number) => b.grid(kind, c, m, 1, (u, v) => on(a0 + (a1 - a0) * u, q0 + (q1 - q0) * v, h), (u, v) => [u * (a1 - a0) * r, v * (q1 - q0)]);
       // Panes one can stand on, every third one or so making power
       top(r0, r - 0.05, y, sun ? 'solar' : 'glass', sun ? 0x24508c : 0xd8f4ee);
-      if (sun) top(r - 0.05, r0, y - 0.06, 'wood', 0xa87a4c);
+      if (sun) top(r - 0.05, r0, y - 0.39, 'wood', 0xa87a4c);
       // Double glazing with laths across it: one sees through, and sees that there is no way through
-      else top(r - 0.05, r0, y - 0.3, 'glass', 0xa8dcd2);
+      else top(r - 0.05, r0, y - 0.39, 'glass', 0xa8dcd2);
       const lath = (p: THREE.Vector3, q: THREE.Vector3) => b.beam('wood', 0xc4915a, p.toArray() as P, q.toArray() as P, 0.07, 0.09);
       if (!sun) { lath(on(a0, r0, y - 0.08), on(a1, r - 0.1, y - 0.08)); lath(on(a1, r0, y - 0.08), on(a0, r - 0.1, y - 0.08)); }
       if (up) {
-        for (const q of [0.2, 0.02]) b.grid('glass', k % 5 === 2 ? 0xffc27a : 0xa8dcd2, m, 1, (u, v) => on(a1 + (a0 - a1) * u, r0 + q, y + (up - 0.4 - y) * v), (u, v) => [u, v]);
+        for (const q of [0.2, -0.18]) b.grid('glass', k % 5 === 2 ? 0xffc27a : 0xa8dcd2, m, 1, (u, v) => on(a1 + (a0 - a1) * u, r0 + q, y + (up - 0.4 - y) * v), (u, v) => [u, v]);
         lath(on(a0, r0 + 0.1, y), on(a1, r0 + 0.1, up - 0.4)); lath(on(a1, r0 + 0.1, y), on(a0, r0 + 0.1, up - 0.4));
       }
       // Ribs under and between them
@@ -200,7 +206,9 @@ function town(b: Build) {
         if (!h.open) b.lathe('stone', 0xd9c7a2, 0, 0, [[h.size + 0.03, 0], [h.size + 0.03, 0.4], [h.size, 0.42]]);
         if (h.open) {
           b.arc('deck', 0xb08a60, 0, 0, 0, h.size - 0.4, 0, 0.02);
-          for (const d of M.doors(h)) wall(d, () => b.put(0, 0, h.size - 0.24, 0, () => portal(b, 2.0, 2.6, 0.36)));
+          // Frames of the doorways, bent like the wall
+          const w = 1.05 / h.size, t = 0.18 / h.size, frame = (y0: number, y1: number, a0: number, a1: number) => b.arc('wood', 0x8a6240, 0, 0, h.size - 0.45, h.size + 0.05, y0, y1, a0, a1);
+          for (const d of M.doors(h)) { frame(0, 2.6, d - w - t, d - w + 0.02); frame(0, 2.6, d + w - 0.02, d + w + t); frame(2.58, 2.82, d - w - t, d + w + t); }
           const [d0, d1] = M.doors(h);
           for (const a of [(d0 + d1) / 2 - 0.45, (d0 + d1) / 2 + 0.45, (d0 + d1) / 2 + PI]) wall(a, () => window_(b, 0, 1.15, h.size, 0.95, 1.15, shut, 0xffcf8a, false));
           b.lathe('glow', 0xffc878, 0, 0, [[0, 2.72], [0.2, 2.76], [0.24, 2.9]]);
