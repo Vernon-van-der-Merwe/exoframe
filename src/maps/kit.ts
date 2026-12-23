@@ -1,4 +1,7 @@
 import type * as THREE from 'three';
+import type { Build } from '../parts/build.ts';
+import type { Outside } from '../parts/land.ts';
+import type { Ground, Mood } from '../parts/surface.ts';
 
 /** Building blocks for arenas. Everything solid is an axis-aligned box. */
 
@@ -7,6 +10,34 @@ export interface Box {
   max: [number, number, number];
   color: number;
   glow: number;
+}
+
+export interface MapLight {
+  sun: number;
+  sunPower: number;
+  /** which way it stands */
+  sunAt: [number, number, number];
+  /** light off the sky above and the ground below, and how much of it */
+  up: number;
+  down: number;
+  around: number;
+  /** a weaker light from the other side */
+  fill: number;
+  fillPower: number;
+  /** how much of the sky shows in metal and on wet ground */
+  shine: number;
+  exposure: number;
+}
+
+/**
+ * How an arena looks that is built by hand from `parts/` instead of drawn from its boxes. Then nothing is drawn by itself
+ * but the core: `draw` has to show every box, and nothing one could take for solid that is not.
+ */
+export interface Built {
+  outside: Outside;
+  ground: Ground;
+  mood?: Mood;
+  draw: (b: Build) => void;
 }
 
 export type Spot = [x: number, y: number, z: number];
@@ -45,9 +76,10 @@ export interface MapDef {
   /** practice drones shown in warm-up */
   drones: Spot[];
   /** `clad` names what boxes of a colour are made of, where their shape does not say */
-  look: { sky: number; floor: number; grid: [number, number]; core: number; clad?: Record<number, 'brick' | 'ribs' | 'wall'> };
+  look: { sky: number; floor: number; grid: [number, number]; core: number; clad?: Record<number, 'brick' | 'ribs' | 'wall'>; light?: Partial<MapLight> };
   /** extra scenery with no collision */
   decorate?: (group: THREE.Group) => void;
+  built?: Built;
 }
 
 /**
