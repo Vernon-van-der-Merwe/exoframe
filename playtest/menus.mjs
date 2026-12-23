@@ -282,8 +282,12 @@ try {
   const says = (page, id, what, timeout) => page.waitForFunction(([id, what]) => document.getElementById(id).textContent.includes(what), [id, what], { timeout });
   await test('another version of the game stays out, and says who has to reload', async () => {
     await r.goto('about:blank');
-    await p.waitForFunction(async () => Object.keys((await import('/src/online.ts')).routes()).length === 1, null, { timeout: 15000 });
-    const there = await p.evaluate(async () => Object.keys((await import('/src/online.ts')).routes()).join());
+    const others = () => p.evaluate(async () => Object.keys((await import('/src/online.ts')).routes()));
+    // Not with waitForFunction, which does not wait for the answer of an async function
+    const left = Date.now();
+    while ((await others()).length > 1 && Date.now() - left < 2000) await wait(50);
+    const there = await others();
+    assert.equal(there.length, 1, 'someone who closes the page is gone at once');
     const come = async (newest) => {
       r.build = 'another';
       await r.goto('about:blank');
@@ -302,7 +306,7 @@ try {
     assert.equal(await text('#busytitle', r), 'The game was updated');
     assert.equal(await text('#retry', r), 'Reload');
     await shot('version-old', r);
-    assert.equal(await p.evaluate(async () => Object.keys((await import('/src/online.ts')).routes()).join()), there, 'nobody in the room noticed');
+    assert.deepEqual(await others(), there, 'nobody in the room noticed');
     await r.click('#retry');
     await ready(r);
     assert.match(await text('#setuptitle', r), new RegExp(code));
