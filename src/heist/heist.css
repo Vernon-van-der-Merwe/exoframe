@@ -5,7 +5,7 @@
 #heist [hidden] { display: none !important; }
 .in-menu #heist > :not(.top) { display: none; }
 .fresh #heist { display: none; }
-#heist .top { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); text-align: center; width: min(560px, 60vw); }
+#heist .top { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); text-align: center; padding: 5px 16px 9px; width: min(420px, 60vw); background: #0a1018b8; border-radius: 6px; }
 #heist .line { display: flex; justify-content: center; gap: 22px; align-items: baseline; font-size: 17px; }
 #heist .line b { flex: 1; text-align: right; }
 #heist .line b:last-child { text-align: left; opacity: .75; }

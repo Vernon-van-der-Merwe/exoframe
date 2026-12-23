@@ -144,7 +144,7 @@ function onNews(k: News, n: number) {
       if (n === seat || (r.by === seat && spy)) chime('freed');
       break;
     case 'down':
-      hud.alert(n === seat ? 'Your power cell is out' : `${name(n)} is down`, spy ? 'good' : 'alarm');
+      hud.alert(n === seat ? 'A spy tore out your power cell' : `${name(n)} is down`, spy ? 'good' : 'alarm');
       break;
     case 'back':
       if (!spy) hud.alert(`${name(n)} ${n === seat ? 'are' : 'is'} back`, 'good');

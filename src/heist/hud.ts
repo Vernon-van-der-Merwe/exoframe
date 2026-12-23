@@ -219,7 +219,7 @@ export class Hud {
     $('.hitx').classList.toggle('on', this.hitT > 0);
     const back = r.seats[mine].back;
     html($('.watch'), r.phase !== 'play' || game.active(mine) ? '' : back !== null
-      ? `<b>Your power cell is out</b>Back in ${Math.max(1, Math.ceil(r.left - back))}${eyes !== mine ? ` · watching ${safe(seat.name)}` : ''}`
+      ? `<b>A spy took you down</b>You are back in ${Math.max(1, Math.ceil(r.left - back))} s${eyes !== mine ? ` · watching ${safe(seat.name)}` : ''}`
       : `<b>You are out until the next round</b>${eyes !== mine ? `Watching ${safe(seat.name)}` : ''}`);
 
     if ((this.sayT -= dt) <= 0) text($('.say'), '');
