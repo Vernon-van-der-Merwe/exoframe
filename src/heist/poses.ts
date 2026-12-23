@@ -167,7 +167,7 @@ const crawl: Draw = (p, { t, gone, moving: m }) => {
     const [off, up] = gait(gone, long, i * 0.5);
     p.grip(i, [0.17, 0.09 + up * 0.05, -0.6 + off], [1, -0.05, 0.4], [1.2, 0, 0]);
     const [back, lift] = gait(gone, long, i * 0.5 + 0.5);
-    p.tread(i, [0.2, 0.1 + lift * 0.05, 0.78 + back], [-1.35, 0.3, 0], [1, 0.05, -0.5]);
+    p.tread(i, [0.2, 0.2 + lift * 0.04, 0.76 + back], [-1.35, 0.3, 0], [1, 0.05, -0.5]);
   }
 };
 
@@ -181,9 +181,9 @@ const pipe: Draw = (p, { rise, t }) => {
   p.head(-0.12);
   for (const i of [0, 1]) {
     const [off, up] = gait(rise, long, i * 0.5);
-    p.grip(i, [0.02 + up * 0.05, (i ? 1.47 : 1.52) - off, -0.4 + up * 0.09], [0.9, -0.6, 0.3], [0.3, 0, 0.5]);
+    p.grip(i, [0.045 + up * 0.05, (i ? 1.47 : 1.52) - off, -0.36 + up * 0.09], [0.9, -0.6, 0.3], [0.3, 0, 0.5]);
     const [low, lift] = gait(rise, long, i * 0.5 + 0.5);
-    p.tread(i, [0.075 + lift * 0.06, 0.38 - low, -0.35 + lift * 0.1], [0.55, 0.75, 0], [1, 0.35, -0.75]);
+    p.tread(i, [0.115 + lift * 0.06, 0.38 - low, -0.3 + lift * 0.08], [0.45, 0.5, 0], [1, 0.35, -0.75]);
   }
 };
 
@@ -692,6 +692,12 @@ export class Poser {
         pole.lerp(v.set(s * -0.75, 1, -0.5), armed);
       }
       reach(bones['arm' + n], bones['fore' + n], dims.arm[0], dims.arm[1], to, pole, -1);
+      if (guard) {
+        // Shoulder plates give a little where the arm goes, no more
+        const pad = bones['pad' + n];
+        pad.quaternion.copy(bones.aim.quaternion).multiply(bones['arm' + n].quaternion);
+        pad.quaternion.slerp(q.identity(), 0.78);
+      }
       bones['hand' + n].quaternion.setFromEuler(euler.set(sum[at + 7] * (1 - armed) + armed * (i ? 0.35 : 0.5), 0, s * -sum[at + 9] * (1 - armed) + (guard ? armed * s * -0.1 : 0), 'YXZ'));
     }
 

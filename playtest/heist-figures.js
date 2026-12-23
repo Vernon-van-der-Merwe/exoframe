@@ -9,6 +9,8 @@ import { S } from '/src/state.ts';
 gun.rifle.visible = false;
 // The game stands still from here on
 window.requestAnimationFrame = () => 0;
+// One frame of it may still be on its way, and would move the camera
+await new Promise((r) => setTimeout(r, 300));
 // Far from the building, on a floor of its own
 const HOME = [300, 0, 300];
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(90, 90).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x2c3440 }));
@@ -110,7 +112,7 @@ const M = {
   wallLeft: { ...from(8), at: [1, 1.08, 1.16, 1.24, 1.32], y: 1, run: (t, f) => ((f.stunt = 'wallLeft'), ahead(f, 7)), set: () => box(0.3, 4, 24, -0.5, 2, 0) },
   wallRight: { ...from(8), at: [1, 1.16], y: 1, run: (t, f) => ((f.stunt = 'wallRight'), ahead(f, 7)), set: () => box(0.3, 4, 24, 0.5, 2, 0) },
   wallKick: { ...from(5), at: [0.5, 0.56, 0.64, 0.75], y: 0.8, run: (t, f) => ((f.stunt = t > 0.5 ? 'wallKick' : 'wallLeft'), ahead(f, 5, t > 0.5 ? 3 : 0)) },
-  climb: { at: [0.3, 0.38, 0.46, 0.54], run: (t, f) => ((f.stunt = 'climb'), f.vel.set(0, 5, 0)), set: () => box(4, 9, 0.3, 0, 4.5, -0.52), start: -1 },
+  climb: { angles: [90, 180, 145], at: [0.3, 0.38, 0.46, 0.54], run: (t, f) => ((f.stunt = 'climb'), f.vel.set(0, 5, 0)), set: () => box(4, 9, 0.3, 0, 4.5, -0.52), start: -1 },
   mantle: { ...from(2), at: [0.32, 0.4, 0.5, 0.6], y: 0, run: (t, f) => ((f.stunt = t > 0.3 ? 'mantle' : 'climb'), ahead(f, t > 0.3 ? 2 : 0, 2)) },
   vault: { ...from(6), at: [0.5, 0.58, 0.66, 0.74, 0.84, 0.95], run: (t, f, c) => {
     const on = t > 0.5 && t < 0.88;
@@ -156,7 +158,7 @@ const all = {
   /** One motion: a column for every moment, a row for every side. */
   async strip(name, o = {}) {
     const m = M[name];
-    const angles = o.angle === undefined ? [90, 180, 30] : [o.angle].flat();
+    const angles = o.angle === undefined ? (m.angles ?? [90, 180, 30]) : [o.angle].flat();
     const at = o.at ? [o.at].flat() : m.at;
     const [w, h] = m.guard || name === 'hold' ? [360, 460] : [300, 380];
     const [c, ctx] = sheet(w * at.length, h * angles.length);

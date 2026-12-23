@@ -157,7 +157,7 @@ const style = (more: Partial<Style>): Style => ({ stride: 1, lift: 0.2, stance: 
 
 export const SPY_DIMS: Dims = { hip: [0.095, 0.93, 0], leg: [0.42, 0.42, 0.09], chest: 1.05, neck: 1.52, shoulder: [0.158, 1.43, 0], arm: [0.28, 0.27], hands: [[0.2, 0.9, 0], [0.2, 0.9, 0]] };
 /** Where the ends of the scarf are tied, on the chest joint. */
-export const KNOT: V3[] = [[-0.09, 0.465, 0.125], [-0.06, 0.45, 0.135]];
+export const KNOT: V3[] = [[-0.075, 0.465, 0.13], [-0.045, 0.45, 0.14]];
 
 const NIGHT = 0x222d30;
 const MOSS = 0x333f2c;
@@ -173,7 +173,7 @@ const BEATEN: Look = [0.5, 0.45, 0];
 const GLASS: Look = [0.25, 0.3, 0];
 
 /** A player's colour as plant dye takes it. */
-const dyed = (tint: number, k = 0.55) => new THREE.Color(tint).lerp(new THREE.Color(0x3b3a2c), 1 - k).multiplyScalar(0.27).getHex();
+const dyed = (tint: number, k = 0.46) => new THREE.Color(tint).lerp(new THREE.Color(0x3b3a2c), 1 - k).multiplyScalar(0.25).getHex();
 
 function spy(tint: number): Body {
   const b = new Body(SPY_DIMS, style({ stride: 0.95, lift: 0.17, stance: 0.09 }));
@@ -186,7 +186,9 @@ function spy(tint: number): Body {
   b.joint('handL', 'foreL', [-sx, 0.88, 0]);
 
   // Legs: wide trousers tied below the knee, bound shins, soft shoes with a split toe
-  b.pair('leg*', (s) => cloth(bends(loft([[1.02, 0.062, 0.07], [0.94, 0.09, 0.096], [0.82, 0.102, 0.112], [0.7, 0.11, 0.12, 0.004], [0.6, 0.108, 0.118, 0.006], [0.51, 0.1, 0.108, 0.006, -0.006], [0.44, 0.098, 0.104, 0.004, 0.012], [0.385, 0.08, 0.086, 0, 0.014], [0.355, 0.05, 0.054, 0, 0.008]]),
+  // What the skirt covers has its colour, so nothing shows where the two meet
+  b.pair('leg*', () => cloth(bends(loft([[1.02, 0.062, 0.07], [0.94, 0.093, 0.099], [0.86, 0.103, 0.112], [0.815, 0.102, 0.112]]), (_x, y) => [['hips', ease(y, 0.88, 1.03) * 0.85]])), MOSS, [hx, 0, 0]);
+  b.pair('leg*', (s) => cloth(bends(loft([[0.9, 0.09, 0.1], [0.82, 0.1025, 0.1125], [0.7, 0.11, 0.12, 0.004], [0.6, 0.108, 0.118, 0.006], [0.51, 0.1, 0.108, 0.006, -0.006], [0.44, 0.098, 0.104, 0.004, 0.012], [0.385, 0.08, 0.086, 0, 0.014], [0.355, 0.05, 0.054, 0, 0.008]]),
     (_x, y) => [['hips', ease(y, 0.88, 1.03) * 0.85], ['shin' + side(s), ease(y, 0.58, 0.44)]])), NIGHT, [hx, 0, 0]);
   b.pair('shin*', () => cloth(tube(0.053, 0.056, 0.03, 12)), BARK, [hx, 0.362, 0.008], [0.06, 0, 0.05]);
   b.pair('shin*', () => cloth(loft([[0.37, 0.05, 0.054, 0, 0.008], [0.29, 0.051, 0.057, 0, 0.012], [0.19, 0.041, 0.045, 0, 0.006], [0.09, 0.036, 0.04]])), BARK, [hx, 0, 0]);
@@ -259,18 +261,30 @@ function spy(tint: number): Body {
   b.pair('hand*', () => cloth(block(0.018, 0.052, 0.019, { bevel: 0.007 })), SKIN, [sx - 0.012, 0.828, -0.047], [0.55, 0, -0.2]);
 
   // Head: a wrapped face with only the eyes free, and a deep hood that ends in a point at the back
-  b.add('head', cloth(loft([[1.76, 0.05, 0.06], [1.72, 0.076, 0.09, 0, -0.004], [1.66, 0.079, 0.093, 0, -0.008], [1.58, 0.066, 0.08, 0, -0.012], [1.51, 0.048, 0.052]])), SKIN, [0, 0, 0]);
+  b.add('head', cloth(loft([[1.77, 0.05, 0.06], [1.735, 0.08, 0.094, 0, -0.006], [1.69, 0.083, 0.1, 0, -0.01]])), 0x1c2322, [0, 0, 0]);
+  b.add('head', cloth(loft([[1.71, 0.076, 0.09, 0, -0.006], [1.66, 0.079, 0.093, 0, -0.008], [1.58, 0.066, 0.08, 0, -0.012], [1.51, 0.048, 0.052]])), 0x1c2322, [0, 0, 0]);
+  // Skin only at the front: seen through in the dark, the back of the hood would show it
+  const bare = Math.PI * 0.62;
+  b.add('head', cloth(loft([[1.712, 0.078, 0.092, 0, 0.007], [1.675, 0.0805, 0.0945, 0, 0.009], [1.635, 0.0785, 0.0925, 0, 0.01]], { sides: 8, open: [bare, bare, bare] }).rotateY(Math.PI)), SKIN, [0, 0, 0]);
   b.add('head', cloth(loft([[1.652, 0.083, 0.099, 0, -0.009], [1.63, 0.087, 0.112, 0, -0.014], [1.6, 0.083, 0.11, 0, -0.016], [1.555, 0.07, 0.094, 0, -0.012], [1.505, 0.058, 0.064]])), 0x232c2b, [0, 0, 0]);
   for (const [y, t] of [[1.622, 0.1], [1.588, -0.12]]) b.add('head', cloth(hoop(0.086, 0.007, 22)).scale(1, 1.27, 1).rotateX(Math.PI / 2), 0x2f3a37, [0, y, -0.014], [t, 0, t * 0.5]);
-  b.add('head', cloth(block(0.156, 0.052, 0.05, { bevel: 0.014 })), 0x1c2322, [0, 1.717, -0.094], [-0.1, 0, 0]);
+  b.add('head', cloth(block(0.156, 0.022, 0.03, { bevel: 0.009 })), 0x1c2322, [0, 1.7, -0.1], [-0.1, 0, 0]);
   b.pair('head', () => cloth(block(0.03, 0.012, 0.008, { bevel: 0.003 })), 0xd9d3bd, [0.034, 1.672, -0.1], [0, -0.2, 0.12]);
   b.pair('head', () => cloth(block(0.012, 0.013, 0.008, { bevel: 0.003 })), 0x1d1a16, [0.033, 1.672, -0.1025], [0, -0.2, 0]);
-  const hood: Parameters<typeof loft>[0] = [[1.812, 0.014, 0.024, 0, 0.07], [1.793, 0.054, 0.076, 0, 0.032], [1.755, 0.09, 0.118, 0, 0.004], [1.705, 0.106, 0.138, 0, -0.004], [1.645, 0.106, 0.134, 0, 0.002], [1.585, 0.1, 0.12, 0, 0.012], [1.535, 0.118, 0.12, 0, 0.012], [1.49, 0.158, 0.128, 0, 0.008], [1.44, 0.182, 0.136, 0, 0.004]];
-  const open = [0, 0.2, 0.42, 0.66, 0.74, 0.62, 0, 0, 0];
-  b.add('head', cloth(bends(loft(hood, { sides: 20, open }), (_x, y) => [['chest', ease(y, 1.6, 1.52)]])), MOSS, [0, 0, 0]);
-  const rim = (s: number): V3[] => hood.slice(0, 6).map(([y, rx, rz, , cz = 0], i) => [s * Math.sin(open[i]) * rx, y, cz - Math.cos(open[i]) * rz]);
+  const hood: Parameters<typeof loft>[0] = [[1.83, 0.008, 0.012, 0, 0.012], [1.818, 0.042, 0.056, 0, 0.016], [1.79, 0.072, 0.093, 0, 0.014], [1.762, 0.087, 0.113, 0, 0.008], [1.73, 0.096, 0.128, 0, 0.0], [1.68, 0.106, 0.132, 0, -0.002], [1.63, 0.104, 0.126, 0, 0.006], [1.585, 0.1, 0.12, 0, 0.012], [1.535, 0.118, 0.12, 0, 0.012], [1.49, 0.158, 0.128, 0, 0.008], [1.44, 0.182, 0.136, 0, 0.004]];
+  const open = [0, 0, 0.22, 0.45, 0.6, 0.74, 0.7, 0.5, 0, 0, 0];
+  const cowl = loft(hood, { sides: 20, open });
+  const spot = cowl.attributes.position;
+  for (let i = 0; i < spot.count; i++) {
+    // The back of it is drawn out into a soft point that hangs a little
+    const [x, y, z] = [spot.getX(i), spot.getY(i), spot.getZ(i)];
+    const pull = Math.exp(-(((y - 1.765) / 0.042) ** 2) - (x / 0.045) ** 2) * ease(z, 0.03, 0.11);
+    spot.setXYZ(i, x * (1 - pull * 0.3), y - pull * 0.022, z + pull * 0.105);
+  }
+  cowl.computeVertexNormals();
+  b.add('head', cloth(bends(cowl, (_x, y) => [['chest', ease(y, 1.6, 1.52)]])), MOSS, [0, 0, 0]);
+  const rim = (s: number): V3[] => hood.slice(1, 8).map(([y, rx, rz, , cz = 0], i) => [s * Math.sin(open[i + 1]) * rx, y, cz - Math.cos(open[i + 1]) * rz]);
   b.add('head', cloth(bends(cord([...rim(1).slice(1).reverse(), ...rim(-1).slice(1)], 0.0085, 34, 6), (_x, y) => [['chest', ease(y, 1.59, 1.49)]])), 0x33422f, [0, 0, 0]);
-  b.add('head', cloth(loft([[0.02, 0.03, 0.03], [-0.03, 0.026, 0.024], [-0.09, 0.004, 0.004]], { sides: 8 })), MOSS, [0, 1.787, 0.098], [-0.8, 0, 0]);
   // The scarf round the neck; its ends are loose, see Ribbon
   b.add('chest', cloth(hoop(0.092, 0.03, 20)).scale(1.08, 0.98, 1).rotateX(Math.PI / 2), dye, [0, 1.53, 0.006], [0.2, 0, 0.1]);
   b.add('chest', cloth(hoop(0.082, 0.026, 20)).scale(1.05, 1, 1).rotateX(Math.PI / 2), dye, [0, 1.56, 0], [-0.1, 0, -0.1]);
@@ -358,7 +372,11 @@ export class Ribbon {
         v.copy(body[0]).addScaledVector(seg, t).sub(p).negate();
         const d = v.length();
         const r = i < 2 ? 0.13 : 0.17;
-        if (d < r) p.addScaledVector(d > 0.01 ? v.divideScalar(d) : v.copy(back), r - d);
+        if (d < r) {
+          p.addScaledVector(d > 0.01 ? v.divideScalar(d) : v.copy(back), r - d);
+          // Cloth lies still on cloth
+          was[i].lerp(p, 0.35);
+        }
         if (p.y < floor + 0.025) p.y = floor + 0.025;
       }
     }
@@ -370,7 +388,7 @@ export class Ribbon {
       // Turns a little along its length, so it is never seen edge on all the way
       v.copy(right).addScaledVector(back, Math.sin(this.seed + i * 0.5 + now * 0.6) * 0.45);
       v.addScaledVector(seg, -v.dot(seg)).normalize();
-      from.crossVectors(v, seg);
+      from.crossVectors(seg, v);
       const w = (this.wide / 2) * (0.62 + 0.5 * Math.min(1, i / 3)) * (i === at.length - 1 ? 0.75 : 1);
       for (const s of [0, 1]) {
         const k = i * 2 + s;
@@ -531,12 +549,14 @@ function guard(tint: number): Body {
   for (const k of [-0.15, 0, 0.15]) b.add('cell', block(0.2, k ? 0.04 : 0.018, 0.1, { bevel: 0.012 }), k ? BONE : DARK, [0, 1.83 + k * Math.cos(slant), 0.37 + k * Math.sin(slant)], [slant, 0, 0]);
   b.add('cell', rubber(cord([[-0.06, 1.72, 0.49], [-0.045, 1.755, 0.53], [0.045, 1.755, 0.53], [0.06, 1.72, 0.49]], 0.011, 12)), BONE, [0, 0, 0]);
 
+  b.joint('padR', 'chest', [sx, 1.75, 0.02]);
+  b.joint('padL', 'chest', [-sx, 1.75, 0.02]);
   // Shoulders in the player's colour: a big one on the left, a low one on the right that leaves room for the torch
-  b.add('armL', block(0.24, 0.22, 0.36, { top: [0.7, 0.75], shift: [0.045, 0], bevel: 0.045, marks: { left: ['K7', 0.16] } }), paint, [-sx - 0.065, 1.85, 0.02], [0, 0, 0.16]);
-  b.add('armL', block(0.25, 0.05, 0.37, { bevel: 0.016 }), DEEP, [-sx - 0.08, 1.73, 0.02], [0, 0, 0.16]);
-  b.add('armL', block(0.17, 0.05, 0.24, { top: [0.8, 0.8], bevel: 0.016 }), PLATE, [-sx - 0.035, 1.975, 0.02], [0, 0, 0.16]);
-  b.add('armR', block(0.2, 0.17, 0.32, { top: [0.7, 0.78], shift: [-0.035, 0], bevel: 0.04, marks: { right: ['K7', 0.12] } }), paint, [sx + 0.075, 1.81, 0.02], [0, 0, -0.22]);
-  b.add('armR', block(0.22, 0.045, 0.33, { bevel: 0.015 }), DEEP, [sx + 0.082, 1.71, 0.02], [0, 0, -0.22]);
+  b.add('padL', block(0.24, 0.22, 0.36, { top: [0.7, 0.75], shift: [0.045, 0], bevel: 0.045, marks: { left: ['K7', 0.16] } }), paint, [-sx - 0.065, 1.85, 0.02], [0, 0, 0.16]);
+  b.add('padL', block(0.25, 0.05, 0.37, { bevel: 0.016 }), DEEP, [-sx - 0.08, 1.73, 0.02], [0, 0, 0.16]);
+  b.add('padL', block(0.17, 0.05, 0.24, { top: [0.8, 0.8], bevel: 0.016 }), PLATE, [-sx - 0.035, 1.975, 0.02], [0, 0, 0.16]);
+  b.add('padR', block(0.2, 0.17, 0.32, { top: [0.7, 0.78], shift: [-0.035, 0], bevel: 0.04, marks: { right: ['K7', 0.12] } }), paint, [sx + 0.075, 1.81, 0.02], [0, 0, -0.22]);
+  b.add('padR', block(0.22, 0.045, 0.33, { bevel: 0.015 }), DEEP, [sx + 0.082, 1.71, 0.02], [0, 0, -0.22]);
   b.pair('arm*', () => ball(0.1, 1), STEEL, [sx, 1.75, 0.02]);
   b.pair('arm*', () => tube(0.055, 0.062, 0.32, 10), DARK, [sx, 1.56, 0.02]);
   b.pair('arm*', () => block(0.06, 0.2, 0.15, { top: [1, 1.15], bevel: 0.018 }), PLATE, [sx + 0.065, 1.56, 0.02]);
