@@ -20,8 +20,8 @@ export const { half: PR, height: PH, step: STEP_UP } = SIZES.marine;
 export let current: MapDef;
 export let boxes: Box[] = [];
 
-export function loadMap(id: string) {
-  current = MAPS.find((m) => m.id === id) ?? MAPS[0];
+export function loadMap(id: string | MapDef) {
+  current = typeof id === 'string' ? (MAPS.find((m) => m.id === id) ?? MAPS[0]) : id;
   boxes = current.boxes.map((b) => ({ ...b, min: new THREE.Vector3(...b.min), max: new THREE.Vector3(...b.max) }));
   taken = [];
   cells = Math.ceil((current.half * 2 + 8) / CELL);
