@@ -4,6 +4,7 @@ import { me, remotes, rockets } from './state.ts';
 import { HITBOX, PIERCER, PROJ, SLAM, SLUG, SUITS, type SuitId } from './suits.ts';
 import type { Move } from './moves.ts';
 import { FIELD, fields } from './rules.ts';
+import { beside } from './round.ts';
 import { boxes, rayWorld } from './world.ts';
 import { ARROW, BOLT, Domes, FIRE, FLASH, Grounds, HALO, LAMP, LINE, Marks, type Particle, Particles, PUFF, RING, SPIKE, STREAK } from './particles.ts';
 import type { Rig } from './rig.ts';
@@ -823,6 +824,16 @@ export class Fx {
     if (Math.abs(p.y) < slack) return { p: p.clone().setY(0), n: UP };
     for (const b of boxes) {
       if (p.x < b.min.x - slack || p.x > b.max.x + slack || p.y < b.min.y - slack || p.y > b.max.y + slack || p.z < b.min.z - slack || p.z > b.max.z + slack) continue;
+      if (b.round) {
+        const { gap, nx, nz } = beside(b.round, p.x, p.z);
+        if (gap > slack) continue;
+        for (const s of [1, -1]) {
+          const face = s > 0 ? b.max.y : b.min.y;
+          if (Math.abs(p.y - face) <= slack) return { p: p.clone().setY(face), n: new THREE.Vector3(0, s, 0) };
+        }
+        if (gap < -slack) continue;
+        return { p: new THREE.Vector3(p.x - nx * gap, p.y, p.z - nz * gap), n: new THREE.Vector3(nx, 0, nz) };
+      }
       for (const k of ['x', 'y', 'z'] as const) {
         for (const s of [1, -1]) {
           const face = s > 0 ? b.max[k] : b.min[k];

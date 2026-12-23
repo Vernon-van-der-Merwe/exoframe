@@ -30,6 +30,7 @@ Browser arena shooter: fight on foot, earn a mech suit, lose it, keep fighting. 
 | `src/tape.ts`, `src/replay.ts` | The last 8 seconds of the fight on record, and finding a kill in them, pure; kill cams drawn from that with stand-ins |
 | `src/bots.ts`, `src/nav.ts` | Bot brains; walkable grid built from the loaded map, and which way someone who starts looks |
 | `src/world.ts`, `src/maps/` | Collision, spawns and launch pad flights; one file per map, registered in `maps/index.ts` |
+| `src/round.ts` | Round walls: how far away one is, which way it faces, where a shot meets it. Pure |
 | `src/pads.ts` | Launch pads as seen and heard |
 | `src/arena.ts`, `src/bake.ts`, `src/sky.ts`, `src/textures.ts` | Draws any map from its data: surfaces and strips, baked light, sky and skyline, textures |
 | `src/signs.ts` | Lanes and letters painted on the ground, billboards and neon. All names made up |
@@ -46,7 +47,8 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 ## Rules
 
 - Modules import each other in circles. That is fine inside functions, but top-level code may only use `dom.ts`, `state.ts`, `scene.ts` and data files, or the game fails to start. Type-checking does not catch this; a playtest does.
-- `arm`, `body`, `world`, `nav`, `bots`, `match`, `smooth`, `suits`, `rules`, `ammo`, `tape` and `maps` also run in Node for the tests: no page access, and relative imports end in `.ts`.
+- Everything solid is a straight box, or a disc, ring or slice of one (`arc` in `maps/kit.ts`). `min` and `max` of a round one are only the box round it: ask `over()`, `holds()` or `roomAt()` in `world.ts` what is really solid. Straight ones are kept in lists of their own, so round ones cost nothing where there are none.
+- `arm`, `body`, `world`, `round`, `nav`, `bots`, `match`, `smooth`, `suits`, `rules`, `ammo`, `tape` and `maps` also run in Node for the tests: no page access, and relative imports end in `.ts`.
 - What a fighter is doing (dash, wall run, climb) is one name from `src/moves.ts`: `body.ts` sets it, `animate.ts` shows it.
 - Mechs do not fit into buildings. Openings lower than 5 m are cut to 2.8 m, for people only; anything meant for mechs is higher and at least 4 m wide.
 - `S.locked` means the player is in control, by a captured mouse, by touch or with a controller. Never ask the pointer lock itself for that. Hints and keys on screen follow `S.touch` and `S.gamepad`: a text that names a key needs a version for each.

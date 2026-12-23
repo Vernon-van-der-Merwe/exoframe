@@ -73,11 +73,17 @@ export function newBody() {
     /** seconds of wall run left; above 0 only while running. The wall's direction, and seconds since it was there */
     wallT: 0,
     wallN: new THREE.Vector3(),
+    /** which curve that wall is part of; 0 for a straight one */
+    wallCurve: 0,
+    /** how fast a run is pulled to its wall. Round a tight curve that has to be more */
+    wallPull: 1,
+    /** how fast that run goes along the wall */
+    wallPace: 0,
     wallGap: 0,
     /** seconds left in which jump still kicks off the wall just touched */
     wallGrace: 0,
     /** the last wall run along: direction, place and the height it was left at */
-    lastWall: { x: 0, z: 0, at: 0, y: 0 },
+    lastWall: { x: 0, z: 0, at: 0, y: 0, curve: 0 },
     /** seconds left to finish a climb, the height it ends at and the speed it carries over the edge */
     climbT: 0,
     climbTop: 0,
@@ -97,6 +103,8 @@ export function newBody() {
     dashKeep: 0,
     /** what it is up against: -1 or 1 away from a wall, -1 down from a roof, going back to 0 in a tenth of a second */
     blocked: { x: 0, y: 0, z: 0 },
+    /** the same for a round wall: which way it faces, and how much is left of it, from 1 to 0 */
+    curb: { x: 0, z: 0, left: 0 },
   };
 }
 export type Body = ReturnType<typeof newBody>;
@@ -104,7 +112,7 @@ export type Body = ReturnType<typeof newBody>;
 /** Ends everything a body was in the middle of, for a respawn or when it loses its suit. */
 export function settle(b: Body) {
   b.slideT = b.wallT = b.wallGrace = b.climbT = b.dashT = b.ride = b.thrown = b.jumpAsk = b.burstAsk = b.markT = b.airT = b.jumps = b.came = 0;
-  b.lastWall.x = b.lastWall.z = 0;
+  b.lastWall.x = b.lastWall.z = b.lastWall.curve = 0;
   b.flying = b.cut = b.dry = b.thrusting = false;
   b.move = 'none';
 }
@@ -216,6 +224,8 @@ function tick(b: Body, c: Controls, h: number) {
   b.blocked.x = contact.nx || toward(b.blocked.x, 0, h * 10);
   b.blocked.y = contact.roof ? -1 : toward(b.blocked.y, 0, h * 10);
   b.blocked.z = contact.nz || toward(b.blocked.z, 0, h * 10);
+  if (contact.rx || contact.rz) (b.curb.x = contact.rx), (b.curb.z = contact.rz), (b.curb.left = 1);
+  else b.curb.left = toward(b.curb.left, 0, h * 10);
   // Onto an edge it was stopped by a moment ago: gets back what the edge took
   const pace = Math.hypot(v.x, v.z);
   const want = Math.hypot(c.wish.x, c.wish.z);
@@ -238,7 +248,7 @@ function tick(b: Body, c: Controls, h: number) {
     b.airT = b.jumps = 0;
     b.flying = b.cut = b.dry = false;
     b.wallT = b.climbT = 0;
-    b.lastWall.x = b.lastWall.z = 0;
+    b.lastWall.x = b.lastWall.z = b.lastWall.curve = 0;
     const pad = padAt(b.pos);
     if (pad) {
       b.ride = launch(pad, b.pos, v, h);
@@ -327,12 +337,19 @@ function kick(b: Body, c: Controls) {
   b.moments.push('wallKick');
 }
 
+/** Remembers the wall it is at. */
+function faces(b: Body, wall: Wall) {
+  b.wallN.set(wall.nx, 0, wall.nz);
+  b.wallCurve = wall.curve;
+  b.wallPull = wall.curve ? Math.min(4, 1 + Math.max(0, wall.gap) * 60) : 1;
+}
+
 /** Whether the wall is on its left or its right, going the way it goes. */
 const wallSide = (b: Body): Move => (b.wallN.z * b.vel.x - b.wallN.x * b.vel.z > 0 ? 'wallLeft' : 'wallRight');
 const placeOf = (b: Body) => b.wallN.x * b.pos.x + b.wallN.z * b.pos.z;
 function leaveWall(b: Body) {
   b.wallT = 0;
-  Object.assign(b.lastWall, { x: b.wallN.x, z: b.wallN.z, at: placeOf(b), y: b.pos.y });
+  Object.assign(b.lastWall, { x: b.wallN.x, z: b.wallN.z, at: placeOf(b), y: b.pos.y, curve: b.wallCurve });
 }
 
 // ---- on foot
@@ -373,7 +390,8 @@ function onFoot(b: Body, c: Controls, def: SuitDef, heavy: boolean, h: number) {
     const next = speed < w.speed ? Math.min(w.speed, speed + w.accel * h) : speed - w.bleed * h;
     if (b.jumpAsk > 0) return kick(b, c);
     if (b.wallT > 0 && speed > w.min * 0.7 && ax * c.wish.x + az * c.wish.z > 0.2 && !heavy) {
-      v.set(ax * next - b.wallN.x, v.y - w.gravity * h, az * next - b.wallN.z);
+      b.wallPace = next;
+      v.set(ax * next - b.wallN.x * b.wallPull, v.y - w.gravity * h, az * next - b.wallN.z * b.wallPull);
       b.move = wallSide(b);
       return;
     }
@@ -447,7 +465,16 @@ function walls(b: Body, c: Controls, heavy: boolean, h: number) {
   const wall = wallBeside(b.pos, b.wallT > 0 ? 0.6 : 0.3, size);
   if (b.wallT > 0) {
     // A door or a window in the wall does not end the run, but its corner does
-    b.wallGap = wall && wall.nx === b.wallN.x && wall.nz === b.wallN.z ? 0 : b.wallGap + h;
+    const on = wall && (wall.curve ? wall.nx * b.wallN.x + wall.nz * b.wallN.z > 0.9 : wall.nx === b.wallN.x && wall.nz === b.wallN.z);
+    b.wallGap = on ? 0 : b.wallGap + h;
+    // Round a curve, the way along it keeps turning
+    if (on && wall.curve) {
+      faces(b, wall);
+      // The pull to the wall is no push along it
+      const pace = -wall.nz * v.x + wall.nx * v.z;
+      const more = pace - Math.sign(pace) * b.wallPace;
+      if (Math.abs(pace) > b.wallPace) (v.x += wall.nz * more), (v.z -= wall.nx * more);
+    }
     if (b.wallGap < w.gap) return;
     leaveWall(b);
     b.wallGrace = 0.2;
@@ -458,21 +485,21 @@ function walls(b: Body, c: Controls, heavy: boolean, h: number) {
   const { nx, nz } = wall;
   const along = Math.abs(-nz * v.x + nx * v.z);
   const last = b.lastWall;
-  const same = last.x === nx && last.z === nz && Math.abs(last.at - (nx * b.pos.x + nz * b.pos.z)) < 0.5;
+  const same = wall.curve ? last.curve === wall.curve : last.x === nx && last.z === nz && Math.abs(last.at - (nx * b.pos.x + nz * b.pos.z)) < 0.5;
   // Close enough to kick off, even without running along it. The same wall again only from lower down, or it would be a ladder
   if (wall.gap < 0.1 && !(same && b.pos.y > last.y - 0.5)) {
-    b.wallN.set(nx, 0, nz);
     b.wallGrace = 0.2;
   }
-  b.wallN.set(nx, 0, nz);
+  faces(b, wall);
   if (heavy || b.thrown > 0 || along < w.min || into > 0.85 || into < -0.35 || b.airT < 0.08 || v.y < -13 || (same && b.pos.y > last.y - 2.5)) return;
   if (groundWithin(b.pos, 0.35, size)) return;
   const s = Math.sign(-nz * v.x + nx * v.z);
   if (s * (-nz * c.wish.x + nx * c.wish.z) < 0.3) return;
   // Not on a post or the last bit of a wall, which it would only trip over
-  const on = wallBeside(probe.set(b.pos.x - nz * s * w.length, b.pos.y, b.pos.z + nx * s * w.length), 0.6, size);
-  if (on?.nx !== nx || on.nz !== nz) return;
+  const on = wallBeside(probe.set(b.pos.x - nz * s * w.length, b.pos.y, b.pos.z + nx * s * w.length), wall.curve ? w.round : 0.6, size);
+  if (!on || (wall.curve ? on.curve !== wall.curve : on.nx !== nx || on.nz !== nz)) return;
   b.wallT = w.seconds;
+  b.wallPace = Infinity;
   b.wallGap = 0;
   b.slideT = 0;
   b.jumps = 1;
@@ -495,7 +522,7 @@ function climbs(b: Body, c: Controls, wall: Wall | undefined, heavy: boolean) {
   const over = probe.set(b.pos.x - nx * (size.half + 0.2), top + 0.02, b.pos.z - nz * (size.half + 0.2));
   // Free all the way up, or it would hang under a roof
   if (Math.max(Math.abs(over.x), Math.abs(over.z)) > current.half - size.half || !roomAt(over, size) || !roomAt(b.pos, { ...size, height: reach + size.height + 0.02 })) return false;
-  b.wallN.set(nx, 0, nz);
+  faces(b, ledge);
   b.climbT = 0.6;
   b.climbTop = top;
   b.climbSpeed = Math.min(12, Math.max(5.5, b.came * (high ? 0.85 : 0.95)));
@@ -579,7 +606,7 @@ function inSuit(b: Body, c: Controls, def: SuitDef, f: Flight, heavy: boolean, h
   if (f.wallDash && !b.grounded) {
     const wall = wallBeside(b.pos, 0.3, SIZES[b.suit]);
     if (wall) {
-      b.wallN.set(wall.nx, 0, wall.nz);
+      faces(b, wall);
       b.wallGrace = 0.2;
     }
   }
@@ -608,7 +635,7 @@ function fly(b: Body, c: Controls, def: SuitDef, f: Flight, over: number, loose:
   }
   if (c.fast) {
     const to = aimed(c);
-    cruise(v, to, f, over * along(to, b.blocked), loose, h);
+    cruise(v, to, f, over * along(to, b.blocked, b.curb), loose, h);
     const climb = v.y / (v.length() || 1);
     b.energy -= f.burn * Math.max(0.25, 1 + 0.7 * climb) * h;
     b.thrusting = true;
@@ -641,12 +668,16 @@ function aimed(c: Controls) {
  * Pushing at a wall or a roof goes along it instead, or the push would be spent on the wall. Turns `to` that way and
  * says what share of its speed it can still reach.
  */
-function along(to: THREE.Vector3, blocked: Body['blocked']) {
+function along(to: THREE.Vector3, blocked: Body['blocked'], curb: Body['curb']) {
   const free = (k: 'x' | 'y' | 'z') => (to[k] * blocked[k] < 0 ? 0 : to[k]);
-  const left = Math.hypot(free('x'), free('y'), free('z'));
+  let x = free('x');
+  let z = free('z');
+  const into = curb.left > 0 ? x * curb.x + z * curb.z : 0;
+  if (into < 0) (x -= curb.x * into), (z -= curb.z * into);
+  const left = Math.hypot(x, free('y'), z);
   // Head on there is nowhere to go
   if (left < 0.05) return 1;
-  to.set(free('x'), free('y'), free('z')).divideScalar(left);
+  to.set(x, free('y'), z).divideScalar(left);
   return Math.min(1, Math.sqrt(left));
 }
 

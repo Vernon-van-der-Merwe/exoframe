@@ -1,6 +1,6 @@
 /** Draws the loaded map: clad surfaces, light strips, the power core and the sky beyond the walls. */
 import * as THREE from 'three';
-import { boxes, boxesNear, current, type Box } from './world.ts';
+import { boxes, boxesNear, current, holds, over, type Box } from './world.ts';
 import { bakeLight, type Face, type Lamp } from './bake.ts';
 import { buildSky, free, lift, type Look, type Sky } from './sky.ts';
 import { floorPaint, signs } from './signs.ts';
@@ -39,7 +39,7 @@ function side(b: Box, i: number) {
 }
 
 const inside = (p: THREE.Vector3, skip?: Box) =>
-  p.y < 0 || boxesNear(p).some((b) => b !== skip && p.x > b.min.x && p.x < b.max.x && p.y > b.min.y && p.y < b.max.y && p.z > b.min.z && p.z < b.max.z);
+  p.y < 0 || boxesNear(p).some((b) => b !== skip && holds(b, p));
 
 /** A frame round every wall: posts at its ends and a rail along its top, so walls end in something and doors have jambs. */
 const FRAME = `
@@ -450,7 +450,7 @@ function powerCore(look: Look) {
   );
   // The reactor floats above whatever stands in the middle
   let top = core.floor;
-  for (const b of boxes) if (core.x > b.min.x && core.x < b.max.x && core.z > b.min.z && core.z < b.max.z && b.max.y < core.floor + 8) top = Math.max(top, b.max.y);
+  for (const b of boxes) if (over(b, core.x, core.z) && b.max.y < core.floor + 8) top = Math.max(top, b.max.y);
   const y = top > core.floor ? top + 1.9 : Math.max(top + 4.6, core.top + 1);
   const heart = new THREE.Mesh(new THREE.OctahedronGeometry(0.62, 0), new THREE.MeshBasicMaterial({ color: color.clone().multiplyScalar(5) }));
   heart.position.y = y;

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { launch, PAD, boxes, current, rayWorld, type Box } from './world.ts';
+import { launch, over, PAD, boxes, current, rayWorld, type Box } from './world.ts';
 import { SIZES, type Size, type SuitId } from './suits.ts';
 
 /**
@@ -129,7 +129,7 @@ function grid(size: Size, flies: boolean) {
     const r = size.half - 0.001;
     for (const b of boxes) {
       for (let z = Math.max(-R, Math.ceil(b.min.z - r)); z <= Math.min(R, b.max.z + r); z++) {
-        for (let x = Math.max(-R, Math.ceil(b.min.x - r)); x <= Math.min(R, b.max.x + r); x++) near[cellOf(x, z)].push(b);
+        for (let x = Math.max(-R, Math.ceil(b.min.x - r)); x <= Math.min(R, b.max.x + r); x++) if (!b.round || over(b, x, z, r)) near[cellOf(x, z)].push(b);
       }
     }
 
@@ -141,7 +141,7 @@ function grid(size: Size, flies: boolean) {
       for (let x = -R; x <= R; x++) {
         const c = cellOf(x, z);
         const levels = new Set([0]);
-        for (const b of near[c]) if (x >= b.min.x && x <= b.max.x && z >= b.min.z && z <= b.max.z) levels.add(b.max.y);
+        for (const b of near[c]) if (x >= b.min.x && x <= b.max.x && z >= b.min.z && z <= b.max.z && (!b.round || over(b, x, z))) levels.add(b.max.y);
         for (const y of levels) {
           if (y > current.ceiling - 2 || !clear(c, y)) continue;
           xs.push(x);
@@ -389,7 +389,7 @@ function grid(size: Size, flies: boolean) {
     if (built !== current.id) build();
     // All of the body, or a gap in a roof too narrow to leave by would count as open sky
     const r = size.half;
-    if (!boxes.some((b) => b.max.y > p.y + 1 && p.x + r > b.min.x && p.x - r < b.max.x && p.z + r > b.min.z && p.z - r < b.max.z)) return true;
+    if (!boxes.some((b) => b.max.y > p.y + 1 && over(b, p.x, p.z, r))) return true;
     // Under something: there has to be a way out from the ground right below, on this side of any wall
     const x = Math.round(p.x);
     const z = Math.round(p.z);

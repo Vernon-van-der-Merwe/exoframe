@@ -1,10 +1,13 @@
 import type * as THREE from 'three';
+import { arcBounds, type Arc } from '../round.ts';
 
-/** Building blocks for arenas. Everything solid is an axis-aligned box. */
+/** Building blocks for arenas. Everything solid is an axis-aligned box or an upright round wall. */
 
 export interface Box {
   min: [number, number, number];
   max: [number, number, number];
+  /** a disc, a ring or a slice of one instead of a straight box; min and max are then the box round it */
+  round?: Arc;
   color: number;
   glow: number;
 }
@@ -61,6 +64,12 @@ export function kit() {
   const boxes: Box[] = [];
   function add(cx: number, cz: number, w: number, d: number, y0: number, h: number, color = 0x2a3140, glow = 0x35b8ff) {
     boxes.push({ min: [cx - w / 2, y0, cz - d / 2], max: [cx + w / 2, y0 + h, cz + d / 2], color, glow });
+  }
+
+  /** A disc, or a ring when r0 is above 0, all the way round or from angle a0 to a1. Angles go from +x towards +z. */
+  function arc(x: number, z: number, r0: number, r1: number, y0: number, y1: number, a0 = 0, a1 = Math.PI * 2, color = 0x2a3140, glow = 0x35b8ff) {
+    const [x0, z0, x1, z1] = arcBounds({ x, z, r0, r1, a0, a1 });
+    boxes.push({ min: [x0, y0, z0], max: [x1, y1, z1], round: { x, z, r0, r1, a0, a1 }, color, glow });
   }
 
   /** Walls around the edge. */
@@ -178,7 +187,7 @@ export function kit() {
     }
   }
 
-  return { boxes, add, walls, building, container, block, wall, room, highrise, slab, steps };
+  return { boxes, add, arc, walls, building, container, block, wall, room, highrise, slab, steps };
 }
 
 /**
@@ -191,6 +200,7 @@ export const turned = (boxes: Box[], paint: Record<number, number> = {}): Box[] 
     glow: paint[b.glow] ?? b.glow,
     min: [-b.max[0], b.min[1], -b.max[2]],
     max: [-b.min[0], b.max[1], -b.min[2]],
+    ...(b.round && { round: { ...b.round, x: -b.round.x, z: -b.round.z, a0: b.round.a0 + Math.PI, a1: b.round.a1 + Math.PI } }),
   }));
 
 /** Spots together with the same ones turned half a turn. */
