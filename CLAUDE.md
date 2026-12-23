@@ -95,6 +95,7 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `node playtest/gyre.mjs` checks the Gyre's shove and heavy ground reach another player
 - `node playtest/lag.mjs [url]` measures how far the picture trails the mouse at growing loads
 - `node playtest/balance.mjs [runs] [bots] [difficulty] [map] [short|line] [number=value ...]` compares suits and guns over many bot matches and shows how a match flows; `PIERCER.vsSuit=80` and the like try a number without editing files. A suit should kill 1.5 to 2 times as fast as someone on foot, with 2 and with 5 bots on every map. Two runs of 32 matches can differ by 0.15 with 5 bots and by 0.3 with 2
+- `node playtest/ground.mjs [runs] [bots] [hold] [map ...]` shows whether holding the middle or high ground wins; with `hold` one bot never leaves the middle
 - `node playtest/duels.mjs [fights] [difficulty] [map] [number=value ...]` lets every suit fight every other and someone on foot, one against one. Over all others, each suit should win 40 to 60%
 - `node playtest/firstgame.mjs [folder] [touch]` plays the first minutes of someone new and checks the tips
 - `node playtest/models.mjs <folder> [motions] [options]` takes picture strips of every character in every motion; `models.mjs measure` prints foot sliding and cost
