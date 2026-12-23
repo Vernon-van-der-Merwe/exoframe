@@ -110,8 +110,9 @@ export class Figure {
         m.castShadow = solid;
       }
     }
-    // The outline that every fighter has in the arena, only for those who are plain to see
-    const marked = k > 0.9;
+    // The outline that every fighter has in the arena, only for those who are plain to see. Never on something see-through:
+    // the outline needs its depth, and without it fills the whole body
+    const marked = solid;
     if (marked !== this.marked) {
       this.marked = marked;
       for (const m of this.meshes) marked ? m.layers.enable(FIGHTERS) : m.layers.disable(FIGHTERS);

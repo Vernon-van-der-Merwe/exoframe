@@ -567,7 +567,7 @@ async function camera() {
   await g.calm();
   for (const s of [1, 2, 3]) await g.put(s, [20, 0, s * 4 - 8]);
   // Where walls leave the camera little room: back to a wall, in a corner, crouched there, in a gap, on the stairs
-  const list = { open: [[0, 0, 7], 1.57], wall: [[-8, 0, -15.9], Math.PI], corner: [[-15.9, 0, -15.9], -2.36], crouched: [[-15.9, 0, -15.9], -2.36, true], beside: [[-15.9, 0, -14], 0], hall: [[-3, 0, 8.4], 0], gap: [[4.7, 0, 2], -1.57, true] };
+  const list = { open: [[0, 0, 7], 1.57], wall: [[-8, 0, -15.9], Math.PI], near: [[-9, 0, -14.6], Math.PI], nearer: [[-9, 0, -15.1], Math.PI], corner: [[-15.9, 0, -15.9], -2.36], crouched: [[-15.9, 0, -15.9], -2.36, true], beside: [[-15.9, 0, -14], 0], hall: [[-3, 0, 8.4], 0], gap: [[4.7, 0, 2], -1.57, true] };
   for (const [name, [at, yaw, low]] of Object.entries(list)) {
     await g.put(0, at, yaw, { low });
     await wait(700);
