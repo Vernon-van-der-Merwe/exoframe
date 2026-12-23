@@ -150,8 +150,8 @@ function dome(b: Build) {
   });
   // Drawers with seeds on the backs of the cabinets, and machines that see to them
   for (const s of [0, PI]) for (const a of M.CABINETS) {
-    strip(b, 'drawers', s ? OTHER : M.TILE, 7.23, 2.12, 4.3, s + a - 0.34, s + a + 0.34, 1);
-    strip(b, 'drawers', s ? OTHER : M.TILE, 6.37, 2.12, 4.3, s + a - 0.34, s + a + 0.34, -1);
+    strip(b, 'drawers', s ? OTHER : M.TILE, 7.23, 2.12, 4.3, s + a - M.CABINET_WIDE + 0.02, s + a + M.CABINET_WIDE - 0.02, 1);
+    strip(b, 'drawers', s ? OTHER : M.TILE, 6.37, 2.12, 4.3, s + a - M.CABINET_WIDE + 0.02, s + a + M.CABINET_WIDE - 0.02, -1);
   }
 }
 

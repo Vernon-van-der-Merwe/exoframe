@@ -61,23 +61,36 @@ const ring = (r0: number, r1: number, y0: number, y1: number, a0: number, a1: nu
 
 // ---- The island: a colonnade under a glass roof in tiers, open at the top
 whole.arc(0, 0, 0, R.island, 0, Y.island, 0, PI * 2, ISLAND);
-/** Every tier of the roof: how far out it reaches and where its deck lies. */
-export const ROOF: [r: number, y: number][] = [[16.2, 8], [13.4, 10.6], [10.4, 13], [7.2, 14.8]];
-export const EYE = 5;
+/**
+ * Every tier of the roof: how far out it reaches and where its deck lies. It is open in the middle, or mechs could neither
+ * see nor reach the fight for the core: under a closed roof they lost it to people on foot.
+ */
+export const ROOF: [r: number, y: number][] = [[16.2, 8], [13.4, 10.6]];
+export const EYE = 10;
 ROOF.forEach(([r, y], i) => {
   const next = ROOF[i + 1];
   whole.arc(0, 0, next ? next[0] - 0.4 : EYE, r, y - 0.4, y, 0, PI * 2, GLASS);
   if (next) whole.arc(0, 0, next[0] - 0.4, next[0], y, next[1] - 0.4, 0, PI * 2, GLASS);
 });
 export const POSTS = 10;
+/** Slim ribs that carry the dome's shape on over the opening, to a ring at the top. */
+const RIBS = 8;
+const crest = (r: number) => 10.4 + 5 * Math.sqrt(1 - (r / 10.6) ** 2);
+for (let i = 0; i < RIBS; i++) for (let k = 0; k < 8; k++) {
+  const a = ((i + 0.5) / RIBS) * PI * 2;
+  const [r0, r1] = [3 + (k * 7.4) / 8, 3 + ((k + 1) * 7.4) / 8];
+  whole.arc(0, 0, r0, r1, crest(r1) - 0.3, crest(r0) + 0.05, a - 0.14 / r1, a + 0.14 / r1, FRAME);
+}
+whole.arc(0, 0, 2.6, 3.1, 14.9, 15.4, 0, PI * 2, FRAME);
 for (let i = 0; i < POSTS; i++) {
   const a = ((i + 0.5) / POSTS) * PI * 2;
   whole.arc(0, 0, 15.1, 16.2, Y.island, 7.6, a - 0.035, a + 0.035, FRAME);
 }
-/** Cabinets of drawers round the core, and garden beds between them and the posts. */
-export const CABINETS = [0.5, 1.75, 2.75];
-for (const a of CABINETS) ring(6.4, 7.2, Y.island, 4.4, a - 0.36, a + 0.36, CABINET);
-export const BEDS = [1.1, 2.3];
+/** Cabinets of drawers round the core, few enough to shoot past, and garden beds between them and the posts. */
+export const CABINETS = [0.8, 2.4];
+export const CABINET_WIDE = 0.26;
+for (const a of CABINETS) ring(6.4, 7.2, Y.island, 4.4, a - CABINET_WIDE, a + CABINET_WIDE, CABINET);
+export const BEDS = [0.35, 1.95];
 for (const a of BEDS) ring(9.6, 12.4, Y.island, 2.5, a - 0.32, a + 0.32, SOIL);
 
 // ---- The moat, its lip and the bridge
@@ -340,10 +353,11 @@ export const millring: MapDef = {
     at(0.3, 31), at(1.25, 36), at(1.44, 31.4), at(2.29, 36), at(2.8, 36),
     at(0.2, 23), at(1.2, 23), at(2.5, 23),
     at(0.55, 42.4, Y.low), at(1.45, 43, Y.low), at(2.2, 42.4, Y.low), at(2.75, 42.4, Y.low), at(1.6, 51.8, Y.low),
-    at(0.3, 55.2, Y.high), at(1.0, 55.4, Y.high), at(1.6, 55.4, Y.high), at(2.4, 55.2, Y.high), at(2.9, 64.8, Y.high),
-    [47, Y.water, 0], at(0.5, 14.8, 8), at(1.1, 17.2, Y.island),
+    at(1.0, 55.4, Y.high), at(2.4, 55.2, Y.high),
+    at(1.1, 17.2, Y.island), at(0.25, 12, Y.island), at(2.75, 13, Y.island),
   ]),
-  perches: both([...TOWERS.map(([a, r, h]) => at(a, r, Y.high + h + 0.5)), [34, Y.water, 0], at(0.9, 8.6, 13), at(2, 14.8, 8), at(0.77, 33, CANOPY.y), at(2.29, 33, CANOPY.y)]),
+  // None on the glass roof: whoever waits there sees nothing of the fight under it
+  perches: both([at(TOWERS[1][0], TOWERS[1][1], Y.high + TOWERS[1][2] + 0.5), [28.5, Y.water, 0], [34, Y.water, 0], at(0.77, 33, CANOPY.y), at(2.29, 33, CANOPY.y)]),
   core: { x: 0, z: 0, half: 4.2, floor: Y.island, top: Y.island + 3.4, spots: [[0, 2, 0], [3, 2, -3], [-3, 2, 3], [3, 2, 1], [-3, 2, -1]] },
   drones: both([at(0.6, 24, 6), at(1.4, 35, 9), at(2.4, 48, 14), at(2.2, 12, 18)]),
   look: {
