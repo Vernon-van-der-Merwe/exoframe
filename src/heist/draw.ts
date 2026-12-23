@@ -1,6 +1,6 @@
 /** What fighters, torches, gadgets and tools look like, and how plain a spy is on this screen. */
 import * as THREE from 'three';
-import { fx, scene } from '../scene.ts';
+import { scene } from '../scene.ts';
 import { S } from '../state.ts';
 import { rayWorld } from '../world.ts';
 import { Figure } from './figures.ts';
@@ -122,12 +122,11 @@ export class Stage {
       } else if (i === eyes) k *= Math.max(0, Math.min(1, (away - 1.1) / 0.9));
       at.copy(f.pos).setY(f.pos.y + 1);
       const light = game.light.near(at);
+      g.held = guard && game.fighters.some((s) => s.how === 'hold' && s.on === i);
       g.show(f, guard ? light : Math.max(light, f.shown * 0.9), k, least, down, dt);
       if (guard) {
         const on = f.torch && !down && r.phase !== 'end';
         this.beams[beam++]?.show(f, on, i === eyes && first);
-        // The power cell on their back, for spies to find
-        if (spyEyes && !down) fx.weakSpot(g.avatar, 'bastion', dt);
       }
     });
 
