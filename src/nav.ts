@@ -263,8 +263,11 @@ function grid(size: Size, flies: boolean) {
     const cz = Math.round(p.z);
     let best = -1;
     let bestD = Infinity;
+    let found = false;
     // Keep looking further out while all there is lies overhead, such as the roof of the tunnel someone is in
-    for (let r = 0; r <= (goal ? 12 : 4) && bestD >= 20; r++) {
+    for (let r = 0; r <= (goal ? 12 : 4) && !found; r++) {
+      // Someone hugging a wall over a cellar stands a metre from the next spot on their own floor: look there as well
+      found = bestD < 20;
       for (let x = cx - r; x <= cx + r; x++) {
         for (let z = cz - r; z <= cz + r; z++) {
           if (!inside(x, z) || Math.max(Math.abs(x - cx), Math.abs(z - cz)) !== r) continue;
@@ -280,6 +283,7 @@ function grid(size: Size, flies: boolean) {
           }
         }
       }
+      if (bestD < 20 && p.y - ny[best] <= STEP) break;
     }
     return best;
   }

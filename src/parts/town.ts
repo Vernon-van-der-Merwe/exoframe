@@ -14,6 +14,9 @@ export const archLine = (w: number, spring: number, n = 8, rise = w / 2): [numbe
 
 /** A window: frame, glass and what stands behind it are painted on one sheet. */
 export function window_(b: Build, x: number, y: number, z: number, w: number, h: number, shut: number, light: number, box = true) {
+  b.flat(() => frame(b, x, y, z, w, h, shut, light, box));
+}
+function frame(b: Build, x: number, y: number, z: number, w: number, h: number, shut: number, light: number, box: boolean) {
   b.box('pane', light, x, y - 0.06, z, w + 0.14, h + 0.12, 0.12, 0, 0, 'f');
   b.box('wood', 0x9c6f43, x, y - 0.14, z + 0.08, w + 0.3, 0.09, 0.24, 0, 0, 'ft');
   if (shut) for (const s of [-1, 1]) b.box('wood', shut, x + s * (w / 2 + 0.34), y - 0.04, z + 0.05, 0.48, h + 0.08, 0.07, 0, 0, s > 0 ? 'fr' : 'fl');
@@ -370,7 +373,7 @@ export function stake(b: Build, x: number, y: number, z: number, turn = 0) {
 /** Pipes and cables along a wall, held by clips: where they go is meant to be seen. */
 export function lines(b: Build, from: P, to: P, out: P, colors = [0xc07c48, 0x3f8f8a, 0x2d3238]) {
   const A = V(...from), B = V(...to), O = V(...out);
-  colors.forEach((c, i) => { const d = V(0, -i * 0.2).addScaledVector(O, 0.14); b.tube(i ? 'metal' : 'copper', c, [A.clone().add(d), B.clone().add(d)], i ? 0.05 : 0.08); });
+  b.flat(() => colors.forEach((c, i) => { const d = V(0, -i * 0.2).addScaledVector(O, 0.14); b.tube(i ? 'metal' : 'copper', c, [A.clone().add(d), B.clone().add(d)], i ? 0.05 : 0.08); }));
   const n = Math.max(1, Math.round(A.distanceTo(B) / 3));
   b.small(() => { for (let i = 0; i <= n; i++) { const p = A.clone().lerp(B, i / n); b.box('metal', 0x5d666e, p.x + O.x * 0.12, p.y - 0.52, p.z + O.z * 0.12, Math.abs(O.x) > 0.5 ? 0.2 : 0.1, 0.68, Math.abs(O.x) > 0.5 ? 0.1 : 0.2); } });
 }
@@ -379,11 +382,14 @@ export function sail(b: Build, corners: [P, P, P, P], hex: number, sag = 0.8) {
   const [a, c, d, e] = corners.map((q) => V(...q));
   b.grid('cloth', hex, 6, 6, (u, v) => a.clone().lerp(c, u).lerp(e.clone().lerp(d, u), v).add(V(0, -sag * 4 * (u * (1 - u) + v * (1 - v)) * 0.5)), (u, v) => [u * a.distanceTo(c), v * a.distanceTo(e)]);
 }
+/** Part of an upright side: from and to along it, and its foot and top. */
+export type Piece = [from: number, to: number, low: number, high: number];
 /**
  * Rock in flat beds. It fills its box to within five centimetres everywhere, so what one sees is what stops one.
- * `hidden` says which places are inside something else, and need no drawing.
+ * `hidden` says which places are inside something else, and need no drawing; `open` cuts a piece of a side (0 along x, 1 along z)
+ * down to what is not covered.
  */
-export function layers(b: Build, x0: number, x1: number, z0: number, z1: number, y0: number, y1: number, hex = 0xcbbfa6, top: Kind | null = 'turf', topColor = 0x7f9c4a, hidden?: (x: number, y: number, z: number) => boolean) {
+export function layers(b: Build, x0: number, x1: number, z0: number, z1: number, y0: number, y1: number, hex = 0xcbbfa6, top: Kind | null = 'turf', topColor = 0x7f9c4a, hidden?: (x: number, y: number, z: number) => boolean, open?: (axis: number, s: number, piece: Piece) => Piece[]) {
   const shade = () => tinted(hex, b.r(0.8, 1.14)), sides = [[0, 1, x0, x1, z1], [0, -1, x0, x1, z0], [1, 1, z0, z1, x1], [1, -1, z0, z1, x0]];
   for (const [axis, s, a0, a1, face] of sides) {
     const spot = (a: number, y: number, out: number): P => (axis ? [face + s * out, y, a] : [a, y, face + s * out]);
@@ -393,8 +399,7 @@ export function layers(b: Build, x0: number, x1: number, z0: number, z1: number,
     const nu = Math.max(1, Math.round((a1 - a0) / 8)), nv = Math.max(1, Math.round((y1 - y0) / 6));
     for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
       const [a, e, y, Y] = [a0 + ((a1 - a0) * i) / nu, a0 + ((a1 - a0) * (i + 1)) / nu, y0 + ((y1 - y0) * j) / nv, y0 + ((y1 - y0) * (j + 1)) / nv];
-      if ([[0.03, 0.03], [0.97, 0.03], [0.5, 0.5], [0.03, 0.97], [0.97, 0.97]].every(([p, q]) => gone(a + (e - a) * p, y + (Y - y) * q))) continue;
-      sheet(a, e, y, Y, -0.05, hex);
+      for (const [l, r, low, high] of open ? open(axis, s, [a, e, y, Y]) : [[a, e, y, Y]]) sheet(l, r, low, high, -0.05, hex);
     }
     // Blocks that stand out from it by a hand's thickness
     for (let y = y0; y < y1 - 0.6; ) {
@@ -402,9 +407,9 @@ export function layers(b: Build, x0: number, x1: number, z0: number, z1: number,
       for (let a = a0; a < a1 - 0.6; ) {
         const w = Math.min(a1 - a, b.r(1.6, 5)), e = a + w > a1 - 0.6 ? a1 : a + w, c = shade(), keep = b.rnd() < 0.42;
         if (keep && !gone(a + 0.1, (y + Y) / 2) && !gone(e - 0.1, (y + Y) / 2)) {
-          sheet(a, e, y, Y, 0.01, c);
-          for (const [p, k] of [[a, -1], [e, 1]]) { const q = [spot(p, y, -0.05), spot(p, y, 0.01), spot(p, Y, 0.01), spot(p, Y, -0.05)] as [P, P, P, P]; if (k * (axis ? -s : s) > 0) q.reverse(); b.quad('layers', c, ...q, [0, 0, 0.06, 1]); }
-          b.quad('layers', c, ...([spot(a, Y, 0.01), spot(e, Y, 0.01), spot(e, Y, -0.05), spot(a, Y, -0.05)] as [P, P, P, P]), [0, 0, 1, 0.06]);
+          // Its thin sides only show at the corners of the rock
+          b.flat(() => sheet(a, e, y, Y, 0.01, c));
+          for (const [p, k] of [[a, -1], [e, 1]]) if (p === a0 || p === a1) { const q = [spot(p, y, -0.05), spot(p, y, 0.01), spot(p, Y, 0.01), spot(p, Y, -0.05)] as [P, P, P, P]; if (k * (axis ? -s : s) > 0) q.reverse(); b.quad('layers', c, ...q, [0, 0, 0.06, 1]); }
         }
         a = e;
       }

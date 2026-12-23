@@ -68,6 +68,7 @@ export class Build {
   /** leave out what is only there to be looked at up close. What someone could hide behind never goes in `small` */
   sparse = false;
   private tiny = false;
+  private slim = false;
   private at = new THREE.Matrix4();
 
   /** Everything built inside `f` is moved to x, y, z and turned by `turn` around the upright. */
@@ -90,6 +91,13 @@ export class Build {
     f();
     this.tiny = was;
   }
+  /** Flat things on walls: drawn everywhere, but without a shadow of their own, which nobody would see and which costs as much again. */
+  flat(f: () => void) {
+    const was = this.slim;
+    this.slim = true;
+    f();
+    this.slim = was;
+  }
   point(p: P) { return V(...p); }
   pick<T>(list: readonly T[]) { return list[Math.floor(this.rnd() * list.length)]; }
   r(a: number, b: number) { return a + this.rnd() * (b - a); }
@@ -108,7 +116,7 @@ export class Build {
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) p.push(f(i / nu, j / nv).applyMatrix4(this.at));
     const w = nu + 1;
     const du = V(), dv = V(), n = V();
-    const part: Part = kind === 'glass' || kind === 'fall' ? 'clear' : this.tiny ? 'small' : 'solid';
+    const part: Part = kind === 'glass' || kind === 'fall' ? 'clear' : this.tiny || this.slim ? 'small' : 'solid';
     const layer = this.layer(kind);
     for (const turn of this.twin ? [1, -1] : [1]) {
       const c = turn < 0 ? this.paint[hex] ?? hex : hex;
@@ -275,7 +283,7 @@ export class Build {
   crown(x: number, y: number, z: number, rx: number, ry: number, colors: readonly number[], leaf = 0.42, _thick = 5, bottom = -0.82) {
     const seed = this.rnd() * 9, big = rx > 0.7;
     const lump = (d: THREE.Vector3) => 1 + 0.13 * Math.sin(d.x * 5 + seed) * Math.cos(d.z * 6 - seed) + 0.09 * Math.sin(d.y * 7 + seed * 3);
-    const [nu, nv] = big ? [10, 6] : [6, 4];
+    const [nu, nv] = big ? [9, 5] : [6, 4];
     this.grid('bush', this.pick(colors), nu, nv, (u, v) => {
       const a = -u * TAU, h = -Math.cos(v * Math.PI), s = Math.sin(v * Math.PI), d = V(Math.cos(a) * s, Math.max(h, bottom), Math.sin(a) * s), k = lump(d) * 0.93;
       return V(x + d.x * rx * k, y + d.y * ry * k, z + d.z * rx * k);
@@ -310,7 +318,8 @@ export class Build {
   }
   /** A fruit, or anything else small and round. */
   ball(hex: number, x: number, y: number, z: number, r: number) {
-    this.lathe('plaster', hex, x, z, [[0, y - r], [r * 0.87, y - r * 0.5], [r * 0.87, y + r * 0.5], [0, y + r]], 5);
+    // Two rings of five sides, lit as if it were round
+    this.grid('plaster', hex, 5, 2, (u, v) => { const a = -u * TAU, s = [0.05, 1, 0.05][Math.round(v * 2)] * r; return V(x + Math.cos(a) * s, y + (v * 2 - 1) * r * 0.95, z + Math.sin(a) * s); }, (u, v) => [u, v], true);
   }
 
   /** Tall and narrow, like a flame. */

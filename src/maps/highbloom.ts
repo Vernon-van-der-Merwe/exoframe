@@ -227,8 +227,7 @@ let count = 0;
 function home(x0: number, x1: number, z0: number, z1: number, y: number, o: { open?: boolean; levels?: number; top?: 'solar' | 'meadow' | 'plain'; back?: boolean } = {}) {
   const { open = false, levels = 2, top = 'plain', back = false } = o, i = count++;
   const [cx, cz, w, d] = [(x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0], h = levels * 2.9 + 0.6, rise = d * 0.34;
-  // Over a cellar the walls are thicker, and lie so that a bot beside one always has a spot of its own on their one metre grid.
-  // Without that it takes the cellar below for the nearest place to stand
+  // Over a cellar the walls are thicker, and leave room on the bots' one metre grid right beside them
   const t = y ? 0.7 : 0.4;
   if (open) {
     p.room(x0, x1, z0, z1, y, y + 3.2, { s: [[cx + w * 0.22, 1.8, 2.8], [cx - w * 0.24, 1.6, 1.5, 1]], n: [[cx - w * 0.22, 1.8, 2.8], [cx + w * 0.24, 1.6, 1.5, 1]], e: [[cz, 1.6, 1.5, 1]], w: [[cz, 1.6, 1.5, 1]] }, PLASTER, 0, t);
@@ -273,8 +272,10 @@ home(56.4, 64.4, 54.6, 61, 0, { open: true, levels: 1 });
 
 // ---- Wind catchers: taller than the roofs, for whoever flies
 
+/** Something round, as two boxes across each other. */
+const round = (x: number, z: number, r: number, y: number, h: number) => { p.add(x, z, r * 1.84, r * 1.16, y, h, NONE); p.add(x, z, r * 1.16, r * 1.84, y, h, NONE); };
 const tower = (x: number, y: number, z: number, tall: number, r: number) => {
-  p.add(x, z, r * 1.8, r * 1.8, y, tall * 0.98, NONE);
+  for (const [from, to, wide] of [[0, 0.3, 1.14], [0.3, 0.72, 0.93], [0.72, 0.98, 1.2]]) round(x, z, r * wide, y + tall * from, tall * (to - from));
   extra.push((b) => catcher(b, x, y, z, tall, r, 0xe6c49c));
 };
 tower(38.6, MID, -9.4, 14, 1.7);
@@ -293,7 +294,8 @@ for (const x of [-25.8, -0.2]) { p.block(x - 0.2, x + 0.2, 51.4, 60.6, 2.8, 3.6,
 p.block(-23, -14.6, 55, 57.4, 0, 0.5, SOIL);
 p.block(-11.4, -3, 55, 57.4, 0, 0.5, SOIL);
 p.block(-13.6, -12.4, 54, 58.4, 0, 2.6, DRAWER);
-extra.push((b) => { for (const x of [-18.8, -7.2]) b.rows(x, 0.48, 56.2, 8, 2.1, CROPS, 0.62); b.arm(-20, 0, 53.2, 0.4, 0xf2ede0, 0x3d6590, 0.62); });
+extra.push((b) => { for (const x of [-18.8, -7.2]) b.rows(x, 0.48, 56.2, 8, 2.1, CROPS, 0.62); b.arm(-3, 0, 59, Math.PI, 0xf2ede0, 0x3d6590, 0.62); });
+p.block(-3.8, -2.2, 58.4, 59.6, 0, 1.2, NONE);
 // Two long walls each, close enough to kick from one to the other
 const board = (x0: number, x1: number, z0: number, z1: number) => p.block(x0, x1, z0, z1, 0, 6.5, EARTH);
 board(-14, 0, 41.6, 42.4);
@@ -318,7 +320,7 @@ const crates = (x: number, y: number, z: number) => { p.add(x, z, 1.4, 2.4, y, 1
 crates(10, SHELF, 23); crates(16, 0, 44); crates(46, LOW, -8); crates(-10, 0, 46.6); crates(60, 0, 34); crates(33, MID, -8);
 const market = (x: number, y: number, z: number, hex: number) => { p.block(x - 1.5, x + 1.5, z + 0.1, z + 1.1, y, y + 0.95, NONE); extra.push((b) => stall(b, x, y, z, 0, hex, 3)); };
 market(38, MID, -4.6, 0xe88a62); market(66, LOW, -5.4, 0x3d6590);
-const water = (x: number, y: number, z: number) => { p.add(x, z, 2.6, 2.6, y, 4.6, NONE); extra.push((b) => { tank(b, x, y, z, 1.35, 3, 1.2); b.box('metal', 0x4b545c, x, y, z, 2, 1.3, 2, 0, 0, 'fblr'); }); };
+const water = (x: number, y: number, z: number) => { round(x, z, 1.35, y, 4.6); extra.push((b) => { tank(b, x, y, z, 1.35, 3, 1.2); b.lathe('metal', 0x4b545c, x, z, [[1.35, y], [1.35, y + 1.25]], 14); }); };
 water(-30, 0, 34.4); water(44.6, 0, 27); water(-67, 0, 66); water(-37, STEP, 34); water(68, 0, 60);
 const power = (x: number, y: number, z: number, turn = 0) => { p.add(x, z, turn ? 1 : 3, turn ? 3 : 1, y, 1.6, NONE); extra.push((b) => cells(b, x, y, z, turn ? Math.PI / 2 : 0)); };
 power(15.4, 0, 33); power(47.6, 0, 14.4); power(20, MID, 12.6); power(70.4, LOW, -4, 1); power(-60, 0, 33);
@@ -379,7 +381,7 @@ function nets(b: Build) {
     b.rod('wood', 0x9c6f43, a, [a[0], a[1] + 4.4, a[2]], 0.12, 6);
     if (i % 3 === 1) b.grid('cloth', i % 2 ? 0xe88a62 : 0x3d6590, 5, 3, (u, v) => A.clone().lerp(C, 0.04 + u * 0.92).add(V(0, 0.3 + v * 3.6)).addScaledVector(out, 0.5 * Math.sin(u * 3.14) * Math.sin(v * 3.1)), (u, v) => [u * w, v * 3.6]);
     else {
-      for (const h of [0.6, 1.7, 2.8, 3.9]) b.rod('metal', 0xe8e0cc, [a[0], a[1] + h, a[2]], [c[0], c[1] + h, c[2]], 0.035, 4);
+      b.flat(() => { for (const h of [0.6, 1.7, 2.8, 3.9]) b.rod('metal', 0xe8e0cc, [a[0], a[1] + h, a[2]], [c[0], c[1] + h, c[2]], 0.035, 4); });
       b.small(() => { for (let k = 1; k < 6; k++) { const q = A.clone().lerp(C, k / 6); b.rod('metal', 0xe8e0cc, [q.x, q.y + 0.6, q.z], [q.x, q.y + 3.9, q.z], 0.025, 4); } });
     }
   };
