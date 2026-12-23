@@ -54,8 +54,14 @@ export interface Kit {
   scan: number;
   trap: number;
   smash: number;
+  /** what is left of a gadget just used here, until the host has counted it too */
+  left: Partial<Record<Gadget, { n: number; t: number }>>;
 }
-const newKit = (): Kit => ({ mag: GUN.mag, wait: 0, reload: 0, scan: 4, trap: 0, smash: 0 });
+const newKit = (): Kit => ({ mag: GUN.mag, wait: 0, reload: 0, scan: 4, trap: 0, smash: 0, left: {} });
+/** How long the host's word on a gadget may take. */
+const WORD = 3;
+/** How far a spy and a guard may be apart here when another screen says that one took hold of the other: both arrive late. */
+const LATE = 5;
 
 const v3 = (p: ArrayLike<number>) => new THREE.Vector3(p[0], p[1], p[2]);
 const arr = (p: THREE.Vector3): P3 => [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)];
@@ -93,7 +99,7 @@ export class Game {
   send?: (act: Act) => void;
 
   private gaits = [0, 1, 2, 3].map(newGait);
-  private was = { n: 0, phase: '', vaults: [0, 0, 0], told: [false, false, false], dark: 0, trips: 0, hp: [0, 0, 0, 0], out: [false, false, false, false], down: [false, false, false, false], grab: -1 };
+  private was = { n: 0, corner: 0, phase: '', vaults: [0, 0, 0], told: [false, false, false], dark: 0, trips: 0, hp: [0, 0, 0, 0], out: [false, false, false, false], down: [false, false, false, false], grab: -1 };
   private nextTrap = 1;
 
   spy = (seat: number) => sideOfSeat(this.round, seat) === 'spy';
@@ -106,7 +112,9 @@ export class Game {
     const old = this.fighters[seat];
     const m = newMover(seat);
     m.f.pos.copy(old.pos);
-    Object.assign(m.f, { yaw: old.yaw, look: old.look, pitch: old.pitch, low: old.low, how: old.how === 'over' || old.how === 'hold' ? 'foot' : old.how, on: old.on, torch: old.torch });
+    Object.assign(m.f, { yaw: old.yaw, look: old.look, pitch: old.pitch, low: old.low, how: old.how, on: old.on, torch: old.torch });
+    // Halfway into a locker or over a wall: on their feet at the closest place with room for them
+    if (old.how === 'over' || old.how === 'hold') letGo(m);
     this.movers[seat] = m;
     this.fighters[seat] = m.f;
   }
@@ -196,8 +204,12 @@ export class Game {
   }
 
   private spend(seat: number, what: Gadget) {
-    if (this.round.phase !== 'play' || !this.active(seat) || this.kits[seat].wait > 0 || !this.round.seats[seat].gear[what]) return false;
-    this.kits[seat].wait = 0.6;
+    const kit = this.kits[seat];
+    const last = kit.left[what];
+    const n = Math.min(this.round.seats[seat].gear[what], last && this.time - last.t < WORD ? last.n : Infinity);
+    if (this.round.phase !== 'play' || !this.active(seat) || kit.wait > 0 || n <= 0) return false;
+    kit.wait = 0.6;
+    kit.left[what] = { n: n - 1, t: this.time };
     return true;
   }
   /** What a dart from here would put out: the lamp or alarm closest to where it points. */
@@ -254,14 +266,14 @@ export class Game {
         this.noise('dart', v3(act.a), LOUD.dart, s);
         if (act.lamp >= 0) this.noise('glass', v3(act.b), LOUD.glass);
         if (host) {
-          seat.gear.dart--;
+          seat.gear.dart = Math.max(0, seat.gear.dart - 1);
           if (act.lamp >= 0 && !r.dark.includes(act.lamp)) r.dark.push(act.lamp);
           r.traps = r.traps.filter((t) => t.id !== act.trap);
         }
         break;
       case 'throw':
         this.thrown.push({ what: act.what, by: s, p: v3(act.a), v: v3(act.v), t: 0, rests: false, beeps: 0 });
-        if (host) seat.gear[act.what]--;
+        if (host) seat.gear[act.what] = Math.max(0, seat.gear[act.what] - 1);
         break;
       case 'trap':
         this.noise('trap', v3(act.a), 6, s);
@@ -301,8 +313,8 @@ export class Game {
       }
       case 'grab':
         this.noise('takedown', this.fighters[act.on].pos, LOUD.takedown * 0.6, s);
-        // What the spy saw a moment ago counts, with a little to spare for the way here
-        if (host && !r.grab && this.active(s) && this.active(act.on) && canGrab(this.fighters[s], this.fighters[act.on], 1.6)) r.grab = { by: s, on: act.on, t: 0, hp: seat.hp };
+        // What the spy saw counts, as with shots. From another screen both of them are here a little late
+        if (host && !r.grab && this.active(s) && this.active(act.on) && (this.movers[s] ? canGrab(this.fighters[s], this.fighters[act.on], 1.6) : this.fighters[s].pos.distanceTo(this.fighters[act.on].pos) < LATE)) r.grab = { by: s, on: act.on, t: 0, hp: seat.hp };
         break;
       case 'locker':
         this.noise('locker', v3(act.a), LOUD.locker, s);
@@ -469,7 +481,7 @@ export class Game {
   private notice(dt: number) {
     const { round: r, was } = this;
     const tell = (k: News, n = 0) => this.onNews?.(k, n);
-    if (was.n !== r.n || (was.phase !== 'ready' && r.phase === 'ready')) this.begin();
+    if (was.n !== r.n || was.corner !== r.corner || (was.phase !== 'ready' && r.phase === 'ready')) this.begin();
     this.light.out = r.dark.length === was.dark ? this.light.out : new Set(r.dark);
     if (r.dark.length > was.dark) for (const l of r.dark.slice(was.dark)) tell('lamp', l);
     was.dark = r.dark.length;
@@ -529,7 +541,7 @@ export class Game {
   /** Everybody to their places. */
   private begin() {
     const { round: r, was } = this;
-    Object.assign(was, { n: r.n, phase: r.phase === 'ready' ? 'ready' : was.phase, vaults: [...r.vaults], told: [false, false, false], dark: 0, trips: r.trips.n, hp: r.seats.map((s) => s.hp), out: r.seats.map((s) => s.out), down: r.seats.map((s) => s.back !== null), grab: -1 });
+    Object.assign(was, { n: r.n, corner: r.corner, phase: r.phase === 'ready' ? 'ready' : was.phase, vaults: [...r.vaults], told: [false, false, false], dark: 0, trips: r.trips.n, hp: r.seats.map((s) => s.hp), out: r.seats.map((s) => s.out), down: r.seats.map((s) => s.back !== null), grab: -1 });
     this.light.out = new Set();
     this.clouds = [];
     this.thrown = [];

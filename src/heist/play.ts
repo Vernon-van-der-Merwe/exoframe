@@ -50,6 +50,17 @@ export function take(next: number) {
   game.own(seat, true);
   me.yaw = game.fighters[seat].look;
   me.pitch = 0;
+  Object.assign(my, { low: game.fighters[seat].low, gadget: 'dart' });
+  if (S.online && me.deployed) begun();
+}
+
+/** Tells the player their side, when a round begins for them. */
+export function begun() {
+  const { round: r } = game;
+  if (r.phase === 'end') return;
+  const spy = game.spy(seat);
+  const under = r.phase === 'play' ? 'The round is under way. ' : '';
+  hud.big(spy ? 'You are a spy' : 'You are a guard', under + (spy ? 'Open two vaults, then get out. Stay in the dark' : 'Guard the seeds. Look, listen, and watch your back'), '', ROUND.ready);
 }
 
 /** Whose eyes this screen looks through: the player's own, or their partner's while they are out. */
@@ -96,7 +107,7 @@ function onNews(k: News, n: number) {
   if (!['round', 'lamp', 'hurt', 'grabbed', 'freed', 'back'].includes(k)) chime(k);
   switch (k) {
     case 'round':
-      hud.big(spy ? 'You are a spy' : 'You are a guard', spy ? 'Open two vaults, then get out. Stay in the dark' : 'Guard the seeds. Look, listen, and watch your back', '', ROUND.ready);
+      if (seat >= 0) begun();
       break;
     case 'go':
       hud.big('Go', '', '', 1);
@@ -159,7 +170,13 @@ export function show(act: Parameters<Game['apply']>[0]) {
       my.kick = 1;
       if (act.hit >= 0) hud.hit(), chime('hit');
     }
-  } else fx.shot(new THREE.Vector3(...act.a).setY(act.a[1] - 0.2), [b], 0x5fe3c4);
+  } else {
+    // Guards see where it hits. Where it came from only if they see the spy who shot it
+    const from = new THREE.Vector3(...act.a).setY(act.a[1] - 0.2);
+    const who = eyes();
+    if (!game.spy(who) && sees(game.fighters[who], f, game.clouds) < 0.1) from.sub(b).setLength(0.8).add(b);
+    fx.shot(from, [b], 0x5fe3c4);
+  }
 }
 
 // ---- keys
@@ -373,7 +390,8 @@ function draw() {
   hud.update(game, who, seat < 0 ? who : seat, camera, 1 / 60, {
     prompt: seat >= 0 ? prompt() : '', gadget: my.gadget, aim: input.altHeld || my.gadget !== 'dart' || true, aimed: aim.lamp >= 0 || aim.trap >= 0, seen: my.seenT > 0, zoom: my.zoom > 0.5,
   });
-  if (seat >= 0 && !S.locked) return;
+  const note = room.note();
+  if (note) hud.say(note, 0.5);
 }
 
 const self: Mode = {
