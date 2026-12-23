@@ -20,9 +20,9 @@ const sphere = () => new THREE.Vector3().randomDirection();
 const hot = (color: number | THREE.Color, power: number) => new THREE.Color(color).multiplyScalar(power);
 
 /** Smoke, dust thrown up from the floor, and what a blast leaves of it. */
-const SMOKE = new THREE.Color(0.44, 0.37, 0.6);
-const DUST = new THREE.Color(0.6, 0.57, 0.74);
-const RUBBLE = new THREE.Color(0x3b3a56);
+const SMOKE = new THREE.Color(0.36, 0.33, 0.33);
+const DUST = new THREE.Color(0.52, 0.47, 0.42);
+const RUBBLE = new THREE.Color(0x4a453f);
 
 interface Light {
   light: THREE.PointLight;
@@ -799,7 +799,7 @@ export class Fx {
     const l = this.lights.reduce((a, b) => (b.power * (1 - b.age / b.life) < a.power * (1 - a.age / a.life) ? b : a));
     l.light.position.copy(p);
     l.light.color.copy(color);
-    Object.assign(l, { age: 0, power, life });
+    Object.assign(l, { age: 0, power: power * 0.6, life });
   }
 
   /** Shakes the camera, less the further away it is. */
@@ -985,7 +985,7 @@ function makeBeam() {
           float a = pow(edge, 10.) * .3 + smoothstep(.62, .3, edge) * smoothstep(.0, .2, edge) * .85 + .1 * edge;
           a *= (1. - k) * (1. - k) * pow(1. - h, .6) * smoothstep(2., 11., length(e));
           a = floor(a * 6. + .5) / 6.;
-          gl_FragColor = vec4(color * a * 2.2, 1.);
+          gl_FragColor = vec4(color * a * 1.3, 1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,

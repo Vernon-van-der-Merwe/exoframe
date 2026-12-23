@@ -326,7 +326,33 @@ export const kiln: MapDef = {
     [0, 19, 40],
     [34, 16, -44],
   ]),
-  look: { sky: 0x1a0f16, floor: 0x3a2d2b, grid: [0x8a5236, 0x3d2a28], core: 0x4dffd2, clad: { [BRICK]: 'brick', [CLAY]: 'brick', [STEEL]: 'ribs', [PLASTER]: 'wall', [PAINT[PLASTER]]: 'wall' } },
+  look: {
+    sky: 0x1a0f16,
+    floor: 0x7d6a60,
+    grid: [0x8a5236, 0x3d2a28],
+    core: 0x4dffd2,
+    clad: { [BRICK]: 'brick', [CLAY]: 'brick', [STEEL]: 'ribs', [PLASTER]: 'wall', [PAINT[PLASTER]]: 'wall' },
+    // Sea green paint to the east and south, ochre to the west and north, on the same bricks and rust
+    coats: [
+      {
+        [BRICK]: [[0xb07050, 0x47807a], [0xa0705a, 0xc9b490]],
+        [CLAY]: [[0xa9794f, 0x47807a], [0x94705a, 0x5a7f78]],
+        [STEEL]: [[0x8c7f74, 0x47807a], [0x96735a, 0xc08a4a]],
+        [PLASTER]: [[0x5c8a84, 0xd8cba8], [0x6c9084, 0x9a5a44]],
+      },
+      {
+        [BRICK]: [[0xb07050, 0xc08a3a], [0xa0705a, 0xc9b490]],
+        [CLAY]: [[0xa9794f, 0xb98438], [0x94705a, 0xa87838]],
+        [STEEL]: [[0x8c7f74, 0xb98438], [0x96735a, 0xc08a4a]],
+        [PAINT[PLASTER]]: [[0xb08a44, 0xe0cfa4], [0xb09262, 0x9a5a44]],
+      },
+    ],
+    bounds: [[0x8c6a5c, 0x47807a, 'brick'], [0x8c6a5c, 0xa87838, 'brick']],
+    wet: 0.3,
+    air: { top: 0x221c3c, haze: 0x7a4a58, warm: 0xff5a24, fog: 0x6a3c48, power: [1, 0.9, 0.9, 0.9] },
+    town: { color: 0x4a2a38, lit: 0.45 },
+    light: { sun: 0xffc48a, up: 0xd8c4cc, down: 0x9a7a68, fill: 0xc8b4d0, around: 3, exposure: 1.34 },
+  },
   decorate(group) {
     const lamps = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), LAMPS.length * 2);
     const at = new THREE.Matrix4();

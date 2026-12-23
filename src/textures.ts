@@ -542,11 +542,7 @@ function concrete(paint: Pen, height: Pen, rough: Pen, size: number) {
     const tone = 194 + rnd() * 14;
     box(paint, x, y, w, h, tone);
     box(height, x, y, w, h, 146 + rnd() * 8);
-    // Boards it was cast in
-    for (let k = 0; k < 8; k++) {
-      box(paint, x, y + (k * h) / 8, w, h / 8, tone + (rnd() - 0.5) * 16);
-      box(height, x, y + (k * h) / 8, w, 0.012, 128);
-    }
+
     // The joint round every casting
     for (const [p, v, t] of [[height, 60, 0.03], [paint, 52, 0.022]] as const) {
       box(p, x, y, w, t, v);

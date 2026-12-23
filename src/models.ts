@@ -16,8 +16,8 @@ const flip = (s: number, pts: [number, number][]): [number, number][] => pts.map
 /** On foot. The same person rides inside every suit. */
 function marine(tint: number): Body {
   const b = new Body(SELF, { stride: 0.95, lift: 0.2, stance: 0.12, crouch: 0.04, prowl: 0.03, hunch: 0.12, bob: 0.028, rock: 0.018, thud: 0.012, lean: 1, swagger: 0.16, heft: 0.07, drift: 0, prone: 0.3 });
-  const cloth = 0x66758a;
-  const plateCol = 0x3d4857;
+  const cloth = 0x9a9f9f;
+  const plateCol = 0x566474;
   const strap = 0x262c36;
   b.joint('handR', 'foreR', [0.21, 0.88, 0]);
   b.joint('handL', 'foreL', [-0.21, 0.88, 0]);
@@ -33,7 +33,7 @@ function marine(tint: number): Body {
   b.pair('shin*', () => soft(tube(0.055, 0.075, 0.36, 10)), cloth, [0.11, 0.32, 0.01]);
   b.pair('shin*', () => block(0.12, 0.14, 0.07, { top: [0.8, 0.7], bevel: 0.022 }), plateCol, [0.11, 0.5, -0.055]);
   b.pair('shin*', () => block(0.07, 0.02, 0.02, { bevel: 0.006 }), tint, [0.11, 0.545, -0.088]);
-  b.pair('shin*', () => block(0.09, 0.22, 0.03, { top: [1.15, 1], bevel: 0.012 }), plateCol, [0.11, 0.3, -0.062], [0.04, 0, 0]);
+  b.pair('shin*', () => block(0.09, 0.22, 0.03, { top: [1.15, 1], bevel: 0.012 }), tint, [0.11, 0.3, -0.062], [0.04, 0, 0]);
   b.pair('shin*', () => tube(0.07, 0.074, 0.17, 10), strap, [0.11, 0.17, 0.01]);
   for (const y of [0.13, 0.19]) b.pair('shin*', () => tube(0.077, 0.077, 0.022, 10), DARK, [0.11, y, 0.01]);
   b.pair('foot*', () => block(0.112, 0.1, 0.27, { top: [0.82, 0.66], shift: [0, 0.03], bevel: 0.026 }), strap, [0.11, 0.057, -0.035]);
@@ -47,7 +47,7 @@ function marine(tint: number): Body {
   b.add('chest', soft(block(0.31, 0.4, 0.2, { top: [1.18, 1.1] })), cloth, [0, 1.27, 0]);
   b.add('chest', tube(0.085, 0.07, 0.08, 12), strap, [0, 1.49, 0]);
   b.add('chest', block(0.33, 0.24, 0.1, { top: [0.86, 0.8], bevel: 0.035 }), plateCol, [0, 1.345, -0.13]);
-  b.add('chest', block(0.29, 0.1, 0.08, { top: [1.1, 1], bevel: 0.025 }), plateCol, [0, 1.185, -0.125]);
+  b.add('chest', block(0.29, 0.1, 0.08, { top: [1.1, 1], bevel: 0.025 }), tint, [0, 1.185, -0.125]);
   b.pair('chest', () => block(0.05, 0.035, 0.24, { bevel: 0.012 }), strap, [0.115, 1.485, 0], [0, 0, -0.12]);
   b.add('chest', block(0.1, 0.055, 0.03, { bevel: 0.01, marks: { front: ['bars', 0.055] } }), tint, [0.085, 1.4, -0.177], [0.08, 0, 0]);
   b.add('chest', block(0.055, 0.12, 0.045, { bevel: 0.012 }), DARK, [-0.1, 1.375, -0.185], [0.08, 0, 0]);
@@ -58,7 +58,7 @@ function marine(tint: number): Body {
     b.add('chest', block(0.088, 0.035, 0.056, { bevel: 0.008 }), plateCol, [x, 1.218, -0.184]);
   }
   // Jump kit: two small jets low on the back, for the second jump and for slides
-  b.add('chest', block(0.31, 0.32, 0.08, { bevel: 0.03 }), plateCol, [0, 1.31, 0.13]);
+  b.add('chest', block(0.31, 0.32, 0.08, { bevel: 0.03 }), tint, [0, 1.31, 0.13]);
   b.add('chest', block(0.2, 0.22, 0.1, { top: [0.8, 0.8], bevel: 0.026, marks: { back: ['arrow', 0.09, 0, -0.03] } }), strap, [0, 1.27, 0.2]);
   b.pair('chest', () => tube(0.05, 0.04, 0.17, 8), STEEL, [0.12, 1.13, 0.2], [-0.35, 0, 0]);
   b.pair('chest', () => tube(0.056, 0.053, 0.035, 10), DARK, [0.12, 1.075, 0.22], [-0.35, 0, 0]);
@@ -69,7 +69,7 @@ function marine(tint: number): Body {
   b.pair('arm*', () => block(0.12, 0.035, 0.155, { bevel: 0.012 }), plateCol, [0.232, 1.325, 0], [0, 0, 0.12]);
   b.pair('arm*', () => ball(0.05, 1), strap, [0.21, 1.15, 0.006]);
   b.pair('fore*', () => soft(tube(0.036, 0.046, 0.25, 10)), cloth, [0.21, 1.02, 0]);
-  b.pair('fore*', () => block(0.08, 0.14, 0.085, { top: [1.15, 1.1], bevel: 0.018 }), plateCol, [0.21, 1.0, 0]);
+  b.pair('fore*', () => block(0.08, 0.14, 0.085, { top: [1.15, 1.1], bevel: 0.018 }), tint, [0.21, 1.0, 0]);
   b.pair('fore*', () => tube(0.042, 0.042, 0.025, 10), strap, [0.21, 0.905, 0]);
   b.pair('hand*', () => block(0.06, 0.1, 0.075), strap, [0.21, 0.85, 0]);
   b.pair('hand*', () => block(0.03, 0.045, 0.06, { bevel: 0.01 }), plateCol, [0.232, 0.87, 0]);

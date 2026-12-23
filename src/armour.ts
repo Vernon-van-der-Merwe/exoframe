@@ -221,12 +221,12 @@ const PAINTED = `#include <color_fragment>
     }
     // Light from above, laid on in strokes: warm where it falls, cool where it does not
     float lift = smoothstep(.02, .98, high + stroke * .5);
-    diffuseColor.rgb *= mix(vec3(.6, .62, .74), vec3(1.14, 1.1, 1.02), lift) * (1. + tone * .8);
+    diffuseColor.rgb *= mix(vec3(.68, .7, .8), vec3(1.16, 1.12, 1.04), lift) * (1. + tone * .8);
     // Pen strokes where a part turns under
     diffuseColor.rgb *= 1. - .5 * texture2D(brush, vCoat.xy * 1.9).b * smoothstep(.34, .06, high + stroke * .4) * smoothstep(.012, .004, px);
     // Mud on the feet, oil and dust running down from the joints
     float grime = max(vCoat.w * smoothstep(.25, .7, near_.g + vCoat.w * .3), near_.a * .45 * smoothstep(.75, .2, high));
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.085, .068, .058) + base * .12, grime * .8);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.085, .068, .058) + base * .12, grime * .8 * smoothstep(.05, .012, px));
     if (vMark.z > .5 && vMark.x > 0. && vMark.x < 1. && vMark.y > 0. && vMark.y < 1.) {
       float id = floor(vMark.z - .5);
       float m = texture2D(marks, vec2(mod(id, 4.) + vMark.x, 3. - floor(id / 4.) + vMark.y) / 4.).r;

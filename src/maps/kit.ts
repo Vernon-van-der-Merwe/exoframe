@@ -22,7 +22,7 @@ export interface MapLook {
   core: number;
   /** what boxes of a colour are made of, where their shape does not say */
   clad?: Record<number, 'brick' | 'ribs' | 'wall' | 'concrete'>;
-  /** Coats to choose from for buildings by their `glow`: on the first half, and on the one turned round. One building has one coat */
+  /** Coats to choose from for boxes by their `color`, or else their `glow`: on the first half, and on the one turned round. One building has one coat */
   coats?: [Record<number, Coat[]>, Record<number, Coat[]>];
   /** the outer walls: east and south, west and north */
   bounds?: [Coat, Coat];

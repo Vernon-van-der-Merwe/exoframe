@@ -23,19 +23,29 @@ function atlas() {
       g.lineJoin = 'round';
       const fit = Math.min(1, 410 / g.measureText(word).width);
       g.scale(fit, 1);
-      // Solid shadow, ink edge, then a two-tone fill
-      g.fillStyle = g.strokeStyle = '#120a24';
-      g.lineWidth = 34;
-      for (let s = 0; s <= 12; s += 3) g.strokeText(word, s, s);
-      g.strokeStyle = '#ffffff';
-      g.lineWidth = 14;
-      g.strokeText(word, 0, 0);
-      const fill = g.createLinearGradient(0, -60, 0, 60);
-      const [a, b] = [['#ffe14a', '#ff6a1f'], ['#ffffff', '#3fe0ff'], ['#ffd23c', '#ff2e78'], ['#8ff6ff', '#4a7bff'], ['#ff9ad8', '#c02bff']][i % 5];
-      fill.addColorStop(0.48, a);
-      fill.addColorStop(0.52, b);
+      // Ink, then paint laid on in strokes, lighter towards the top
+      g.strokeStyle = '#191320';
+      g.lineWidth = 24;
+      for (let s = 0; s <= 6; s += 3) g.strokeText(word, s, s);
+      const [a, b] = [['#f0d9a4', '#d9783a'], ['#ece4cf', '#7fa6a4'], ['#efd08e', '#b8483c'], ['#e4e6d6', '#6b8aa0'], ['#ecd2c0', '#a8566a']][i % 5];
+      const fill = g.createLinearGradient(0, -75, 0, 75);
+      fill.addColorStop(0.1, a);
+      fill.addColorStop(0.9, b);
       g.fillStyle = fill;
       g.fillText(word, 0, 0);
+      // Dry strokes across the letters only
+      g.globalCompositeOperation = 'source-atop';
+      g.lineCap = 'round';
+      for (let k = 0; k < 26; k++) {
+        const y = -80 + ((k * 61) % 160);
+        g.globalAlpha = 0.16;
+        g.strokeStyle = k % 2 ? a : b;
+        g.lineWidth = 4 + ((k * 7) % 9);
+        g.beginPath();
+        g.moveTo(-230 + ((k * 137) % 300), y);
+        g.lineTo(-90 + ((k * 137) % 300), y - 12);
+        g.stroke();
+      }
       g.restore();
     });
   }));
@@ -52,7 +62,7 @@ interface Pop {
 }
 
 /** The most of the view's height a word may take up, and how much stays clear around the crosshair, both as a share of half the view. */
-const TALLEST = 0.2;
+const TALLEST = 0.13;
 const CLEAR = { x: 0.1, y: 0.14 };
 
 export class Words {
@@ -86,7 +96,7 @@ export class Words {
     [[0, 1], [1, 1], [0, 0], [1, 0]].forEach(([x, y], k) => uv.setXY(k, u + x / COLS, v + y / ROWS));
     uv.needsUpdate = true;
     pop.age = 0;
-    pop.size = Math.max(1.1, Math.min(far, 34) * 0.15) * size;
+    pop.size = Math.max(1.1, Math.min(far, 34) * 0.11) * size;
     pop.tilt = (Math.random() - 0.5) * 0.4;
     pop.at.copy(p);
     pop.way = this.eye.copy(p).applyMatrix4(camera.matrixWorldInverse).x < 0 ? -1 : 1;

@@ -1,6 +1,6 @@
 /** Everything in the air: drawn smoke, fire, stars and rings, light, scorch marks, shields and heavy ground. The graphics card does the moving. */
 import * as THREE from 'three';
-import { noiseTexture } from './textures.ts';
+import { brushTexture, noiseTexture } from './textures.ts';
 
 export const PUFF = 0;
 /** a glowing dash that follows its own path */
@@ -59,15 +59,15 @@ const OUTPUT = `
   #include <tonemapping_fragment>
   #include <colorspace_fragment>`;
 
-/** Flat shapes with hard edges, in two or three tones, with ink where they overlap. */
+/** Painted shapes with hard edges, in two or three tones broken up by the brush. */
 const SOLID = `
-  uniform sampler2D noise;
+  uniform sampler2D noise, brush;
   varying vec2 q; varying vec3 tint; varying float k, seed, close, warm; flat varying int shape;
   const vec3 INK = vec3(.03, .018, .06);
   float hash(float n){ return fract(sin(n * 12.98 + seed * 78.2) * 43758.5); }
   void main(){
-    float r = length(q);
-    vec3 white = vec3(max(tint.r, max(tint.g, tint.b))), c = tint;
+    float r = length(q), dab = texture2D(brush, q * .19 + seed).r - .5;
+    vec3 white = max(tint.r, max(tint.g, tint.b)) * vec3(1., .9, .7), c = tint;
     // Never fill the view with something right in front of the camera
     if (close < 1. || r > 1.42) discard;
     if (shape == ${FLASH}) {
@@ -78,24 +78,27 @@ const SOLID = `
       float far = mod(i, 2.) < 1. ? .72 + .28 * hash(i) : .42 + .22 * hash(i);
       float reach = mix(.3, far, pow(1. - tip, 1.7)) * (1. - k * .25);
       if (r > reach) discard;
-      c = r < reach * .55 ? white * 1.5 : r < reach * .8 ? mix(white * vec3(1.2, 1.1, .8), tint, .55) : tint;
+      r += dab * .25 * reach;
+      c = r < reach * .5 ? white * 1.1 : r < reach * .78 ? mix(white, tint, .55) : tint * .85;
     } else if (shape == ${HALO} || shape == ${RING}) {
       // A shock wave: brush strokes that taper off. Its outer edge is exactly as far as it reaches
       float t = atan(q.y, q.x) + seed * 6.3, n = .5 + .3 * sin(t * 3. + seed * 9.) + .2 * sin(t * 7. - seed * 5.) + (texture2D(noise, vec2(t * .31831, seed)).r - .5) * .18;
-      float w = mix(.13, .035, k) * smoothstep(k * .8 - .1, k * .8 + .3, n), d = 1. - r;
+      float w = mix(.12, .035, k) * smoothstep(k * .8 - .1, k * .8 + .3, n), d = 1. - r;
       if (d < 0. || d > w || w < .008) discard;
-      float rim = min(d, w - d);
-      c = rim < .008 ? INK : d < w * .3 ? mix(tint, white, .3) : tint;
+      // The brush runs dry on the inside, the edge that counts stays whole
+      float hair = texture2D(brush, vec2(t * .55, d * 1.6 + seed)).r;
+      if (hair < mix(-.1, .62, d / w) + k * .12) discard;
+      c = mix(tint * .8, white * .85, smoothstep(.5, .75, hair) * .45);
     } else if (shape == ${ARROW}) {
       float x = abs(q.x), y = q.y + x * .85, fold = smoothstep(.55, 1., k) * .3;
       float d = min(min(y - .1 - fold, .78 - fold - y), .82 - x);
       if (d < 0.) discard;
-      c = d < .11 ? INK : q.x < 0. ? tint : tint * .72;
+      c = d < .07 ? INK : (q.x < 0. ? tint : tint * .72) * (.88 + dab);
     } else if (shape == ${SPIKE}) {
       float y = q.y * .5 + .5, w = y < .72 ? y / .72 : (1. - y) / .28;
       float d = w * (1. - k * k) - abs(q.x);
       if (d < 0.) discard;
-      c = d < .2 * (1. - k * k) ? INK : abs(q.x) < w * .28 ? mix(tint, white, .6) : tint;
+      c = abs(q.x) < w * .3 ? mix(tint, white, .5) : tint * .8;
     } else {
       // A cloud: lumps painted over each other, lit from the upper left, with an ink line where one lies on the next
       float edge = -1., lit = 0., over = 1.;
@@ -112,14 +115,15 @@ const SOLID = `
       if (edge < 0. || bite < 0.) discard;
       float line = step(over, .035) * step(.3, lit);
       if (shape == ${FIRE}) {
-        float heat = 1.12 - r * .75 + (texture2D(noise, q * .16 + seed).r - .5) * .9 + lit * .12 - k * 1.6;
-        c = heat > .8 ? white * vec3(1.35, 1.15, .55) : heat > .45 ? mix(tint, white * vec3(1.1, .72, .06), .7) : heat > .08 ? tint : heat > -.18 ? tint * vec3(.62, .22, .3) : lit > .12 ? vec3(.42, .34, .56) : vec3(.2, .15, .33);
-        c = mix(c, c * .35, line * step(heat, .5));
+        float heat = 1.02 - r * .75 + (texture2D(noise, q * .16 + seed).r - .5) * .9 + dab * .7 + lit * .12 - k * 1.6;
+        c = heat > .8 ? white * vec3(1.05, .95, .62) : heat > .45 ? mix(tint, white * vec3(1., .66, .16), .65) : heat > .08 ? tint * .85 : heat > -.18 ? tint * vec3(.45, .26, .22) : (lit > .12 ? vec3(.26, .23, .22) : vec3(.12, .105, .11)) * (1. + dab);
+        c = mix(c, c * .45, line * step(heat, .5));
       } else {
-        c = lit > .12 ? tint : tint * vec3(.52, .47, .66);
+        lit += dab * .7;
+        c = mix(tint * vec3(.48, .47, .54), tint * vec3(1.04, 1., .94), smoothstep(.02, .22, lit)) * (1. + dab * .5);
         float glow = warm * (1. - k * 1.6) - lit * .9 - .25;
-        if (glow > 0.) c = glow > .3 ? vec3(1.9, .95, .2) : vec3(1.35, .4, .2);
-        c = mix(c, INK, line * .75);
+        if (glow > 0.) c = glow > .3 ? vec3(1.3, .68, .22) : vec3(.8, .28, .14);
+        c = mix(c, c * .4, line * .7);
       }
     }
     gl_FragColor = vec4(c, 1.);${OUTPUT}
@@ -161,7 +165,8 @@ const GLOWING = `
       float w = mix(.2, .03, k) * smoothstep(k * .8, k * .8 + .25, n + .2), d = 1. - r;
       a = smoothstep(0., .015, d) * smoothstep(w, w * .55, d) * (1. - k * .5) * step(.004, w);
     }
-    a *= close;
+    // Lamps keep their strength, sparks and trails stay calm
+    a *= close * (shape == ${LAMP} ? 1. : .72);
     if (a < .003) discard;
     gl_FragColor = vec4(c * a, 1.);${OUTPUT}
     gl_FragColor.a = cover * close;
@@ -190,7 +195,7 @@ export class Particles {
       blending: solid ? THREE.NoBlending : THREE.CustomBlending,
       blendSrc: THREE.OneFactor,
       blendDst: THREE.OneMinusSrcAlphaFactor,
-      uniforms: { time: this.time, noise: { value: noiseTexture() } },
+      uniforms: { time: this.time, noise: { value: noiseTexture() }, brush: { value: brushTexture() } },
       vertexShader: `
         attribute vec4 a0, a1, a2, a3, a4;
         uniform float time;
@@ -356,7 +361,7 @@ export class Marks {
           }
           a *= smoothstep(25., 18., age);
           if (a + heat < .004) discard;
-          vec3 c = vec3(.012, .01, .02) * a + hot * heat * 1.6;${LAID_OUTPUT}
+          vec3 c = vec3(.012, .01, .02) * a + hot * heat * .9;${LAID_OUTPUT}
         }`,
     });
     this.mesh = new THREE.Mesh(g, mat);

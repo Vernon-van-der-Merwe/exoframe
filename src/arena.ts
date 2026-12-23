@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { boxes, boxesNear, current, type Box } from './world.ts';
 import { bakeLight, type Face, type Lamp } from './bake.ts';
 import { buildSky, free, lift, type Look, type Sky } from './sky.ts';
-import { floorPaint, signs } from './signs.ts';
+import { floorPaint, pasted, signs } from './signs.ts';
 import type { Coat } from './maps/kit.ts';
 import { brushTexture, noiseTexture, painted, seeded, sheetOf, type Kind, type Sheet } from './textures.ts';
 
@@ -73,13 +73,13 @@ const PAINTED = `
     diffuseColor.rgb *= 1. - .45 * lip * (1. - bare) * WORN;
     diffuseColor.rgb = mix(diffuseColor.rgb, under, bare * .75 * WORN);
     // Lights lean warm, darks lean cool
-    diffuseColor.rgb *= (1. + tone * .85) * mix(vec3(.86, .95, 1.12), vec3(1.1, 1.01, .88), smoothstep(-.28, .28, tone));
+    diffuseColor.rgb *= (1. + tone * .85) * mix(vec3(.9, .97, 1.06), vec3(1.07, 1.01, .92), smoothstep(-.28, .28, tone));
     // Water and dirt that ran down
     float ran = texture2D(brush, lay * vec2(.31, .125) + .6).a * upright;
     diffuseColor.rgb *= 1. - .5 * ran * smoothstep(.4, .62, wide_.a + .42);
     // Shade in the corners, the same as in the baked light, with pen strokes where it is deepest
     float nook = texture2D(aoMap, vAoMapUv).r;
-    diffuseColor.rgb *= mix(vec3(.62, .66, .78), vec3(1.), smoothstep(.12, .82, nook));
+    diffuseColor.rgb *= mix(vec3(.62, .64, .7), vec3(1.), smoothstep(.12, .82, nook));
     float pen = texture2D(brush, lay * .55).b * smoothstep(.02, .006, px);
     diffuseColor.rgb *= 1. - .5 * pen * smoothstep(.66, .34, nook + stroke * .25);
   }`;
@@ -175,7 +175,7 @@ function clad(kind: Kind, light: { lightMap: THREE.Texture; aoMap: THREE.Texture
     roughness: 1,
     metalness: 1,
     ...light,
-    aoMapIntensity: 1,
+    aoMapIntensity: 0.75,
     lightMapIntensity: 1.35,
   });
   mat.onBeforeCompile = (s) => {
@@ -275,7 +275,8 @@ function surfaces(look: Look, half: number) {
   /** Which coat a building has, worked out from where it stands. */
   const coatOf = (b: Box, i: number): Coat | undefined => {
     if (isEdge(b, half)) return look.bounds?.[b.min.x > 0 || b.min.z > 0 ? 0 : 1];
-    const list = look.coats?.[(b as Box & { far?: boolean }).far ? 1 : 0][b.glow];
+    const coats = look.coats?.[(b as Box & { far?: boolean }).far ? 1 : 0];
+    const list = coats?.[b.color] ?? coats?.[b.glow];
     const { min } = boxes[house[i]];
     return list?.[Math.abs(Math.round(min.x * 0.37) * 7 + Math.round(min.z * 0.29) * 3) % list.length];
   };
@@ -293,8 +294,8 @@ function surfaces(look: Look, half: number) {
     const passage = b.glow === 0x3ddc84;
     const ground: Kind = look.clad ? 'paving' : 'deck';
     const block = !edge && size.y >= 9 && Math.min(size.x, size.z) >= 4.5;
-    const kind: Kind = (block && look.coats && coat?.[2] !== 'ribs' ? 'facade' : coat?.[2]) ?? look.clad?.[b.color] ?? (passage ? 'ribs' : block ? 'facade' : 'wall');
-    const band = edge ? 3 : step || crate || size.y < 3.5 || kind === 'facade' || !coat || isLintel(b) ? 0 : 1.1;
+    const kind: Kind = look.clad?.[b.color] ?? (block && coat?.[2] !== 'ribs' ? 'facade' : coat?.[2]) ?? (passage ? 'ribs' : 'wall');
+    const band = edge ? 3 : step || crate || size.y < 3.5 || kind === 'facade' || !coat || (b.min.y > 0.5 && size.y < 8) || isLintel(b) ? 0 : 1.1;
     for (let i = 0; i < 6; i++) {
       const f = side(b, i);
       const mid = f.o.clone().addScaledVector(f.u, f.w / 2).addScaledVector(f.v, f.h / 2).addScaledVector(f.n, 0.05);
@@ -591,7 +592,7 @@ function powerCore(look: Look) {
   let top = core.floor;
   for (const b of boxes) if (core.x > b.min.x && core.x < b.max.x && core.z > b.min.z && core.z < b.max.z && b.max.y < core.floor + 8) top = Math.max(top, b.max.y);
   const y = top > core.floor ? top + 1.9 : Math.max(top + 4.6, core.top + 1);
-  const heart = new THREE.Mesh(new THREE.OctahedronGeometry(0.62, 0), new THREE.MeshBasicMaterial({ color: color.clone().multiplyScalar(5) }));
+  const heart = new THREE.Mesh(new THREE.OctahedronGeometry(0.62, 0), new THREE.MeshBasicMaterial({ color: color.clone().multiplyScalar(1.7) }));
   heart.position.y = y;
   heart.scale.y = 1.6;
   g.add(heart);
@@ -611,8 +612,8 @@ function powerCore(look: Look) {
        float flow = texture2D(noise, vec2(p.x * 2., p.y * 1.2 - time * .22)).r * .6 + texture2D(noise, vec2(p.x * 5., p.y * 3. - time * .5)).g * .4;
        a = pow(edge, 2.5) * (.35 + flow) * ${strength.toFixed(2)} * smoothstep(0., .04, p.y) * pow(max(0., 1. - p.y), 1.3);`,
     );
-  column(0.95, y - 1.7, y + 46, 0.5);
-  column(0.3, y - 1.7, y + 46, 1.3);
+  column(0.95, y - 1.7, y + 46, 0.34);
+  column(0.3, y - 1.7, y + 46, 0.7);
   return {
     g,
     update(t: number) {
@@ -667,6 +668,8 @@ export function buildArena(renderer: THREE.WebGLRenderer, detail = 1): Arena {
   group.add(...meshes(faces, (kind) => clad(kind, light, paint, half, look)), strips.mesh(), ...wallNumbers(half, look));
   const ads = signs(half, inside);
   if (ads) group.add(ads);
+  const papers = pasted(half, inside);
+  if (papers) group.add(papers);
 
   // Plain boxes cast the shadows; the clad surfaces only receive them
   const solid = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), boxes.length);

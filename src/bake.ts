@@ -179,9 +179,10 @@ export function bakeLight(faces: Face[], boxes: Box[], lamps: Lamp[], half: numb
           g += lamp[k + 7] * e;
           b += lamp[k + 8] * e;
         }
-        light[at * 4] = half16(Math.min(r, 60));
-        light[at * 4 + 1] = half16(Math.min(g, 60));
-        light[at * 4 + 2] = half16(Math.min(b, 60));
+        // Under a roof light goes from wall to wall, so no corner of a room is black
+        light[at * 4] = half16(Math.min(r + roof * BOUNCE, 60));
+        light[at * 4 + 1] = half16(Math.min(g + roof * BOUNCE * 0.86, 60));
+        light[at * 4 + 2] = half16(Math.min(b + roof * BOUNCE * 0.74, 60));
         light[at * 4 + 3] = half16(1);
       }
     }
@@ -203,3 +204,4 @@ export function bakeLight(faces: Face[], boxes: Box[], lamps: Lamp[], half: numb
 /** How far out to feel for corners, and how much each counts. */
 const TAPS: [number, number][] = [[0.12, 0.2], [0.35, 0.25], [0.8, 0.25], [1.7, 0.25]];
 const FAR = TAPS[TAPS.length - 1][0];
+const BOUNCE = 0.42;

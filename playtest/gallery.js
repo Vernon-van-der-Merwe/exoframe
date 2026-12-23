@@ -159,6 +159,8 @@ function look({ at, look, yaw = 0, pitch = 0, fov = 50 }) {
     const d = v(...look).sub(camera.position);
     camera.rotation.set(Math.atan2(d.y, Math.hypot(d.x, d.z)), Math.atan2(-d.x, -d.z), 0, 'YXZ');
   }
+  // The menu behind the stage zooms its own view
+  camera.zoom = 1;
   camera.fov = fov;
   camera.updateProjectionMatrix();
 }
