@@ -7,6 +7,57 @@ export interface Box {
   max: [number, number, number];
   color: number;
   glow: number;
+  /** belongs to the half that was turned round */
+  far?: boolean;
+}
+
+/** How a building is painted: its coat, the colour of the band along its foot and of its frames, and what it is built of. */
+export type Coat = [coat: number, trim: number, kind?: 'brick' | 'ribs' | 'wall' | 'concrete' | 'facade'];
+
+/** How a map looks. Only `sky`, `floor`, `grid` and `core` have to be there. */
+export interface MapLook {
+  sky: number;
+  floor: number;
+  grid: [number, number];
+  core: number;
+  /** what boxes of a colour are made of, where their shape does not say */
+  clad?: Record<number, 'brick' | 'ribs' | 'wall' | 'concrete'>;
+  /** Coats to choose from for buildings by their `glow`: on the first half, and on the one turned round. One building has one coat */
+  coats?: [Record<number, Coat[]>, Record<number, Coat[]>];
+  /** the outer walls: east and south, west and north */
+  bounds?: [Coat, Coat];
+  /** Share of edges with a strip of light, 0 to 1. Doors, ceilings and the core have theirs in any case. Default 0 */
+  strips?: number;
+  /** how far lamps shine around them in the picture. Default 0.12 */
+  bloom?: number;
+  /** share of windows with a light on, and how bright. Default 0.22 and 0.8 */
+  windows?: [share: number, power: number];
+  /** how bright billboards and signs are. Default 0.55 */
+  signs?: number;
+  /** how much of the ground is wet, 0 to 1. Default 0 */
+  wet?: number;
+  /** The sky: overhead, along the horizon, where it glows, and what far things fade into. `power` makes them brighter than a colour can be */
+  air?: { top: number; haze: number; warm: number; fog: number; power?: [top: number, haze: number, warm: number, fog: number] };
+  /** the town beyond the walls: its colour, and the share of its buildings with lit edges. Default 0.25 of them */
+  town?: { color?: number; lit?: number };
+  light?: Partial<MapLight>;
+}
+
+export interface MapLight {
+  sun: number;
+  sunPower: number;
+  /** which way it stands */
+  sunAt: [number, number, number];
+  /** light off the sky above and the ground below, and how much of it */
+  up: number;
+  down: number;
+  around: number;
+  /** a weaker light from the other side */
+  fill: number;
+  fillPower: number;
+  /** how much of the sky shows in metal and on wet ground */
+  shine: number;
+  exposure: number;
 }
 
 export type Spot = [x: number, y: number, z: number];
@@ -44,8 +95,7 @@ export interface MapDef {
   core: { x: number; z: number; half: number; floor: number; top: number; spots: Spot[] };
   /** practice drones shown in warm-up */
   drones: Spot[];
-  /** `clad` names what boxes of a colour are made of, where their shape does not say */
-  look: { sky: number; floor: number; grid: [number, number]; core: number; clad?: Record<number, 'brick' | 'ribs' | 'wall'> };
+  look: MapLook;
   /** extra scenery with no collision */
   decorate?: (group: THREE.Group) => void;
 }
@@ -189,6 +239,7 @@ export const turned = (boxes: Box[], paint: Record<number, number> = {}): Box[] 
   boxes.map((b) => ({
     color: paint[b.color] ?? b.color,
     glow: paint[b.glow] ?? b.glow,
+    far: true,
     min: [-b.max[0], b.min[1], -b.max[2]],
     max: [-b.min[0], b.max[1], -b.min[2]],
   }));

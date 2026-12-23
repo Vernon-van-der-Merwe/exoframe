@@ -1,5 +1,6 @@
 /** Surface textures, drawn in code. Colours stay grey so each map tints them with its own. */
 import * as THREE from 'three';
+import { handheld } from './state.ts';
 
 export interface Sheet {
   map: THREE.Texture;
@@ -72,6 +73,112 @@ export function noiseTexture() {
 }
 
 type Pen = CanvasRenderingContext2D;
+
+/**
+ * What makes a surface look painted by hand, the same at opposite edges so it can repeat. It is laid on walls and armour
+ * in their own space, never on the screen, so it stays put. Red: brush strokes, light and dark. Green: where paint flakes
+ * off, higher first. Blue: rows of pen strokes. Alpha: dirt that has run down.
+ */
+let brush: THREE.Texture | undefined;
+export function brushTexture() {
+  if (brush) return brush;
+  const size = handheld ? 512 : 1024;
+  const rnd = seeded(61);
+  const layer = (back: number, draw: (g: Pen) => void) => {
+    const g = pen(size, back);
+    g.scale(size / 512, size / 512);
+    draw(g);
+    return g.getImageData(0, 0, size, size).data;
+  };
+  /** Draws something again where it sticks out over an edge. */
+  const wrapped = (g: Pen, x: number, y: number, reach: number, draw: () => void) => {
+    for (const ox of [-512, 0, 512]) for (const oy of [-512, 0, 512]) {
+      if (x + ox < -reach || x + ox > 512 + reach || y + oy < -reach || y + oy > 512 + reach) continue;
+      g.save();
+      g.translate(x + ox, y + oy);
+      draw();
+      g.restore();
+    }
+  };
+  const strokes = layer(128, (g) => {
+    g.lineCap = 'round';
+    // Broad ones first, then shorter ones over them. Every stroke is a bundle of bristles, each of its own tone
+    for (let i = 0; i < 420; i++) {
+      const k = i / 420;
+      const [x, y] = [rnd() * 512, rnd() * 512];
+      const [long, wide] = [150 - 105 * k + rnd() * 50, 34 - 22 * k];
+      const tone = 128 + (rnd() - 0.5) * (150 - 30 * k);
+      const turn = (rnd() - 0.5) * 0.7 + (rnd() > 0.86 ? 1.3 : 0);
+      const bend = (rnd() - 0.5) * 26;
+      const hairs = Array.from({ length: Math.round(wide / 2.6) }, () => [rnd(), rnd(), rnd()]);
+      wrapped(g, x, y, long, () => {
+        g.rotate(turn);
+        hairs.forEach(([a, b, c], n) => {
+          const at = ((n + 0.5) / hairs.length - 0.5) * wide;
+          g.globalAlpha = 0.3 + 0.4 * a;
+          g.strokeStyle = grey(Math.round(tone + (b - 0.5) * 34));
+          g.lineWidth = 2 + c * 2.6;
+          g.beginPath();
+          g.moveTo(-long / 2 + a * 16, at);
+          g.quadraticCurveTo(0, at + bend, long / 2 - b * 26, at);
+          g.stroke();
+        });
+      });
+    }
+  });
+  const pens = layer(0, (g) => {
+    // Rows of parallel strokes, none quite like the next
+    g.lineCap = 'round';
+    for (let j = 0; j < 8; j++) for (let i = 0; i < 32; i++) {
+      const [x, y] = [i * 16 + (rnd() - 0.5) * 4 + (j % 2) * 8, j * 64 + 32 + (rnd() - 0.5) * 12];
+      const [long, lean, wide] = [58 + rnd() * 26, 20 + rnd() * 5, 1.6 + rnd() * 2.2];
+      wrapped(g, x, y, 60, () => {
+        g.strokeStyle = grey(200 + Math.round(rnd() * 55));
+        for (const [from, w] of [[0.5, wide * 0.6], [0.3, wide]]) {
+          g.lineWidth = w;
+          g.beginPath();
+          g.moveTo(lean * from, -long * from);
+          g.quadraticCurveTo(2, 0, -lean * from, long * from);
+          g.stroke();
+        }
+      });
+    }
+  });
+  const runs = layer(0, (g) => {
+    for (let i = 0; i < 90; i++) {
+      const [x, y, long, wide, dark] = [rnd() * 512, rnd() * 512, 60 + rnd() ** 2 * 330, 2 + rnd() ** 2 * 16, 60 + rnd() * 150];
+      wrapped(g, x, y, long + 20, () => {
+        const down = g.createLinearGradient(0, 0, 0, long);
+        down.addColorStop(0, `rgba(255,255,255,${dark / 255})`);
+        down.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = down;
+        g.beginPath();
+        g.moveTo(-wide / 2, 0);
+        g.lineTo(wide / 2, 0);
+        g.lineTo(wide / 5, long);
+        g.lineTo(-wide / 5, long);
+        g.fill();
+      });
+    }
+  });
+  const d = new Uint8Array(size * size * 4);
+  const at = (x: number, y: number) => cloud[(y & (N - 1)) * N + (x & (N - 1))];
+  const step = N / size;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = (y * size + x) * 4;
+      // Canvas rows run down, texture rows run up
+      const o = ((size - 1 - y) * size + x) * 4;
+      const [cx, cy] = [x * step, y * step];
+      const fine = at(cx * 4 + 40, cy * 4 + 90);
+      d[o] = strokes[i];
+      d[o + 1] = 255 * Math.max(0, Math.min(1, at(cx * 2 + 17, cy * 2 + 60) * 0.62 + fine * 0.38 + (strokes[i] - 128) / 700));
+      d[o + 2] = pens[i];
+      d[o + 3] = runs[i] * (0.6 + 0.4 * fine);
+    }
+  }
+  return (brush = finish(d, size));
+}
 
 function pen(size: number, grey: number): Pen {
   const c = document.createElement('canvas');
@@ -161,12 +268,12 @@ function walls(paint: Pen, height: Pen, rough: Pen, size: number) {
   };
   const plate = (x: number, y: number, w: number, h: number, tone: number, bolts = true) => {
     const g = 0.018;
-    fill(x, y, w, h, 60, 78);
+    fill(x, y, w, h, 60, 46);
     fill(x + g, y + g, w - g * 2, h - g * 2, 150, tone, 115 + rnd() * 40);
     if (bolts) for (const bx of [0.08, w - 0.08]) for (const by of [0.08, h - 0.08]) bolt(height, paint, (x + bx) * u, (y + by) * u, u * 0.016);
   };
   const inset = (x: number, y: number, w: number, h: number, tone: number) => {
-    fill(x, y, w, h, 100, tone * 0.72);
+    fill(x, y, w, h, 100, tone * 0.5);
     fill(x + 0.025, y + 0.025, w - 0.05, h - 0.05, 130, tone * 0.96);
   };
   // Large plates
@@ -392,7 +499,7 @@ function crate(paint: Pen, height: Pen, rough: Pen, size: number) {
   streaks(paint, s, 24, 0.12);
 }
 
-export type Kind = 'wall' | 'deck' | 'paving' | 'crate' | 'brick' | 'ribs' | 'facade';
+export type Kind = 'wall' | 'deck' | 'paving' | 'crate' | 'brick' | 'ribs' | 'facade' | 'concrete';
 /** Stone slabs in rows that do not line up, with a gutter now and then. */
 function paving(paint: Pen, height: Pen, rough: Pen, size: number) {
   const u = size / 4;
@@ -420,6 +527,43 @@ function paving(paint: Pen, height: Pen, rough: Pen, size: number) {
   });
 }
 
+/** Poured concrete: four metres square, in tall castings with the marks of the boards and the holes of the ties. */
+function concrete(paint: Pen, height: Pen, rough: Pen, size: number) {
+  const u = size / 4;
+  const rnd = seeded(83);
+  rough.fillStyle = grey(225);
+  rough.fillRect(0, 0, size, size);
+  const box = (p: Pen, x: number, y: number, w: number, h: number, v: number) => {
+    p.fillStyle = grey(v);
+    p.fillRect(x * u, y * u, w * u, h * u);
+  };
+  for (const x of [0, 2]) for (const [y, h] of [[0, 1.5], [1.5, 2.5]]) {
+    const w = 2;
+    const tone = 194 + rnd() * 14;
+    box(paint, x, y, w, h, tone);
+    box(height, x, y, w, h, 146 + rnd() * 8);
+    // Boards it was cast in
+    for (let k = 0; k < 8; k++) {
+      box(paint, x, y + (k * h) / 8, w, h / 8, tone + (rnd() - 0.5) * 16);
+      box(height, x, y + (k * h) / 8, w, 0.012, 128);
+    }
+    // The joint round every casting
+    for (const [p, v, t] of [[height, 60, 0.03], [paint, 52, 0.022]] as const) {
+      box(p, x, y, w, t, v);
+      box(p, x, y, t, h, v);
+    }
+    for (const hx of [0.3, w - 0.3]) for (const hy of [0.3, h - 0.3]) {
+      for (const [p, v, r] of [[height, 70, 0.045], [paint, 70, 0.032]] as const) {
+        p.fillStyle = grey(v);
+        p.beginPath();
+        p.arc((x + hx) * u, (y + hy) * u, r * u, 0, 7);
+        p.fill();
+      }
+    }
+  }
+  streaks(paint, size, 40, 0.16);
+}
+
 const made: Partial<Record<Kind, Sheet>> = {};
 /** Every map shares these, so each is made once, when a map first needs it, and kept. */
 export function sheetOf(kind: Kind) {
@@ -428,6 +572,7 @@ export function sheetOf(kind: Kind) {
     deck: () => sheet(1024, 0.4, 0.03, deck),
     paving: () => sheet(1024, 0.03, 0.03, paving),
     crate: () => sheet(512, 0.3, 0.03, crate),
+    concrete: () => sheet(1024, 0.02, 0.03, concrete),
     brick: () => sheet(1024, 0.02, 0.035, bricks),
     ribs: () => sheet(512, 0.45, 0.03, ribs),
     facade: () => sheet(512, 0.2, 0.03, facade),

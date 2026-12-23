@@ -1,15 +1,10 @@
 /** Everything beyond the walls: sky, a planet or a moon, and a city or a works yard to the horizon, coloured from the map's look. */
 import * as THREE from 'three';
+import type { MapLook } from './maps/kit.ts';
 import { handheld } from './state.ts';
 import { painted, seeded, noiseTexture } from './textures.ts';
 
-export interface Look {
-  sky: number;
-  floor: number;
-  grid: [number, number];
-  core: number;
-  clad?: Record<number, 'brick' | 'ribs' | 'wall'>;
-}
+export type Look = MapLook;
 
 /** Same hue as a map colour, but bright enough to read once lit. */
 export function lift(hex: number, floor = 0.07, gain = 0.75) {
@@ -30,6 +25,11 @@ const isWorks = (look: Look) => Object.values(look.clad ?? {}).includes('brick')
 
 /** The colours the whole scene leans on. */
 export function skyColors(look: Look) {
+  if (look.air) {
+    const { power = [1, 1, 1, 1] } = look.air;
+    const c = (hex: number, k: number) => new THREE.Color(hex).multiplyScalar(k);
+    return { top: c(look.air.top, power[0]), haze: c(look.air.haze, power[1]), warm: c(look.air.warm, power[2]), fog: c(look.air.fog, power[3]) };
+  }
   const base = lift(look.sky, 0.035, 0.8);
   if (isWorks(look)) {
     // Furnace light on low smoke: red along the ground, plum above
@@ -104,7 +104,7 @@ function dome(look: Look) {
 function reflections(renderer: THREE.WebGLRenderer, look: Look) {
   const room = new THREE.Scene();
   // Slightly greyer than the real sky, so shaded walls keep their own colour, and without the red of the works
-  const grey: Look = { ...look, clad: undefined, sky: new THREE.Color(look.sky).lerp(new THREE.Color(0x15161a), 0.55).getHex() };
+  const grey: Look = { ...look, clad: undefined, air: look.air && { ...look.air, haze: look.air.fog, power: [1.6, 0.8, 0.8, 1] }, sky: new THREE.Color(look.sky).lerp(new THREE.Color(0x15161a), 0.55).getHex() };
   room.add(dome(grey));
   const c = skyColors(grey);
   const panel = (dir: [number, number, number], w: number, h: number, color: THREE.Color, power: number) => {
@@ -113,7 +113,7 @@ function reflections(renderer: THREE.WebGLRenderer, look: Look) {
     m.lookAt(0, 0, 0);
     room.add(m);
   };
-  panel([0.3, 0.9, 0.2], 90, 60, new THREE.Color(0xffffff), 3);
+  panel([0.3, 0.9, 0.2], 90, 60, new THREE.Color(0xfff0dc), 2);
   panel([-1, 0.3, 0.1], 130, 26, new THREE.Color(0x9cc4ff), 2.2);
   panel([0.2, 0.25, 1], 130, 22, new THREE.Color(0xbcd4ff), 1.8);
   panel([1, 0.2, -0.8], 90, 30, c.warm, 2.6);
@@ -318,7 +318,7 @@ const WORLD = `
 function facades(look: Look, paint?: number) {
   const works = isWorks(look);
   return new THREE.ShaderMaterial({
-    uniforms: { ...airOf(look), body: { value: paint ? new THREE.Color(paint) : works ? new THREE.Color(0x46223c) : lift(look.floor, 0.045, 0.3) } },
+    uniforms: { ...airOf(look), body: { value: new THREE.Color(paint ?? look.town?.color ?? (works ? 0x46223c : 0x2a3350)) } },
     vertexShader: WORLD,
     fragmentShader: `
       varying vec3 at, n; varying vec2 w; varying vec4 lamp; uniform vec3 body;
@@ -353,9 +353,9 @@ function facades(look: Look, paint?: number) {
           float tiny = smoothstep(.45, 1.1, max(px.x, px.y));
           float lit = mix(on * shape, .13, tiny);
           float mood = luck(cell + own * 13.);
-          vec3 tint = own < .55 ? vec3(1., .58, .22) : own < .85 ? vec3(.3, .68, 1.) : vec3(1., .3, .62);
+          vec3 tint = own < .7 ? vec3(1., .6, .26) : own < .92 ? vec3(.55, .74, .82) : vec3(.95, .42, .4);
           tint = mix(tint, vec3(1., .86, .66), step(.8, mood) * .7);
-          c = mix(c, tint * (.55 + .75 * mood), lit * ${works ? '.55' : '.85'});
+          c = mix(c, tint * (.55 + .75 * mood), lit * ${works ? '.5' : '.6'});
         }
         gl_FragColor = vec4(mix(c, back, k), 1.);
       }`,
@@ -436,9 +436,17 @@ function outskirts(half: number, look: Look, alive: Alive) {
   const CELL = 28;
   let hung = 0;
 
-  const lamp = () => neon[Math.floor(rnd() * neon.length)];
+  // Most blocks go without: their bands are plain ledges then
+  const share = look.town?.lit ?? 0.25;
+  const plain = new THREE.Color(0, 0, 0);
+  const lamp = () => (rnd() < share ? neon[Math.floor(rnd() * neon.length)] : plain);
   /** A glowing band round a footprint. */
-  const band = (foot: Spot[], y: number, h: number, color: THREE.Color) => s.prism(foot, y, y + h, { color, cap: false });
+  const band = (foot: Spot[], y: number, h: number, color: THREE.Color) => {
+    const was = s.style;
+    s.style = BARE;
+    s.prism(foot, y, y + h, { color: color === plain ? undefined : color, cap: false });
+    s.style = was;
+  };
   const mast = (x: number, z: number, y: number, h: number) => {
     s.style = BARE;
     s.prism(rect(x, z, 0.9, 0.9), y, y + h, { shrink: 0.4 });

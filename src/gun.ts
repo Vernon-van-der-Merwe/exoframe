@@ -1,7 +1,7 @@
 /** The first-person carbine and the hands holding it, as separate parts so each can move. Points along -Z. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { armour as surfaced, look, lookOf, SURFACE, WHITE, type Look } from './armour.ts';
+import { armour as surfaced, coat, look, lookOf, SURFACE, WHITE, type Look } from './armour.ts';
 import { barrel, block, chip, hoop, plate as blade } from './rig.ts';
 import { SUITS, type SuitId } from './suits.ts';
 
@@ -111,6 +111,9 @@ function solid(groups: [color: number, parts: THREE.BufferGeometry[], l?: Look][
       const fill = (name: string, v: number[]) => p.setAttribute(name, new THREE.Float32BufferAttribute(Array.from({ length: n * v.length }, (_, i) => v[i % v.length]), v.length));
       if (!p.attributes.face) fill('face', [0, 0, 9, 9]);
       if (!p.attributes.mark) fill('mark', [0, 0, 0]);
+      const paint = new Float32Array(n * 4);
+      coat(p.attributes.position.array, paint, 0, corners, 2.6);
+      p.setAttribute('coat', new THREE.BufferAttribute(paint, 4));
       fill('look', l ?? (p.userData.look as Look | undefined) ?? OWN.get(color) ?? lookOf(color));
       fill('color', c.toArray());
       const shade = p.userData.shade as number[] | undefined;

@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 
-/** Part of the page's shader. Needs its `fighters`, `noise`, `px`, `scale` and `vUv`. */
+/** Part of the page's shader. Needs its `fighters`, `px`, `scale` and `vUv`. */
 export const HALO = `
   uniform vec2 lit;
 
@@ -19,7 +19,7 @@ export const HALO = `
     vec3 most = vec3(0.), sum = most;
     vec2 o = vec2(1., 0.);
     // The brush leans away from the light, so its line is thick in the shade and thin in the sun
-    vec2 lean = (texture2D(noise, vUv * vec2(5., 3.)).rg - .5) * .8 - lit * .55;
+    vec2 lean = lit * -.6;
     for (int i = 0; i < 8; i++) {
       vec2 p = mat2(.924, .383, -.383, .924) * o;
       vec2 a = who((o * 1.7 - lean) * scale), b = who(p * 2.1 * scale), e = who(o * 3.4 * scale);
@@ -33,12 +33,12 @@ export const HALO = `
       o = mat2(.7071, .7071, -.7071, .7071) * o;
     }
     if (dist > 900.) return c;
-    float mid = smoothstep(4., 10., dist), far = smoothstep(14., 30., dist);
+    float mid = smoothstep(7., 20., dist), far = smoothstep(18., 42., dist);
     // Fighters far away are only a few points tall: clean, strong colours say more than lines in them
     vec3 bold = mix(vec3(dot(plain, vec3(.299, .587, .114))), plain, 1.7);
     c = mix(c, clamp(bold * 1.12, 0., 1.), self * far * .7);
     float light = self * (1. - who(lit * 2. * scale).r) * (1. - far);
-    c = mix(c, min(c * 1.35 + vec3(.3, .27, .2), 1.), light);
+    c = mix(c, min(c * 1.3 + vec3(.16, .13, .08), 1.), light);
     most = smoothstep(.15, .55, most);
     float open = max(1. - self, max(most.x, most.y));
     // Paper grows out from the body: the sum falls from about 4 at its edge to 0 a ring's width away
@@ -47,7 +47,7 @@ export const HALO = `
     float paper = max(max(grown.x, grown.y), most.y * smoothstep(.7, 1., far));
     float ink = max(smoothstep(.4, 1.6, sum.x), max(most.y * mid, most.z * far));
     c = mix(c, vec3(.03, .02, .07), ink * open);
-    return mix(c, vec3(1., .97, mix(.86, .7, far)), paper * open);
+    return mix(c, vec3(.98, .92, .78), paper * open * mix(.6, .9, far));
   }`;
 
 /** Marks each pixel where a fighter is the nearest thing, and how near. Moves with their bones, as they do. */

@@ -1,6 +1,6 @@
 /** Jointed bodies: armour shapes made in code, merged into one skinned mesh per character. */
 import * as THREE from 'three';
-import { lookOf, MARKS, SURFACE, surface, type Look, type Mark } from './armour.ts';
+import { coat, lookOf, MARKS, SURFACE, surface, type Look, type Mark } from './armour.ts';
 import { MOVES } from './moves.ts';
 import type { Reloading } from './reloads.ts';
 
@@ -433,6 +433,7 @@ export class Body {
       const face = new Float32Array((total / 3) * 4).fill(9);
       const looks = new Float32Array(total);
       const mark = new Float32Array(total);
+      const paint = new Float32Array((total / 3) * 4);
       let i = 0;
       for (const p of parts) {
         const { face: f, mark: m } = p.geo.attributes;
@@ -440,11 +441,13 @@ export class Body {
         else for (let k = 0; k < p.pos.length / 3; k++) face[(i + k) * 4] = face[(i + k) * 4 + 1] = 0;
         if (m) mark.set(m.array, i * 3);
         for (let k = 0; k < p.pos.length; k += 3) looks.set(p.look, i * 3 + k);
+        coat(p.pos, paint, i, i, 1, (y) => Math.max(0, 1 - y / (0.42 * this.size)));
         i += p.pos.length / 3;
       }
       out.setAttribute('face', new THREE.BufferAttribute(face, SURFACE.face));
       out.setAttribute('look', new THREE.BufferAttribute(looks, SURFACE.look));
       out.setAttribute('mark', new THREE.BufferAttribute(mark, SURFACE.mark));
+      out.setAttribute('coat', new THREE.BufferAttribute(paint, SURFACE.coat));
     }
     out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));

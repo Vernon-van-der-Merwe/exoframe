@@ -15,8 +15,10 @@ const AMBER = 0xff8a3d;
 const BLUE = 0x35b8ff;
 const VIOLET = 0xb06bff;
 const YELLOW = 0xffe08a;
+const ROSE = 0xff5fa2;
+const GREEN = 0x3ddc84;
 /** The north and west half trades blue for rose, so people know which way they face. */
-const PAINT = { [BLUE]: 0xff5fa2 };
+const PAINT = { [BLUE]: ROSE };
 
 const whole = kit();
 const p = kit();
@@ -218,7 +220,34 @@ export const tower: MapDef = {
   perches: [[9, 46, 0], [0, 31, -9], ...both([[18, 32, 57], [-18, 41, 61], [51, 38, -68], [78, 44, -70], [78, 23, -52], [75, 31, 69], [67, 30, -54], [75, 22, 2], [58, 28, 30]])],
   core: { x: 0, z: 0, half: 5.4, floor: 5, top: 8.5, spots: [[4, 5, 0], [-4, 5, 0], [0, 5, 4], [0, 5, -4]] },
   drones: [[0, 14, 0], ...both([[18, 5, 20], [36, 9, -10], [0, 14, 48], [54, 14, 4]] satisfies Spot[])],
-  look: { sky: 0x0a0d14, floor: 0x222a3a, grid: [0x2b5a85, 0x1c2738], core: 0xffb347 },
+  look: {
+    sky: 0x0a0d14,
+    floor: 0x5b5a5c,
+    grid: [0x2b5a85, 0x1c2738],
+    core: 0xffb347,
+    // The south and east half is teal, navy and bare concrete, the other brick red, rose and plaster
+    coats: [
+      {
+        [BLUE]: [[0x8a8e90, 0x2f6a70, 'concrete'], [0x2f6f78, 0xd9cfb4, 'wall'], [0x4a5e7c, 0x5c8c8e, 'wall'], [0x9a917f, 0x3a5a76, 'concrete']],
+        [VIOLET]: [[0x6d6880, 0x3a6c74, 'concrete']],
+        [AMBER]: [[0x96603e, 0xd99a3a, 'wall']],
+        [YELLOW]: [[0xb98a35, 0x3a3630, 'wall'], [0x66733f, 0xc9b98a, 'wall'], [0x8c4a34, 0xd8c8a0, 'wall']],
+        [GREEN]: [[0x4d6b4a, 0xc8b46a, 'ribs']],
+      },
+      {
+        [ROSE]: [[0x9c8580, 0x94424c, 'concrete'], [0x8f3f36, 0xdcc4a4, 'wall'], [0x7a4a5c, 0xb87078, 'wall'], [0xa08a72, 0x9a3540, 'concrete']],
+        [VIOLET]: [[0x796274, 0x9c4a5c, 'concrete']],
+        [AMBER]: [[0x96603e, 0xd99a3a, 'wall']],
+        [YELLOW]: [[0xb98a35, 0x3a3630, 'wall'], [0x66733f, 0xc9b98a, 'wall'], [0x3f6470, 0xd8c8a0, 'wall']],
+        [GREEN]: [[0x8a5538, 0xd8b45a, 'ribs']],
+      },
+    ],
+    bounds: [[0x5d6b78, 0x35626a, 'concrete'], [0x7a625f, 0x7e3c42, 'concrete']],
+    wet: 0.5,
+    air: { top: 0x0a1626, haze: 0x3a4a62, warm: 0xff8a45, fog: 0x34425a, power: [1, 1, 0.8, 0.9] },
+    town: { color: 0x2b3650, lit: 0.18 },
+    light: { sun: 0xffd2a0, up: 0xb9cbe6, down: 0x8b7a6c },
+  },
   decorate(group) {
     // Glowing band around the column in the middle of the core
     const band = new THREE.Mesh(
