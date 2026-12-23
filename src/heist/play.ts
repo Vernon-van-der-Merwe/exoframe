@@ -34,7 +34,7 @@ let hud: Hud;
 let stage: Stage;
 
 /** What the player holds down or has chosen. */
-const my = { low: false, gadget: 'dart' as Gadget, zoom: 0, bob: 0, kick: 0, eye: 1.6, dist: 3, seenT: 0, rush: 0, lean: 0 };
+const my = { low: false, gadget: 'dart' as Gadget, zoom: 0, bob: 0, kick: 0, eye: 1.6, dist: 3, fade: 0, seenT: 0, rush: 0, lean: 0 };
 const want = newWant();
 const right = new THREE.Vector3();
 const flat = new THREE.Vector3();
@@ -305,6 +305,9 @@ function look(dt: number, who: number) {
     const place: [number, number, number] = [(tight ? 0.12 : 0.5) + my.zoom * 0.1, tight ? 0.12 : 0.18, back * (1 - my.zoom * 0.5)];
     const turn = Math.atan2(Math.sin(yaw - lastYaw), Math.cos(yaw - lastYaw));
     moveArm(arm, { pos: f.pos, vel: f.vel, size: { half: 0.35, height: tallOf(f), step: 0.55 }, turning: turn / Math.max(dt, 1e-3) }, pivot, right, fwd, place, dt, camera.position);
+    // Only something that pushes the camera in makes the body fade: a ninja is slim, and is meant to be seen
+    // On a bar or a rope the camera is always near, with nothing in the way
+    my.fade = f.how === 'hang' || f.stunt === 'zip' ? 0 : arm.fade * Math.max(0, Math.min(1, (0.9 - camera.position.distanceTo(pivot) / Math.hypot(...place)) / 0.3));
     // A little wider and tilted when it gets fast
     my.rush += (Math.min(1, Math.max(0, speed - SPY.walk) / 5) - my.rush) * ease(6);
     my.lean += ((f.stunt === 'wallLeft' ? -0.1 : f.stunt === 'wallRight' ? 0.1 : 0) - my.lean) * ease(9);
@@ -373,7 +376,7 @@ function step(dt: number) {
   const who = eyes();
   look(dt, who);
   me.pos.copy(game.fighters[who].pos);
-  stage.update(game, who, camera.position, !game.spy(who), dt, arm.fade);
+  stage.update(game, who, camera.position, !game.spy(who), dt, my.fade);
   mood.rush = 0;
   fx.update(dt);
   room.after(dt);
@@ -457,7 +460,7 @@ export function start(): Mode {
   startRoom();
   if (!S.online) begin();
   onPick.solo = () => !S.online && !me.deployed && begin();
-  if (import.meta.env.DEV) Object.assign(window, { heist: { game, bots, hud, stage, my, mode, take, seat: () => seat, eyes, camera, begin, clear, arm: () => arm } });
+  if (import.meta.env.DEV) Object.assign(window, { heist: { game, bots, hud, stage, my, mode, take, seat: () => seat, eyes, camera, begin, clear } });
   return self;
 }
 

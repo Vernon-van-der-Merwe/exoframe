@@ -41,7 +41,9 @@ try {
   await b.goto(a.url());
   await enter(a, 'Ann');
   await enter(b, 'Ben');
-  await until(async () => (await phase(b)) === 'play');
+  // On both pages: a busy computer can make Ben the host, whose page is then in the round first, and a death before it does not count
+  const started = (p) => p.evaluate(() => exo.match().phase === 'play' && exo.me.round === exo.match().n);
+  await until(async () => (await started(a)) && (await started(b)), 20000);
   const [ann, ben] = [await id(a), await id(b)];
   await kill(a, ben);
   await kill(b, ann);
