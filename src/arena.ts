@@ -244,14 +244,18 @@ class Strips {
   private pos: number[] = [];
   private col: number[] = [];
   private idx: number[] = [];
+  /** from the middle of a strip to this corner's side; nothing for what is not a strip of light */
+  private side: number[] = [];
 
-  quad(o: THREE.Vector3, u: THREE.Vector3, v: THREE.Vector3, n: THREE.Vector3, w: number, h: number, c: THREE.Color, off = 0.012) {
+  quad(o: THREE.Vector3, u: THREE.Vector3, v: THREE.Vector3, n: THREE.Vector3, w: number, h: number, c: THREE.Color, off = 0.012, thin = false) {
     const k = this.pos.length / 3;
     const p = new THREE.Vector3();
     for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
       p.copy(o).addScaledVector(u, a * w).addScaledVector(v, b * h).addScaledVector(n, off);
       this.pos.push(p.x, p.y, p.z);
       this.col.push(c.r, c.g, c.b);
+      const to = thin ? (b - 0.5) * h : 0;
+      this.side.push(v.x * to, v.y * to, v.z * to);
     }
     this.idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
   }
@@ -278,7 +282,7 @@ class Strips {
       const run = ((j - i) / n0) * len;
       s.copy(o).addScaledVector(u, at);
       this.quad(s.clone().addScaledVector(v, -thick * 1.6).addScaledVector(u, -0.05), u, v, n, run + 0.1, thick * 3.2, DARK, 0.008);
-      this.quad(s.clone().addScaledVector(v, -thick / 2), u, v, n, run, thick, c.clone().multiplyScalar(3.4), 0.014);
+      this.quad(s.clone().addScaledVector(v, -thick / 2), u, v, n, run, thick, c.clone().multiplyScalar(3.4), 0.014, true);
       const bulbs = Math.max(1, Math.round(run / 1.4));
       for (let b = 0; b < bulbs; b++) {
         this.lamps.push({
@@ -296,8 +300,29 @@ class Strips {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute('side', new THREE.Float32BufferAttribute(this.side, 3));
     g.setIndex(this.idx);
-    return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true }));
+    const mat = new THREE.MeshBasicMaterial({ vertexColors: true });
+    const tall = { value: 720 };
+    // A strip far away is thinner than a pixel and would break up into dashes: it is drawn wide enough to stay whole, and as much dimmer
+    mat.onBeforeCompile = (s) => {
+      s.uniforms.tall = tall;
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec3 side; uniform float tall;')
+        .replace('#include <project_vertex>', `
+          float half_ = length(side);
+          if (half_ > 0.) {
+            float least = 1.5 * -(modelViewMatrix * vec4(transformed, 1.)).z / (projectionMatrix[1][1] * tall);
+            if (least > half_) {
+              transformed += side * (least / half_ - 1.);
+              vColor.rgb *= mix(1., half_ / least, .75);
+            }
+          }
+          #include <project_vertex>`);
+    };
+    const m = new THREE.Mesh(g, mat);
+    m.onBeforeRender = (r) => void (tall.value = r.getRenderTarget()?.height ?? r.domElement.height);
+    return m;
   }
 }
 
