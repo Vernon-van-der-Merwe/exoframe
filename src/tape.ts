@@ -38,7 +38,7 @@ export interface TapeEvent {
   by: string;
   /** weapon name */
   what: string;
-  /** projectile kind, or a colour */
+  /** projectile kind, a colour, or how far a landing reaches */
   n: number;
   /** how many of `v` are used: a point, then a direction or more points */
   size: number;

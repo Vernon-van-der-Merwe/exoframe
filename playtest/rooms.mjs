@@ -61,6 +61,8 @@ export async function standIn(page) {
     mine.clear();
   };
   page.on('close', leave);
+  // A crash says no goodbye. At worst the server is left with a connection from which nothing comes any more
+  page.on('crash', () => mine.clear());
   page.on('request', (r) => r.isNavigationRequest() && r.frame() === page.mainFrame() && leave());
   page.on('domcontentloaded', () => page.url() === 'about:blank' && leave());
   await page.routeWebSocket(/:8787\/room\//, (ws) => {
@@ -94,7 +96,12 @@ function connect(ws, build) {
     up(text.includes('candidate') ? JSON.stringify(detour(id, JSON.parse(text))) : text);
   });
   // Without a code the page may just have gone. `leave` finds that out some milliseconds later, and then it was a goodbye
-  ws.onClose((code) => (code ? c.lost(code === 1000 || code === 1001) : setTimeout(() => c.lost(false), 100)));
+  ws.onClose((code) => {
+    if (!code) return void setTimeout(() => c.lost(false), 100);
+    c.lost(code === 1000 || code === 1001);
+    // Else the page never hears that its goodbye arrived
+    ws.close({ code });
+  });
   return c;
 }
 

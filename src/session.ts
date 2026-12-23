@@ -82,8 +82,8 @@ export let ranBots = false;
 /** A bot just died. The next host must know that as surely as the kill, or someone could kill it again. */
 let died = false;
 
-/** Seconds a round waits for someone to come back when only one player is left in it, and how long it has. */
-const PATIENCE = 10;
+/** Seconds a round waits for someone to come back when only one player is left in it, and how long it has. Enough to open the browser again. */
+const PATIENCE = 20;
 let waited = 0;
 
 /** Until then a new host leaves the round and the bots alone: a page that just loaded has not let the others in yet. */
@@ -103,7 +103,10 @@ export function takeOver() {
     if (map && map !== current.id) switchMap(map, false);
     S.match = (getState('match') as Match | undefined) ?? S.match;
     // Joining a round that is under way does not start it again
-    me.round ||= S.match.n;
+    if (!me.round) {
+      me.round = S.match.n;
+      takeScore();
+    }
     if (!followed || performance.now() - followed < 1500) settled = performance.now() + 1500;
     followed = 0;
     botStates = (getState('bots') as BotState[] | undefined) ?? botStates;
@@ -137,7 +140,8 @@ export function updateBots(dt: number) {
   if (hosting()) {
     takeOver();
     bots.fighting = S.match.phase !== 'end';
-    bots.update(dt);
+    // The first frame after a hidden page is back has no length, and a speed worked out over that is not a number
+    if (dt > 0) bots.update(dt);
     botStates = bots.states();
     if (S.online && (died || S.now - lastBotSend >= 0.05)) {
       lastBotSend = S.now;
@@ -254,13 +258,19 @@ function switchMap(id: string, restart = hosting()) {
   }
 }
 
+/** Nothing yet, or what this player had when they left the round. */
+function takeScore() {
+  const kept = keptScore();
+  me.kills = kept?.k ?? 0;
+  me.deaths = kept?.d ?? 0;
+  if (kept) share();
+}
+
 export function startRound() {
   if (hosting()) bots.reset();
   fields.length = 0;
   me.round = S.match.n;
-  const kept = keptScore();
-  me.kills = kept?.k ?? 0;
-  me.deaths = kept?.d ?? 0;
+  takeScore();
   loseSuit(false);
   me.charge = dev ? 100 : 0;
   if (me.deployed) {

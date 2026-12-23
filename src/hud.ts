@@ -123,24 +123,22 @@ export function warnBack() {
   play('hurt', { kind: 'back' });
 }
 
-/** What someone is wearing, by the name shown. */
-const suitOf = (name: string) => (name === me.name ? me.suit : [...remotes.values()].find((r) => r.name === name)?.suit);
-
-export function feed(text: string) {
+/** A line in the corner. For 'A ▸ B' also the ids of the two: names can be the same. */
+export function feed(text: string, by = '', to = '') {
   const row = document.createElement('div');
   row.textContent = text;
-  // 'A ▸ B' is a kill: between the names goes what A was wearing
+  // Between the names goes what A was wearing
   const [killer, victim] = text.split(' ▸ ');
-  const suit = victim && suitOf(killer);
-  if (suit) {
+  const suit = by === me.id ? me.suit : remotes.get(by)?.suit;
+  if (by && by === to) {
+    if (by === me.id) row.textContent = 'You blew yourself up';
+    row.prepend(icon('blast'));
+  } else if (suit && victim) {
     const mark = icon(suit);
     if (suit !== 'marine') mark.style.color = '#' + SUITS[suit].color.toString(16).padStart(6, '0');
     row.replaceChildren(span(killer), mark, span(victim));
     row.classList.add('kill');
-    if (killer === me.name || victim === me.name) row.classList.add(killer === me.name ? 'mine' : 'lost');
-  } else if (text.endsWith(' blew themselves up')) {
-    if (text.startsWith(me.name + ' blew')) row.textContent = 'You blew yourself up';
-    row.prepend(icon('blast'));
+    if (by === me.id || to === me.id) row.classList.add(by === me.id ? 'mine' : 'lost');
   }
   el.feed.prepend(row);
   setTimeout(() => row.remove(), 6000);

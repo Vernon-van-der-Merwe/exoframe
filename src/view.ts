@@ -90,7 +90,7 @@ let last = { now: 0, yaw: 0, pitch: 0, hurt: 0 };
 export function showMySuit(broken = false) {
   if (broken) burst(myAvatar, me.vel);
   myAvatar = swapAvatar(myHolder, myAvatar, me.suit, me.color);
-  ghost = false;
+  solid = 1;
   fitShield(myShield, me.suit);
   gun.paint(plateOf(), seamOf());
   visor.paint(plateOf(), seamOf());
@@ -131,7 +131,8 @@ export const tmp2 = new THREE.Vector3();
 
 export let eye = 1.62;
 
-export let ghost = false;
+/** How solid the player's own suit is drawn, 0 to 1: less while cloaked, or where it would cover the view. */
+let solid = 1;
 
 /** How far out the camera is: 0 in first person, 1 behind the suit. It pulls back once a suit's helmet has closed. */
 export let camOut = 0;
@@ -224,11 +225,8 @@ export function updateCamera() {
   showShield(myShield, me.fortT > 0, false);
   // Also while it still goes on out of sight, so its pieces are heard as they lock
   if (camOut > 0 || (me.suitT < 1 && !me.dead)) animateAvatar(myAvatar, me, S.now, { armour: me.armor / (SUITS[me.suit].armor || 1), fort: me.fortT > 0, over: me.overT > 0 });
-  const cloaked = me.cloakT > 0;
-  if (cloaked !== ghost) {
-    ghost = cloaked;
-    setGhost(myAvatar, cloaked);
-  }
+  const show = Math.min(me.cloakT > 0 ? 0.25 : 1, camOut < 1 || arm.fade < 0.02 ? 1 : 1 - 0.85 * arm.fade);
+  if (show !== solid) setGhost(myAvatar, (solid = show));
 
   // The view passes out through the helmet: hands and gun stay behind in the suit
   viewGun.visible = fp && (!me.dead || (fall.t > 0 && fall.t < 0.6)) && camOut < 0.12;

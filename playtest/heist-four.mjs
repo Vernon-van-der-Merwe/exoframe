@@ -273,7 +273,8 @@ const scenes = {
     // A takedown
     await put(guard2.p, [22, 0, 0], 0);
     await put(spy2.p, [22, 0, 1.1], 0);
-    await wait(500);
+    // The guard has to be there on the spy's screen first, as for a real player
+    check(await until(() => spy2.p.evaluate(() => heist.game.victim(heist.seat()) >= 0), 4000), 'the spy sees a back in reach');
     await tap(spy2.p, 'KeyE');
     await agree(ps, 'a spy on a guard\'s back, on every screen', (s) => s.grab?.join() === `${spy2.seat},${guard2.seat}` && s.how[spy2.seat] === 'hold', 900);
     await agree(ps, 'and the guard is down for all', (s) => s.down[guard2.seat], 3000);

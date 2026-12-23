@@ -596,15 +596,18 @@ export function disposeAvatar(avatar: THREE.Object3D) {
   if (rig?.pilot) disposeAvatar(rig.pilot);
 }
 
-/** Makes an avatar see-through (used for the local player's own cloak). */
-export function setGhost(avatar: THREE.Object3D, on: boolean) {
+/** Makes an avatar see-through: for the local player's own cloak, or as much as asked, from 1 for solid down to 0. */
+export function setGhost(avatar: THREE.Object3D, on: boolean | number) {
+  const most = on === true ? 0.25 : on === false ? 1 : on;
   avatar.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
     const mat = m.material as THREE.Material;
     const solid = (mat.userData.solid ??= { opacity: mat.opacity, transparent: mat.transparent }) as { opacity: number; transparent: boolean };
-    mat.transparent = on || solid.transparent;
-    mat.opacity = on ? 0.25 : solid.opacity;
+    const transparent = most < 1 || solid.transparent;
+    mat.opacity = Math.min(solid.opacity, most);
+    if (mat.transparent === transparent) return;
+    mat.transparent = transparent;
     mat.needsUpdate = true;
   });
 }

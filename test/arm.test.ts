@@ -58,6 +58,45 @@ test('a post that hides the suit brings the camera in before it, calmly and with
   assert.ok(aside < 0.001, `${aside} m aside`);
 });
 
+test('something right at its back does not hide the suit', () => {
+  // A post half a metre behind it, thin enough for the line of sight to pass beside it
+  yard([-1.4, 1, 0, 12, 1.4, 2]);
+  const arm = newArm();
+  arm.side = Math.hypot(SIDE, UP);
+  arm.back = BACK;
+  let last = 0;
+  let most = 0;
+  ride(2, [0, 0, 0], (_, back) => {
+    if (last) most = Math.max(most, last - back);
+    last = back;
+  }, [0, 0, 0], arm);
+  assert.ok(last < 1.5, `${last} m back, behind the post`);
+  assert.ok(most < 1, `${most} m in one frame`);
+  assert.ok(arm.fade > 0.3, 'and that close the suit is partly see-through');
+});
+
+test('with a wall at its shoulder the camera goes up over the head, slowly, and stays there for a while', () => {
+  // The wall is on the right and comes closer behind, so there is no room out there
+  yard([0.8, 3, 0, 40, -30, 30], [0.1, 3, 0, 40, 1.2, 30]);
+  const arm = newArm();
+  let was: THREE.Vector3 | undefined;
+  let most = 0;
+  let end = new THREE.Vector3();
+  ride(3, [0, 0, 0], (side, back, at) => {
+    end = new THREE.Vector3(side, at.y - 2.6, back);
+    if (was) most = Math.max(most, Math.hypot(end.x - was.x, end.y - was.y));
+    was = end;
+  }, [0, 0, 0], arm);
+  assert.ok(end.z > BACK * 0.9 && end.y > 1.9, `${end.toArray().map((v) => v.toFixed(2))}`);
+  assert.ok(most < 0.25, `the aim moves ${most} m in one frame`);
+  assert.ok(arm.fade < 0.1, 'the suit is not in the way there');
+  yard();
+  ride(1, [0, 0, 0], () => {}, [0, 0, 0], arm);
+  assert.ok(arm.lift > 0.9, 'it does not come down at once');
+  ride(9, [0, 0, 0], () => {}, [0, 0, 0], arm);
+  assert.ok(arm.lift < 0.02 && Math.abs(arm.back - BACK) < 0.01, 'but it does in the end');
+});
+
 test('flying past the edge of a roof the camera comes in ahead of time, and is never inside it', () => {
   // Rising along the front of a slab, which ends up between the suit and the camera
   yard([-20, 20, 9, 10, 1.2, 30]);

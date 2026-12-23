@@ -18,6 +18,19 @@ const until = async (what, ms = 6000) => {
   return false;
 };
 const tip = () => p.evaluate(() => (document.querySelector('#tip.on') ? document.querySelector('#tip').textContent : ''));
+/** Calls a suit with a tip up that only helps on foot: how many frames it stays. */
+const goes = async () => {
+  const [before, frames] = await p.evaluate(async () => {
+    const on = () => document.querySelector('#tip.on')?.textContent ?? '';
+    const before = on();
+    Object.assign(exo.me, { suit: 'kestrel', suitT: 0 });
+    let frames = 0;
+    while (on() === before && frames < 200) await new Promise(requestAnimationFrame), frames++;
+    Object.assign(exo.me, { suit: 'marine', suitT: 1 });
+    return [before, frames];
+  });
+  check(before && frames <= 2, `"${before}" goes ${frames} frames after a suit is called`);
+};
 /** Puts one bot in a suit `far` metres in front, with its back turned or not, and the crosshair on it. It stands still from then on. */
 const pose = (far, back, suit) =>
   p.evaluate(
@@ -74,6 +87,7 @@ try {
   check((await tip()).includes('Piercer'), `and what to do instead: ${await tip()}`);
   check((await p.isVisible('#foearmor')) && (await p.evaluate(() => !!document.querySelector('#foe.on') && document.querySelector('#foename').textContent.includes('Bastion'))), 'the armour left on that suit is shown');
   await shot('carbine-on-suit');
+  await goes();
   await (fingers ? fingers.tap('swap') : p.keyboard.press('KeyQ'));
   await wait(700);
   await until(async () => !(await tip()));
@@ -103,6 +117,31 @@ try {
     await shot('hover');
     await p.keyboard.press('KeyC');
     check(await until(async () => !(await tip()) && (await p.evaluate(() => exo.me.grounded))), 'and it goes once they have dropped');
+
+    // What only helps on foot goes the moment a suit is called
+    for (const name of ['earn', 'inside', 'outside']) {
+      await p.evaluate(async (name) => {
+        const { me, S } = exo;
+        const { tip } = await import('/src/tips.ts');
+        const { mechOutside } = await import('/src/nav.ts');
+        const { current } = await import('/src/world.ts');
+        const next = () => new Promise(requestAnimationFrame);
+        const on = () => document.querySelector('#tip.on')?.textContent ?? '';
+        me.protT = 60;
+        me.suit = 'marine';
+        const places = current.places.map((p) => me.pos.clone().set(...p));
+        const at = places.find((p) => mechOutside(p) === (name !== 'outside'));
+        const until = S.now + 30;
+        // It comes up only once others are gone, so ask until it does
+        do {
+          me.pos.copy(at);
+          Object.assign(me, { charge: name === 'outside' ? 100 : 50, held: 0, hp: 100 });
+          await next();
+          if (!on()) tip(name);
+        } while (!on().match({ earn: /core/, inside: /Get inside/, outside: /Go outside/ }[name]) && S.now < until);
+      }, name);
+      await goes();
+    }
   }
 } catch (e) {
   console.log('FAILED', e.message);

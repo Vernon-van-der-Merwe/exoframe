@@ -51,6 +51,8 @@ const watch = (p) => p.evaluate(() => {
   }, 30);
 });
 const still = (p) => p.evaluate(() => still);
+/** What a missing score can come from. */
+const why = (p) => p.evaluate(() => JSON.stringify({ id: exo.me.id, round: exo.me.round, n: exo.match().n, left: exo.match().left, wins: exo.match().wins, note: localStorage['exoframe-score'] }));
 const round = (p) => p.evaluate(() => exo.match().n);
 const row = (p, name) => p.evaluate((name) => exo.standings().filter((s) => s.name === name).map((s) => `${s.k}/${s.d}`).join(), name);
 /** Everybody lives, so that only the hosting changes something. */
@@ -128,7 +130,8 @@ try {
   const [name, goes] = next === b ? ['Ben', b] : ['Cas', c];
   const [killer, victim] = [await goes.evaluate(() => exo.me.id), stays];
   for (let i = 0; i < 2; i++) {
-    await until(() => victim.evaluate(() => !exo.me.dead));
+    // On a busy computer the game's three seconds take longer
+    await until(() => victim.evaluate(() => !exo.me.dead), 25000);
     await victim.evaluate((by) => ((exo.me.protT = 0), exo.applyDamage({ foot: 999, suit: 999 }, by)), killer);
     await wait(700);
   }
@@ -140,14 +143,14 @@ try {
   await goes.goto(link);
   await ready(goes);
   await goes.click('#go');
-  await until(async () => (await row(stays, name)) !== '');
-  await wait(1000);
-  check((await row(stays, name)) === before && (await row(goes, name)) === before, `back by the link with it: ${await row(stays, name)} and ${await row(goes, name)}`);
+  const again = () => until(async () => (await row(stays, name)) === before && (await row(goes, name)) === before);
+  check((await again()) && (await goes.evaluate(() => exo.me.id)) === killer, `back by the link with it: ${await row(stays, name)} and ${await row(goes, name)}`);
   await goes.reload();
   await ready(goes);
   await goes.click('#go');
-  await wait(3000);
-  check((await row(stays, name)) === before && (await row(goes, name)) === before, `and after reloading the page: ${await row(stays, name)} and ${await row(goes, name)}`);
+  await until(async () => (await row(stays, name)) === '', 3000);
+  const kept = await again();
+  check(kept, `and after reloading the page: ${await row(stays, name)} and ${await row(goes, name)}${kept ? '' : ` ${await why(goes)} ${await why(stays)}`}`);
   await stays.evaluate(async () => {
     const { S } = exo;
     S.match = { ...S.match, phase: 'warmup' };

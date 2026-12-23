@@ -99,7 +99,8 @@ export class Stage {
   /**
    * `eyes` is the seat this screen looks through, `at` where its camera is, `first` whether that is from inside the figure.
    */
-  update(game: Game, eyes: number, camera: THREE.Vector3, first: boolean, dt: number) {
+  /** `fade` is how much the player's own spy is in the way of the camera, 0 to 1. */
+  update(game: Game, eyes: number, camera: THREE.Vector3, first: boolean, dt: number, fade = 0) {
     const r = game.round;
     const spyEyes = game.spy(eyes);
     let beam = 0;
@@ -120,7 +121,7 @@ export class Stage {
         // Nothing more than the light that is really there. Someone barely seen is only a hint of a shape
         least = 0.04;
         k = k > 0.96 ? 1 : k * 0.75;
-      } else if (i === eyes) k *= Math.max(0, Math.min(1, (away - 1.1) / 0.9));
+      } else if (i === eyes) k *= Math.min(Math.max(0, Math.min(1, (away - 1.1) / 0.9)), 1 - 0.85 * fade);
       at.copy(f.pos).setY(f.pos.y + 1);
       const light = game.light.near(at);
       g.held = guard && game.fighters.some((s) => s.how === 'hold' && s.on === i);

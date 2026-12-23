@@ -571,7 +571,7 @@ async function camera() {
   for (const [name, [at, yaw, low]] of Object.entries(list)) {
     await g.put(0, at, yaw, { low });
     await wait(700);
-    const s = await g.p.evaluate(() => ({ dist: +heist.my.dist.toFixed(2), lift: +heist.my.lift.toFixed(2) }));
+    const s = await g.p.evaluate(() => ({ dist: +heist.my.dist.toFixed(2), fade: +heist.arm().fade.toFixed(2) }));
     console.log('    ', name, JSON.stringify(s));
     await g.shot(`camera-${name}`);
   }

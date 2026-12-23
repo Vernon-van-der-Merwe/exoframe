@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { MAPS } from '../src/maps/index.ts';
 import type { Box, MapDef } from '../src/maps/kit.ts';
 import { controls, newBody, shove, stepBody, suitUp, type Body, type Controls, type Moment } from '../src/body.ts';
-import { addField, fields, slamAt } from '../src/rules.ts';
+import { addField, fields, slamAt, slamReach } from '../src/rules.ts';
 import { CALLABLE, FOOT, SIZES, SLAM, SUITS, type SuitId } from '../src/suits.ts';
 import { fitNear, loadMap, roomAt } from '../src/world.ts';
 
@@ -265,6 +265,12 @@ test('cutting the thrusters drops a suit, a Bastion then shakes the ground, and 
   assert.ok(near.foot > 5 && near.push!.x > 2 && near.push!.y > 2);
   assert.equal(slamAt(b.fell, b.pos, b.pos.clone().add(new THREE.Vector3(2, 3, 0))), undefined, 'not in the air');
   assert.equal(slamAt(SLAM.from - 1, b.pos, b.pos), undefined, 'not after a hop');
+  // The ring drawn on the ground is the reach, so it has to be exactly that
+  for (const fell of [SLAM.from, SLAM.from * 1.4, SLAM.from * 2, SLAM.from * 3]) {
+    const at = (far: number) => slamAt(fell, b.pos, b.pos.clone().add(new THREE.Vector3(far, 0, 0)));
+    assert.ok(at(slamReach(fell) - 0.05) && !at(slamReach(fell) + 0.05), `${slamReach(fell)} m at ${fell} m/s`);
+  }
+  assert.deepEqual([slamReach(SLAM.from), slamReach(SLAM.from * 2)], [...SLAM.radius]);
   fields.length = 0;
   addField(new THREE.Vector3(0, 0, 0), 'x');
   const k = body('kestrel');

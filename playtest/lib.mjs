@@ -54,23 +54,24 @@ const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebK
 
 /**
  * A page with a room server of its own (rooms.mjs). Only `real: true` reaches the one of `npm run dev` in server/: see real.mjs.
- * `touch` makes it a phone or tablet, `touch: 'iphone'` one that cannot capture a mouse or go full screen, `touch: 'android'` one that says it is Android, and `touch: 'laptop'` a computer with a touch screen.
+ * With `beside` it is another tab in the browser of that page, and shares what the game keeps there. `touch` makes it a phone or tablet, `touch: 'iphone'` one that cannot capture a mouse or go full screen, `touch: 'android'` one that says it is Android, and `touch: 'laptop'` a computer with a touch screen.
  */
-export async function open({ width = 1280, height = 720, touch, real = false } = {}) {
-  const browser = await chromium.launch({
+export async function open({ width = 1280, height = 720, touch, real = false, beside } = {}) {
+  const browser = beside ? beside.context().browser() : await chromium.launch({
     channel: 'chrome',
     headless: true,
     args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=no-user-gesture-required', 
       // Direct connections stay on this computer: nobody outside is asked for our address, and Chrome does not hide it from itself
       '--host-resolver-rules=MAP stun.* ~NOTFOUND', '--disable-features=WebRtcHideLocalIpsWithMdns'],
   });
-  const page = await browser.newPage({
+  const context = beside ? beside.context() : await browser.newContext({
     viewport: { width, height },
     ...(touch && { hasTouch: true }),
     ...(touch && touch !== 'laptop' && { isMobile: true, deviceScaleFactor: 2 }),
     ...(touch === 'iphone' && { userAgent: IPHONE }),
     ...(touch === 'android' && { userAgent: ANDROID }),
   });
+  const page = await context.newPage();
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.stack.slice(0, 500)));
   await page.addInitScript(touch === 'iphone' ? asIphone : fakePointerLock);

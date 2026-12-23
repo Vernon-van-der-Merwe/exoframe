@@ -18,6 +18,7 @@ Browser arena shooter: fight on foot, earn a mech suit, lose it, keep fighting. 
 | `src/tips.ts` | One short line when it helps someone new; each stops for good once they have done it |
 | `src/net.ts`, `src/smooth.ts`, `src/session.ts` | What players tell each other; steady paths from position packets; rounds, bots and room setup, run by the host |
 | `src/online.ts`, `src/address.ts`, `server/` | How it gets there: rooms, direct connections between players, and the server that introduces them, see `server/README.md`; the server's address |
+| `src/notes.ts` | What a page writes down for the next one, in its tab and in the browser. Imports nothing |
 | `src/match.ts` | Round rules, pure |
 | `src/combat.ts`, `src/skills.ts`, `src/movement.ts` | Shooting and damage; suits and abilities; keys to moves to sounds |
 | `src/body.ts` | How a body moves, on foot and in every suit, for people and bots alike. Pure |
@@ -36,7 +37,7 @@ Browser arena shooter: fight on foot, earn a mech suit, lose it, keep fighting. 
 | `src/scene.ts`, `src/post.ts` | Renderer, lights and quality; the comic-page look (ink, dots, outlines on fighters) |
 | `src/halo.ts` | The mask of where fighters are and the line round them: ink up close, a pale edge far away |
 | `src/pace.ts` | How much is drawn on slower graphics cards, and waiting for the card so the view never trails the mouse |
-| `src/arm.ts` | Where the camera sits behind a suit, and how it gets past posts and walls without moving the aim. Pure |
+| `src/arm.ts` | Where the camera sits behind a suit, how it gets past posts and walls with the aim as steady as can be, and how see-through the suit is when in the way. Pure |
 | `src/view.ts`, `src/gun.ts`, `src/hands.ts`, `src/reloads.ts` | Camera feel and recoil; first-person guns; the hands on them; what a reload or swap looks like at each moment |
 | `src/fx.ts`, `src/particles.ts`, `src/words.ts` | Effects by moment; pooled particles and marks; pop-up sound words |
 | `src/sound.ts` | `play(name, { at, kind })` and `updateSound(dt)` |
@@ -60,6 +61,7 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - What goes through the server is sent in bundles, twice a second, and played back in its own time (`BUNDLE` in `online.ts`). Every message there costs allowance, so send nothing new another way.
 - Everyone in a room has the same build: the server turns others away, and the page says who has to reload. The build goes by `src/` and `index.html` as committed (`vite.config.ts`), so after any change to those, friends in an open room have to reload before someone new can join.
 - The host can change at any moment of a match: a phone that sleeps passes it on, and one that goes quiet is replaced in about 2 seconds. What the next host needs has to be in the room values.
+- Who someone is in a room (`myId`) outlives the page: whoever comes back in the same browser gets their old id, with the score and rounds won that belong to it, and first says goodbye for the old self a crash may have left there. Go by ids, never by names: two players can have the same one.
 - A message (`send`) can overtake another. Values cannot go back to an older one.
 - `server/room.ts` and `src/online.ts` must fit together: when one changes so that older pages no longer work, deploy the server first.
 - Everything is original. No names, characters, looks, music or levels from existing games or films. No downloaded assets: models, textures and sound are made in code.
@@ -83,7 +85,8 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `node playtest/flow.mjs [map] [runs]` lets thousands of pretend people and suits loose on an arena, without a browser, and counts what stops them
 - `node playtest/moves.mjs [folder]` does every move with real keys and measures it; `node playtest/seen.mjs` checks how a fast mover looks to someone else, and that shots at it count
 - `node playtest/feel.mjs [folder]` checks what moving looks like through the camera, keys held through a pause, running out of energy in the air, and the view when a suit is lost
-- `node playtest/duel.mjs [folder]` checks that two screens agree on rounds, reloads, damage from behind, charge, broken suits and who sees a cloaked one
+- `node playtest/arm.mjs [map] [minutes] [seed]` flies every suit about an arena without a browser and counts how often the camera behind it is cramped, jumps, loses sight of the suit or has it in the way of the aim
+- `node playtest/duel.mjs [folder]` checks that two screens agree on rounds, reloads, damage from behind, hard landings, charge, broken suits and who sees a cloaked one
 - `node playtest/crowd.mjs` lets three people and bots fight, drops the host, and compares every score with every kill feed. `stay.mjs` cuts two people off and has a winner leave; `slow.mjs` does the room screen with a slow room service
 - `node playtest/gyre.mjs` checks the Gyre's shove and heavy ground reach another player
 - `node playtest/lag.mjs [url]` measures how far the picture trails the mouse at growing loads
@@ -99,6 +102,8 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `node playtest/far.mjs [seconds] [people]` has a player whom nobody reaches directly: how many messages that costs in three hours, and how late and evenly they move
 - `node playtest/host.mjs` lets a phone that hosts fall asleep and a computer that hosts stop, and has someone leave and come back with their score
 - `node playtest/heist.mjs [spy,guard,ninja,camera,pad,sneak] [folder]` plays the spies and guards mode with real keys, `heist-four.mjs [scene]` online, `heist-sim.mjs [rounds]` with bots only. The rest is listed in `docs/heist.md`
+- `node playtest/back.mjs [real|quiet]` crashes a player's page and has them come back, next to someone else with the same name; with `real` through the real room server, with `quiet` while the host says nothing for a while
+- `node playtest/wake.mjs` has a page that was hidden take over the bots, which starts with a frame of no length (`dt` 0): whatever divides by `dt` must allow for that
 - `node playtest/cut.mjs [arena]` cuts players off from the server and from each other during a match, with `arena` just as the host picks another arena
 
 ## Test links
