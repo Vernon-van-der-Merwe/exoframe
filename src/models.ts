@@ -660,7 +660,7 @@ export function makeShimmer(avatar: THREE.Object3D): THREE.SkinnedMesh {
  * notice as it goes past, never a shape to aim at: only a Kestrel close by sees that.
  */
 export const shimmerAt = (away: number, speed: number) =>
-  (0.07 + 0.3 * Math.min(1, speed / 16)) * (0.25 + 0.75 * (1 - THREE.MathUtils.smoothstep(away, 4, 24)));
+  (0.07 + 0.22 * Math.min(1, speed / 16)) * (0.25 + 0.75 * (1 - THREE.MathUtils.smoothstep(away, 4, 24)));
 
 /** Translucent bubble shown around a fortified suit. */
 export function makeShield(): THREE.Mesh {

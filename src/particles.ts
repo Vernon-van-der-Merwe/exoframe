@@ -152,7 +152,8 @@ const GLOWING = `
       a = smoothstep(1., .5, r) * (1. - k);
     } else if (shape == ${LAMP}) {
       float disc = smoothstep(.46, .42, r), rim = smoothstep(.58, .54, r);
-      a = cover = max(rim, (1. - r) * (1. - r) * 2.2 * step(r, 1.));
+      // Never more than all of it: that would take away light that is not there
+      a = cover = max(rim, .45 * pow(clamp((1. - r) / .42, 0., 1.), 2.));
       c = mix(tint, vec3(.03, .018, .06), rim * (1. - disc));
     } else {
       // Rings of light thin out as they grow, and break up into strokes

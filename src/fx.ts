@@ -376,7 +376,7 @@ export class Fx {
     bones.chest.updateWorldMatrix(true, false);
     const p = bones.chest.localToWorld(new THREE.Vector3(0, y * style.reach, z * style.reach));
     // Pure red, and no brighter than the page can show as red: more of it turns yellow, then white
-    this.add({ shape: LAMP, light: true, p, color: hot(0xff0a06, 1.15), life: Math.max(dt * 1.5, 0.001), size: [0.36, 0.36] });
+    this.add({ shape: LAMP, light: true, p, color: hot(0xff0a06, 1.15), life: Math.max(dt * 1.5, 0.001), size: [0.33, 0.33] });
   }
 
   /** One small solid thing thrown from a gun. */
