@@ -468,7 +468,9 @@ export function catcher(b: Build, x: number, y: number, z: number, tall: number,
     b.lathe('earth', hex, 0, 0, [[r * 1.25, 0], [r * 1.05, tall * 0.3], [r * 0.86, tall * 0.62], [r * 0.95, tall * 0.7], [r * 1.12, tall * 0.74]], 16);
     for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; b.sweep('wood', 0x9c6f43, [V(Math.cos(a) * r * 1.05, tall * 0.74, Math.sin(a) * r * 1.05), V(Math.cos(a) * r * 1.22, tall * 0.84, Math.sin(a) * r * 1.22), V(Math.cos(a) * r * 0.9, tall * 0.95, Math.sin(a) * r * 0.9)], 0.16, 0.3); }
     b.lathe('grille', 0x59626a, 0, 0, [[r * 0.75, tall * 0.74], [r * 0.75, tall * 0.94]], 12);
-    b.lathe('copper', 0xc07c48, 0, 0, [[r * 1.45, tall * 0.9], [r * 1.1, tall * 0.965], [r * 0.4, tall * 1.03], [0, tall * 1.12]], 16);
+    b.lathe('copper', 0xc07c48, 0, 0, [[r * 1.45, tall * 0.9], [r * 1.24, tall * 0.955], [r * 1.16, tall * 0.98]], 16);
+    // Flat on top, since whoever flies lands there
+    b.lathe('deck', 0xb98a5a, 0, 0, [[r * 1.16, tall * 0.98], [0, tall * 0.98]], 16);
     b.small(() => { for (const h of [0.2, 0.38, 0.55]) for (const a of [0, 2.1, 4.2]) b.put(0, 0, 0, a + h * 3, () => b.rod('wood', 0x8a5f3a, [0, tall * h, r * 0.7], [0, tall * h, r * 1.45], 0.07)); });
   });
 }
