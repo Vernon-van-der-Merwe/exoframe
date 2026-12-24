@@ -1,4 +1,4 @@
-import { BLOOM, bench, cabin, cells, CROPS, DEEP, GREEN, lines, post, roofOver, rope, rover, SAGE, stall, tank, vaultLeaf, washing, window_ } from '../parts/town.ts';
+import { BLOOM, bench, cabin, cells, CROPS, DEEP, GREEN, lines, post, roofOver, rope, rover, SAGE, stall, tank, vaultLeaf, washing, wheel, window_ } from '../parts/town.ts';
 import { type Build, V, type Kind, type P } from '../parts/build.ts';
 import { ridges, rough, smooth } from '../parts/height.ts';
 import { skin, type Skin } from '../parts/skin.ts';
@@ -169,17 +169,33 @@ p.block(25, 28, 27.4, 30, T1, T2, ROCK);
 
 const WALLS = [0xf2e8d5, 0xe8d3ae, 0xf0e6d6, 0xe9e2d2], SHUT = [0x3f7f86, 0xc9543a, 0x5d8a4a, 0xd99a35], ROOFS = [0x9a5c3e, 0x7d6a58, 0xa8663f];
 let count = 0;
-/** A house round x, z: a room to go into with a door in front, one at the back and windows, solid above. Under the bent roof one sees it is a few flat steps to stand on. */
+/** The underside of the bent roof `roofOver` draws, at `q` from the eaves behind (-1) to those in front (1). */
+const bend = (q: number, d: number, h: number) => h + 0.1 + d * 0.34 * (1 - Math.abs(q) ** 2.3) * (1 - 0.18 * q) - Math.max(0, Math.abs(q) - 0.8) * 0.6;
+/** The same roof as something to stand on: low steps that follow it, and what is under it. */
+function roofSteps(cx: number, cz: number, y: number, w: number, d: number, h: number, back: boolean, up: number) {
+  const N = 18, Z = d / 2 + 1, slab = Array.from({ length: N }, (_, i) => {
+    const at = (k: number) => bend((back ? 1 : -1) * ((k / N) * 2 - 1), d, h), a = at(i), c = at(i + 1);
+    const top = Math.max((a + c) / 2 + up, a, c);
+    return { z: cz - Z + (Z * 2 * i) / N, top: y + top, foot: y + Math.min(a, c, top - 0.3) };
+  });
+  for (const s of slab) p.block(cx - w / 2 - 0.75, cx + w / 2 + 0.75, s.z, s.z + (Z * 2) / N, s.foot, s.top, NONE);
+  for (let i = 0; i < N; i += 2) {
+    const z0 = Math.max(slab[i].z, cz - d / 2), z1 = Math.min(slab[i].z + (Z * 4) / N, cz + d / 2);
+    if (z1 - z0 > 0.3) p.block(cx - w / 2, cx + w / 2, z0, z1, y + h, Math.max(slab[i].foot, slab[i + 1].foot) + 0.02, NONE);
+  }
+}
+/** A house round x, z: a room to go into with a door in front, one at the back and windows, solid above. */
 function home(cx: number, cz: number, y: number, o: { levels?: number; top?: 'solar' | 'meadow' | 'plain'; back?: boolean; w?: number } = {}) {
-  const { levels = 1, top = 'plain', back = false, w = 8.4 } = o, d = 6.4, i = count++, h = levels * 2.9 + 0.6, rise = d * 0.34, t = 0.4;
+  const { levels = 1, top = 'plain', back = false, w = 8.4 } = o, d = 6.4, i = count++, h = levels * 2.9 + 0.6, t = 0.4;
   const [x0, x1, z0, z1] = [cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2];
   p.room(x0, x1, z0, z1, y, y + 3.2, { s: [[cx + 2, 1.8, 2.8], [cx - 2, 1.6, 1.5, 1]], n: [[cx - 2, 1.8, 2.8], [cx + 2, 1.6, 1.5, 1]], e: [[cz, 1.6, 1.5, 1]], w: [[cz, 1.6, 1.5, 1]] }, PLASTER, 0, t);
   p.block(x0, x1, z0, z1, y + 3.2, y + h, PLASTER);
   p.block(cx - 0.6, cx + 0.6, cz - 1.2, cz + 1.2, y, y + 2.4, DRAWER);
-  p.block(x0 - 0.7, x1 + 0.7, z0 - 0.9, z1 + 0.9, y + h, y + h + 0.35, NONE);
-  for (const [q, up] of [[0.72, 0.62], [0.48, 0.9], [0.24, 1.08]]) p.block(x0 - 0.7, x1 + 0.7, cz - (d / 2 + 1) * q, cz + (d / 2 + 1) * q, y + h + 0.35, Math.round((y + h + 0.2 + rise * up) * 10) / 10, NONE);
+  roofSteps(cx, cz, y, w, d, h, back, top === 'meadow' ? 0.42 : 0.24);
   extra.push((b) => b.put(cx, y, cz, back ? Math.PI : 0, () => {
     roofOver(b, w, d, h, { roof: ROOFS[i % 3], top, wall: WALLS[i % 4] });
+    // The walls go on up to the roof under the eaves
+    for (const s of [-1, 1]) b.box('plaster', WALLS[i % 4], 0, h, s * (d / 2 - 0.1), w, bend(-s * (d / 2 / (d / 2 + 1)), d, h) - h + 0.05, 0.2, 0, 0, 'fb');
     for (const s of [-1, 1]) for (const q of [-1, 1]) b.box('wood', 0x9c6f43, s * (w / 2 - 0.1), 0, q * (d / 2 - 0.1), 0.26, h, 0.26, 0, 0, `${s > 0 ? 'r' : 'l'}${q > 0 ? 'f' : 'b'}`);
     for (const q of [-1, 1]) b.box('wood', 0x9c6f43, 0, 3, q * (d / 2 + 0.01), w, 0.22, 0.06, 0, 0, `${q > 0 ? 'f' : 'b'}tu`);
     for (const turn of [0, Math.PI]) b.put(0, 0, 0, turn, () => {
@@ -221,18 +237,28 @@ p.block(29, 38, 8.6, 9.4, 0, 4.6, EARTH);
 p.block(-39, -37.8, 10.4, 15, 0, 2.2, HEDGE);
 p.block(-20.4, -14.8, 8.6, 9.8, 0, 2.2, HEDGE);
 p.block(40.2, 41.4, 4.4, 9, 0, 2.2, HEDGE);
-const market = (x: number, z: number, hex: number) => { p.block(x - 1.5, x + 1.5, z + 0.1, z + 1.1, 0, 0.95, NONE); extra.push((b) => stall(b, x, 0, z, 0, hex, 3)); };
+const market = (x: number, z: number, hex: number) => {
+  p.block(x - 1.55, x + 1.55, z + 0.04, z + 1.16, 0, 0.93, NONE);
+  p.block(x - 1.36, x + 1.06, z + 0.26, z + 0.98, 0.93, 1.32, NONE);
+  // The cloth over it, in strips
+  for (let i = 0; i < 5; i++) { const v = (i + 0.5) / 5, y = 3.04 - v * 0.62 - Math.sin(v * Math.PI) * 0.16; p.block(x - 1.85, x + 1.85, z - 1.15 + 0.54 * i, z - 0.61 + 0.54 * i, y - 0.3, y, NONE); }
+  extra.push((b) => stall(b, x, 0, z, 0, hex, 3));
+};
 market(18, 5.4, 0xe2703a); market(32, 4.4, 0x3f8f8a); market(18.6, 10.4, 0xe0a63c);
-const load = (x: number, y: number, z: number, hex = 0xe2703a) => { p.add(x, z, 1.4, 2.4, y, 1.25, NONE); extra.push((b) => rover(b, x, y, z, 0, hex)); };
+const load = (x: number, y: number, z: number, hex = 0xe2703a) => {
+  p.add(x, z, 1.44, 2.06, y, 0.54, NONE); p.add(x, z, 1.24, 2.2, y + 0.3, 0.4, NONE); p.add(x, z, 0.9, 1.8, y + 0.7, 0.47, NONE);
+  extra.push((b) => { rover(b, x, y, z, 0, hex); b.box('metal', 0x2f353b, x, y + 0.04, z, 1.06, 0.27, 1.9, 0, 0, 'fblr'); });
+};
 load(-10.4, 0, 16.4); load(28.4, 0, 12.8, 0x3f8f8a); load(-31.4, T1, 18.8, 0xe0a63c); load(30.4, T1, 19); load(-24.4, T2, 37.4); load(-37, 0, 5.4);
 const crop = (x: number, z: number, w: number, d: number, y = 0) => { p.add(x, z, w, d, y, 0.4, SOIL); extra.push((b) => b.rows(x, y + 0.38, z, w - 0.4, d - 0.4, CROPS, 0.55)); };
 crop(-41.4, 4.8, 3.6, 2.6); crop(20, 35, 8, 3, T2); crop(20, 40, 8, 3, T2); crop(-22, 41, 6, 3, T2);
 p.block(-26, -20, 33.4, 34.6, T2, T2 + 2.2, HEDGE); p.block(27.4, 28.6, 33, 39, T2, T2 + 2.2, HEDGE);
-/** Something round, as two boxes across each other. */
-const round = (x: number, z: number, r: number, y: number, h: number) => { p.add(x, z, r * 1.84, r * 1.16, y, h, NONE); p.add(x, z, r * 1.16, r * 1.84, y, h, NONE); };
-const water = (x: number, y: number, z: number) => { round(x, z, 1.35, y, 4.6); extra.push((b) => { tank(b, x, y, z, 1.35, 3, 1.2); b.lathe('metal', 0x4b545c, x, z, [[1.35, y], [1.35, y + 1.25]], 14); }); };
+/** Something round, as boxes across each other: half as wide and half as deep, as parts of its radius. */
+const ROUND = [[0.98, 0.32], [0.88, 0.54], [0.72, 0.72], [0.54, 0.88], [0.32, 0.98]];
+const round = (x: number, z: number, r: number, y: number, h: number) => { for (const [a, c] of ROUND) p.add(x, z, a * r * 2, c * r * 2, y, h, NONE); };
+const water = (x: number, y: number, z: number) => { round(x, z, 1.35, y, 4.2); round(x, z, 1.1, y + 4.1, 0.3); round(x, z, 0.8, y + 4.1, 0.58); extra.push((b) => { tank(b, x, y, z, 1.35, 3, 1.2); b.lathe('metal', 0x4b545c, x, z, [[1.35, y], [1.35, y + 1.25]], 14); }); };
 water(-15.4, T2, 40); water(41, T2, 33); water(11, T2, 37);
-const power = (x: number, y: number, z: number, turn = 0) => { p.add(x, z, turn ? 1 : 3, turn ? 3 : 1, y, 1.6, NONE); extra.push((b) => cells(b, x, y, z, turn ? Math.PI / 2 : 0)); };
+const power = (x: number, y: number, z: number, turn = 0) => { for (const [w, d, h] of [[3, 0.9, 0.3], [2.7, 0.7, 1.45]]) p.add(x, z, turn ? d : w, turn ? w : d, y, h, NONE); extra.push((b) => cells(b, x, y, z, turn ? Math.PI / 2 : 0)); };
 power(-8, T2, 36); power(15.4, T1, 20, 1); power(-39, T1, 30); power(6.8, 0, 18);
 
 const TREES: [number, number, number, number, number][] = [[-26.6, 0, 14.6, 7, 0], [26.6, 0, 6.6, 7.4, 1], [10, 0, 14.4, 7, 0], [-14.4, T1, 19, 6, 1], [30, T1, 25, 6.2, 0], [-40, T2, 38, 6.6, 1], [3, T2, 39, 6.6, 0], [28.4, T2, 41.4, 6.4, 0]];
@@ -241,19 +267,24 @@ for (const [x, y, z, tall, kind] of TREES) {
   extra.push((b) => b.tree(x, y, z, tall, kind ? SAGE : GREEN, { fruit: kind ? undefined : 0xe8842e, thick: 3 }));
 }
 
+for (const [x, y, z] of [[-8.6, 0, 11.6], [-36, T2, 33], [34, T1, 16.4]]) {
+  p.block(x - 1.05, x + 1.05, z - 0.35, z + 0.25, y, y + 0.51, NONE); p.block(x - 1.05, x + 1.05, z + 0.18, z + 0.48, y, y + 0.98, NONE);
+  extra.push((b) => bench(b, x, y, z, Math.PI));
+}
+// The vault door stands open beside the way in
+for (const [a, c] of ROUND) { p.block(7.3 - a * 1.75, 7.3 + a * 1.75, 18.7, 19, 2.2 - c * 1.75, 2.2 + c * 1.75, NONE); p.block(7.3 - a * 1.45, 7.3 + a * 1.45, 18.36, 18.7, 2.2 - c * 1.45, 2.2 + c * 1.45, NONE); }
+extra.push((b) => vaultLeaf(b, 5.2, 2.2, 18.7, 0, 2.1, 0xe2703a));
+
 // ---- Paths, plants and signs of work. Nothing here is solid
 
 extra.push((b) => {
   for (const [x0, x1, y, z] of [[-38, -28, T1, 17], [14, 22, T1, 15], [36, 42, T1, 15], [-12, -5, T2, 19], [5, 12, T2, 19], [-38, -30, T2, 31], [30, 42, T2, 30]]) b.trail([x0, y, z - 0.05], [x1, y, z - 0.05], [0, 0, -1], 1.4, GREEN, 0.8, BLOOM);
   lines(b, [-13, 3.5, 16.95], [-18, 3.5, 16.95], [0, 0, -1]); lines(b, [-13, 8.6, 18.95], [-3.6, 8.6, 18.95], [0, 0, -1]); lines(b, [3.6, 8.6, 18.95], [13, 8.6, 18.95], [0, 0, -1]);
-  // The vault door stands open beside the way in
-  vaultLeaf(b, 5.2, 2.2, 18.7, 0, 2.1, 0xe2703a);
   for (const x of [-30, -24, -16, 16, 24]) b.box('glow', 0xffe0b0, x, IN - 0.1, 25.5, 1.6, 0.1, 0.24, 0, 0, 'fblru');
   for (const [x, z] of [[-22.8, 20.5], [22, 19.4], [0, 22.4], [0, 26.6]]) b.box('glow', 0xffe0b0, x, IN - 0.1, z, 2.4, 0.1, 0.24, 0, 0, 'fblru');
   for (const x of [-9, 0, 9]) b.box('glow', 0xffe0b0, x, 9.3, 24, 1.6, 0.1, 0.24, 0, 0, 'fblru');
   for (const [x, y, z, t] of [[-12.4, 0, 11, 1], [16, 0, 13, 2], [-40, 0, 9, 0], [36, 0, 11, 0], [-29, T1, 20, 0], [29, T1, 17, 0], [-14, T2, 32.4, 0], [14.4, T2, 32, 0]]) post(b, x, y, z, t);
   washing(b, [-29.8, T1 + 3, 24], [-24.2, T1 + 3.6, 24]);
-  bench(b, -8.6, 0, 11.6, Math.PI); bench(b, -36, T2, 33, Math.PI); bench(b, 34, T1, 16.4, Math.PI);
   b.rack(-26, 0, 18.7, 0);
   for (const [x, y, z, t] of [[13, 12, 13, 0.6], [-22, 9, 12, 2.4]]) b.drone(x, y, z, t);
   b.small(() => {
@@ -269,7 +300,54 @@ for (const s of [1, -1]) {
   const E = HALF + 1.4, side = (a: number, c: number): [number, number] => (s > 0 ? [a, c] : [-c, -a]);
   whole.block(-E, E, ...side(HALF, E), 0, 17, ROCK);
   whole.block(...side(HALF, E), -17, 17, 0, 9.5, STONE);
+  whole.block(...side(HALF - 0.3, HALF), -17, 17, 8.9, 9.5, CAST);
   for (const [a, c] of [[17, HALF], [-HALF, -17]]) whole.block(...side(HALF, E), a, c, 0, 14, ROCK);
+}
+
+/**
+ * What the wall at one end shows: the waterworks of the valley. Arches with stores and gates in them, all but flat, so that one
+ * can run along the wall; bars where the stream goes through; and behind it the wheel the stream turns.
+ */
+function works(b: Build) {
+  b.put(HALF, 0, 0, -Math.PI / 2, () => {
+    /** What fills an arch, `out` from the wall, from y0 up to a round top. */
+    const fill = (kind: Kind, hex: number, X: number, w: number, y0: number, spring: number, out: number) =>
+      b.grid(kind, hex, 14, 1, (u, v) => { const a = (u - 0.5) * w, top = spring + Math.sqrt(Math.max(0, w * w / 4 - a * a)); return V(X + a, y0 + (top - y0) * v, out); }, (u, v) => { const a = (u - 0.5) * w; return [a, y0 + (spring + Math.sqrt(Math.max(0, w * w / 4 - a * a)) - y0) * v]; });
+    const ring = (X: number, w: number, spring: number, hex: number) => {
+      const r = w / 2 + 0.18, line = [V(X - r, 0, 0.02), ...Array.from({ length: 15 }, (_, i) => { const a = Math.PI * (1 - i / 14); return V(X + Math.cos(a) * r, spring + Math.sin(a) * r, 0.02); }), V(X + r, 0, 0.02)];
+      b.sweep('cast', hex, line, 0.08, 0.36, { side: [0, 0, 1] });
+    };
+    // The water gate: dark behind its bars, with the winch that lifts them above it
+    fill('metal', 0x1c2a30, 0, 3.6, 0, 2, 0.02);
+    for (let i = -3; i <= 3; i++) b.box('metal', 0x59626a, i * 0.48, 0, 0.05, 0.1, 2 + Math.sqrt(3.24 - (i * 0.48) ** 2), 0.05, 0, 0, 'flr');
+    for (const y of [0.9, 2]) b.box('copper', 0xc07c48, 0, y, 0.06, 3.6, 0.16, 0.06, 0, 0, 'ftu');
+    ring(0, 3.6, 2, 0xe6dfcf);
+    b.box('wood', 0x9c6f43, 0, 4.6, 0.04, 3.2, 0.5, 0.08, 0, 0, 'flrtu');
+    b.box('screen', 0x8df0a8, 0, 4.72, 0.09, 0.7, 0.26, 0.02, 0, 0, 'f');
+    for (const s of [-1, 1]) b.tube('copper', 0xc07c48, [V(s * 2.6, 0, 0.07), V(s * 2.6, 7.2, 0.07), V(s * 16.6, 7.2, 0.07)], 0.08);
+    for (const s of [-1, 1]) [4.9, 9.5, 14.1].forEach((X, i) => {
+      if (i === 1) {
+        // A pair of timber gates to the fields outside
+        fill('wood', 0xa87a4c, s * X, 3.4, 0, 3.2, 0.03);
+        b.box('wood', 0x6f4d30, s * X, 0, 0.05, 0.1, 4.85, 0.04, 0, 0, 'f');
+        for (const y of [0.8, 3]) b.box('metal', 0x4b545c, s * X, y, 0.05, 3.3, 0.18, 0.05, 0, 0, 'f');
+      } else {
+        // Seeds of every year, behind the arch
+        fill('drawers', i ? 0x3f8f8a : 0xe2703a, s * X, 3.4, 0.5, 3.2, 0.03);
+        b.box('cast', 0xd0c8b6, s * X, 0, 0.03, 3.4, 0.5, 0.06, 0, 0, 'ft');
+      }
+      ring(s * X, 3.4, 3.2, 0xe6dfcf);
+      b.box('glow', 0xffe0b0, s * X, 5.6, 0.05, 0.9, 0.14, 0.06, 0, 0, 'ftu');
+    });
+    b.box('tile', 0x2f8a86, 0, 7.7, 0.02, 34, 0.9, 0.04, 0, 0, 'f');
+    for (const [a, c] of [[-16.5, -9.5], [-6, -2.5], [4, 8.5], [11, 16.5]]) b.trail([a, 9.4, 0.32], [c, 9.4, 0.32], [0, 0, 1], 1.7, GREEN, 0.8, BLOOM);
+    // On the wall and behind it, out of reach: panels, a tank, and the wheel on its two piers
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 4; i++) b.put(s * (6.6 + i * 2.8), 9.5, -0.75, 0, () => { b.box('solar', 0x1d4684, 0, 0.35, 0, 2.6, 0.08, 1.5, 0, 0.5); for (const q of [-1, 1]) b.box('wood', 0x9c6f43, q * 1.1, 0, -0.4, 0.12, 0.8, 0.12, 0, 0, 'fblr'); });
+      b.box('cast', 0xd0c8b6, s * 2.1, 0, -6.6, 1, 11, 1.8, 0, 0, 'fblrt');
+    }
+    wheel(b, 0, 10.4, -6.6, 0, 4.6, 2.4);
+  });
 }
 
 const height = (x: number, z: number) => {
@@ -337,6 +415,7 @@ export const seedhall: MapDef = {
       b.both(() => {
         hall(b);
         for (const f of extra) f(b);
+        works(b);
         for (const s of [-1, 1]) b.grid('water', 0x2f9aa0, 1, 1, (u, v) => V(s * (6.4 + (HALF - 6.4) * (s > 0 ? u : 1 - u)), 0.05, 2 * (1 - v)), (u, v) => [u * (HALF - 6.4), v * 2]);
         const line = rope(b, [-16.4, T2 + 9, 38], [16.4, T2 + 9, -38], 2, 0.06), q = line(0.3);
         cabin(b, q.x, q.y, q.z, -0.4, 0xe2703a);
