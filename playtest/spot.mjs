@@ -41,7 +41,7 @@ try {
               const len = d.length();
               return W.rayWorld(from, d.normalize()) > len + 0.8;
             }));
-            if (clear) seen.push({ a, at });
+            if (clear && Math.max(Math.abs(at.x), Math.abs(at.z)) < W.current.half - 2) seen.push({ a, at });
           }
           // The widest view holds the most of them
           let best = [];
