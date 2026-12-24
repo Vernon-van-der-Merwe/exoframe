@@ -239,11 +239,11 @@ const scenes = {
     await agree(ps, 'a lamp is dark for all, and one dart is gone', (s) => s.dark.join() === '2' && s.gear[spy1.seat].dart === 2);
 
     // A shot
-    await put(spy1.p, [-10, 0, -21], 0);
+    await put(spy1.p, [-10, 0, -19], 0);
     await put(guard1.p, [-10, 0, -22.5 + 8], 0);
-    await put(guard1.p, [-20, 0, -21], -Math.PI / 2);
+    await put(guard1.p, [-20, 0, -19], -Math.PI / 2);
     await wait(500);
-    await face(guard1.p, [-10, 1.1, -21]);
+    await face(guard1.p, [-10, 1.1, -19]);
     await click(guard1.p);
     await agree(ps, 'a shot costs the same health everywhere', (s) => s.hp[spy1.seat] === 48);
 
@@ -569,10 +569,10 @@ const scenes = {
       for (const s of heist.game.round.seats) Object.assign(s, { hp: 100, out: false, back: null });
     });
     if ((await look(far)).side === 'guard') {
-      await put(who.spy1.p, [-10, 0, -21]);
-      await put(far, [-20, 0, -21], -Math.PI / 2);
+      await put(who.spy1.p, [-10, 0, -19]);
+      await put(far, [-20, 0, -19], -Math.PI / 2);
       await wait(2000);
-      await face(far, [-10, 1.1, -21]);
+      await face(far, [-10, 1.1, -19]);
       await click(far);
       await agree(ps, 'a shot by the far one counts for all', (s) => s.hp[who.spy1.seat] === 48, 5000);
       // On the move, so the guard is somewhere else on the spy's screen than on their own
@@ -590,10 +590,10 @@ const scenes = {
       await grabFrom(far, g.seat, a);
       await agree(ps, 'the far one takes down a walking guard', (s) => s.down[g.seat], 6000);
       await g.p.keyboard.up('KeyW');
-      await put(who.guard2.p, [-20, 0, -21], -Math.PI / 2);
-      await put(far, [-10, 0, -21]);
+      await put(who.guard2.p, [-20, 0, -19], -Math.PI / 2);
+      await put(far, [-10, 0, -19]);
       await wait(2000);
-      await face(who.guard2.p, [-10, 1.1, -21]);
+      await face(who.guard2.p, [-10, 1.1, -19]);
       await click(who.guard2.p);
       await agree(ps, 'a shot at the far one counts for all', (s) => s.hp[farSeat] === 48, 5000);
     }
@@ -725,8 +725,8 @@ const scenes = {
       game.onNoise = (n) => (n.by !== heist.seat() && n.kind === 'step' && ears.steps++, noise(n));
     });
     const walk = async (keys, low) => {
-      await put(guard, [-20, 0, 8], 0);
-      await put(spy, [-20, 0, -4], Math.PI, { low });
+      await put(guard, [-23.5, 0, 8], 0);
+      await put(spy, [-23.5, 0, -4], Math.PI, { low });
       await wait(400);
       await guard.evaluate(() => Object.assign(ears, { marks: 0, wrong: 0, steps: 0 }));
       for (const k of keys) await spy.keyboard.down(k);

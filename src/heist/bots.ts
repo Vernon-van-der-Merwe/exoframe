@@ -494,7 +494,7 @@ export class HeistBots {
       }
       const q = game.fighters[g];
       const eye = game.eye(seat, a);
-      if (clear(eye, b.copy(q.pos).setY(q.pos.y + 1.6))) this.learn(this.guards, g, q.pos, true, 0);
+      if (q.pos.distanceTo(f.pos) < skill.sight && clear(eye, b.copy(q.pos).setY(q.pos.y + 1.6))) this.learn(this.guards, g, q.pos, true, 0);
       const c = this.guards.get(g);
       if (!c || game.time - c.t > 5) continue;
       const away = c.at.distanceTo(f.pos) + Math.abs(c.at.y - f.pos.y);
@@ -504,7 +504,7 @@ export class HeistBots {
     const hurt = r.seats[seat].hp < m.hp;
     m.hp = r.seats[seat].hp;
     // Being looked at in good light by someone close is as good as being seen
-    const spotted = hurt || (!!danger && danger.faces && danger.away < 20 && f.shown > skill.lit);
+    const spotted = hurt || (!!danger && danger.faces && danger.away < 20 && f.shown > 0.42);
 
     // ---- a back in reach
     const victim = game.victim(seat);
@@ -614,7 +614,7 @@ export class HeistBots {
     }
     // Quick where nobody is, quiet where somebody might be
     const quiet = near && !(open && r.left < 40);
-    want.run = !quiet && (!danger || danger.away > skill.near) && Math.max(Math.abs(f.pos.x), Math.abs(f.pos.z)) > 17 || (r.left < 45 && !near) || (open && !near);
+    want.run = !quiet && (!danger || danger.away > 15) && Math.max(Math.abs(f.pos.x), Math.abs(f.pos.z)) > 17 || (r.left < 45 && !near) || (open && !near);
     want.low ||= quiet && danger!.away < 8 && !want.grip;
     if (f.how === 'wall') {
       // Up quickly where nobody hears it. With someone right below, flat against the wall and still

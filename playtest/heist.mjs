@@ -394,7 +394,7 @@ async function guard() {
   await g.click();
   await wait(120);
   s = await g.now();
-  ok(s.seats[2].hp < 100 && s.mag === 4, 'hits a spy', JSON.stringify([s.seats[2], s.mag]));
+  ok(s.seats[2].hp < 100 && s.mag === 5, 'hits a spy', JSON.stringify([s.seats[2], s.mag]));
   await g.shot('guard-shot');
   await wait(900);
   await g.click();
@@ -404,7 +404,7 @@ async function guard() {
   await g.shot('guard-last');
   await g.tap('KeyR');
   await wait(2500);
-  ok((await g.now()).mag === 5, 'reloads');
+  ok((await g.now()).mag === 6, 'reloads');
   // Somebody in the locker
   await g.put(3, [-3, 0, -7], 0);
   await p.evaluate(() => {
@@ -509,7 +509,7 @@ async function pad() {
       await c.tap(B.swap);
       await wait(300);
       const b = await now();
-      ok(a.mag === 4 && !b.torch && b.traps === 1, 'shoots, torch, alarm', JSON.stringify([a.mag, b.torch, b.traps]));
+      ok(a.mag === 5 && !b.torch && b.traps === 1, 'shoots, torch, alarm', JSON.stringify([a.mag, b.torch, b.traps]));
       ok(!keys.test(b.text), 'names the buttons, not keys', b.text);
       if (folder) await p.screenshot({ path: `${folder}/pad-guard.png` });
     }
@@ -645,6 +645,23 @@ async function walls() {
   r = await until((s) => s.how === 'foot' && s.at[1] > 2.5);
   await up('ShiftLeft', 'KeyW');
   ok(!!r.s, 'and onto a container', JSON.stringify([r.s?.at, r.ms]));
+
+  // Indoors, where the camera has little room
+  for (const [name, at, yaw] of [['courtyard', [2.6, 0, -3.4], E], ['stairs', [15, 5, -1], E], ['hall', [-7, 0, 6.5], Math.PI / 2]]) {
+    await g.put(0, at, yaw);
+    await wait(200);
+    await down('ShiftLeft', 'KeyW');
+    const near = [];
+    let most = 0;
+    for (let i = 0; i < 14; i++) {
+      await wait(70);
+      const q = await p.evaluate(() => [heist.my.dist, heist.my.fade, heist.game.fighters[0].how, heist.game.fighters[0].pos.y]);
+      if (q[2] === 'wall') near.push(q[0]), (most = Math.max(most, q[3]));
+      if (i === 5) await g.shot(`wall-in-${name}`);
+    }
+    await up('ShiftLeft', 'KeyW');
+    ok(near.length > 1 && Math.min(...near) > 0.7, `the camera keeps off them indoors: ${name}`, `${near.map((v) => v.toFixed(1)).join(' ')} up to ${most.toFixed(1)} m`);
+  }
 
   // Too smooth: the vault rooms, and the wall round the grounds
   for (const [name, at, yaw] of [['vault', [-14, 0, -12.5], Math.PI / 2], ['grounds', [-22, 0, 0], Math.PI / 2]]) {

@@ -537,6 +537,9 @@ test('spies and guards: bots play whole rounds, and both sides win some', () => 
     for (let i = 0; i < 10; i++) {
       const g = new Game();
       const bots = new HeistBots(g, rnd);
+      // As in the game: they hear, and are told what their side is told
+      g.onNoise = (n) => bots.hear(n);
+      g.onNews = (k, n) => bots.news(k, n);
       [0, 1, 2, 3].forEach((k) => g.own(k, true));
       g.round = newRound(four(), i + 1, (i % 2) as 0 | 1, [0, 0], i % 4);
       let t = 0;

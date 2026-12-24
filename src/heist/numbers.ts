@@ -41,7 +41,7 @@ export const GUARD = {
   eye: 2.2,
   fov: 66,
   /** out after a takedown, then back at a post far from there */
-  down: 15,
+  down: 13,
   /** how far up from where they look they see, in radians. Someone right above is out of sight */
   tall: 0.6,
 };
@@ -56,7 +56,7 @@ export const TRAP = { most: 2, reach: 1.7, /** slower than this creeps past */ s
 
 export const SMASH = { reach: 2.2, /** crawl ways this close are shaken too */ duct: 3.2, rest: 0.9, /** how long someone thrown out of a locker is dazed */ daze: 0.8 };
 
-export const TAKEDOWN = { reach: 1.5, seconds: 1.1, /** from above: this much higher at least, and this far to the side at most */ above: 0.9, aside: 1.3, /** spy and guard further apart than this ends it */ apart: 2.6, /** what a spy with a bad connection saw counts for this many seconds, as long as the guard is no further off than this by now */ late: 1.6, gone: 5 };
+export const TAKEDOWN = { reach: 1.5, seconds: 1.1, /** from above: this much higher at least, and this far to the side at most */ above: 0.9, aside: 1.3, /** spy and guard further apart than this ends it */ apart: 2.6, /** what a spy with a bad connection saw counts for this many seconds, as long as the guard is no further off than this by now */ late: 2.5, gone: 10 };
 
 export const GADGETS = {
   dart: { name: 'Dart', uses: 3, range: 26 },
@@ -107,10 +107,10 @@ export const ROUND = {
 
 export const BOTS = [
   /**
-   * Guards: seconds to be sure of a spy in plain view close by, to aim, how far off shots go. Spies: how well they plan, how
-   * close a guard has to be before they stop running, and how well lit they let themselves be with one looking
+   * Guards: seconds to be sure of a spy in plain view close by, to aim, how far off shots go. Spies: how well they plan, and from
+   * how far away they notice a guard
    */
-  { name: 'Easy', notice: 0.58, aim: 0.55, miss: 0.052, hearing: 0.95, care: 0.5, near: 9, lit: 0.6 },
-  { name: 'Normal', notice: 0.5, aim: 0.47, miss: 0.045, hearing: 1, care: 1, near: 15, lit: 0.42 },
-  { name: 'Hard', notice: 0.42, aim: 0.4, miss: 0.038, hearing: 1.1, care: 1.4, near: 15, lit: 0.42 },
+  { name: 'Easy', notice: 0.55, aim: 0.52, miss: 0.049, hearing: 0.95, care: 0.5, sight: 5.5 },
+  { name: 'Normal', notice: 0.48, aim: 0.45, miss: 0.043, hearing: 1, care: 1, sight: 60 },
+  { name: 'Hard', notice: 0.45, aim: 0.43, miss: 0.041, hearing: 1.1, care: 1.4, sight: 60 },
 ];
