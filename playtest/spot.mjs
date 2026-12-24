@@ -8,6 +8,7 @@ mkdirSync(folder, { recursive: true });
 const EYES = {
   tower: [[[2, 1.6, 50], [5, 30, 70]], [[58, 1.6, -44], [5, 30, 70]]],
   kiln: [[[-16, 1.6, 28], [5, 30]], [[32, 1.6, -44], [5, 30]], [[28, 31.6, -36], [70]]],
+  highbloom: [[[22, 1.6, 38], [5, 30]], [[-47, 1.6, 41], [5, 30]], [[48, 29.3, 7.4], [55]]],
 };
 const site = await serve();
 const p = await open({ width: 1920, height: 1080 });
@@ -40,7 +41,7 @@ try {
               const len = d.length();
               return W.rayWorld(from, d.normalize()) > len + 0.8;
             }));
-            if (clear) seen.push({ a, at });
+            if (clear && Math.max(Math.abs(at.x), Math.abs(at.z)) < W.current.half - 2) seen.push({ a, at });
           }
           // The widest view holds the most of them
           let best = [];

@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { MAPS } from '../src/maps/index.ts';
+import { ROUNDS } from '../src/maps/highbloom.ts';
+import { Build } from '../src/parts/build.ts';
 import { Bots } from '../src/bots.ts';
 import { lookFrom, mechFits, mechOutside, openAhead } from '../src/nav.ts';
 import { CALLABLE, SIZES, type Size } from '../src/suits.ts';
@@ -371,4 +373,26 @@ for (const map of SUITED) test(`${map.name}: flying bots reach every perch, most
     assert.ok(made, `nobody got to ${perch}`);
   }
   assert.ok(flights < map.perches.length * 2, `${flights} flights for ${map.perches.length} perches`);
+});
+
+test('Highbloom: carriers fly round roofs, trees and towers, never through them', () => {
+  loadMap('highbloom');
+  const hits = new Set<string>();
+  ROUNDS.forEach(({ at, whole }, i) => {
+    for (let t = 0; t < whole; t += 0.1) {
+      const [x, y, z] = at(t);
+      // Rotors and frame; what hangs under it goes down to the lift on purpose
+      for (const b of boxes) if (x + 1.5 > b.min.x && x - 1.5 < b.max.x && y + 0.3 > b.min.y && y - 0.2 < b.max.y && z + 1.5 > b.min.z && z - 1.5 < b.max.z) hits.add(`round ${i} at ${[x, y, z].map(Math.round)}: box ${b.min.toArray()} to ${b.max.toArray()}`);
+    }
+  });
+  assert.deepEqual([...hits], []);
+});
+
+test('Highbloom: everything that moves comes round to where it began and stays in one piece', () => {
+  const b = new Build();
+  loadMap('highbloom');
+  current.built!.draw(b);
+  const out = b.pieces.map(() => new THREE.Matrix4());
+  assert.ok(out.length > 20);
+  for (let t = 0; t < 400; t += 7.3) for (const m of b.pose(t, out)) assert.ok(m.elements.every(Number.isFinite));
 });

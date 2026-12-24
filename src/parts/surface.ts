@@ -275,7 +275,8 @@ function solid(shop: Shop) {
     lit(s, shop);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 m; attribute vec4 paint; varying vec2 vAt; varying vec3 vTint, vSpot, vFaced; flat varying int vKind;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvAt = m; vTint = paint.rgb * paint.rgb; vKind = int(paint.a * 255. + .5); vSpot = position; vFaced = normal;`);
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvAt = m; vTint = paint.rgb * paint.rgb; vKind = int(paint.a * 255. + .5); vSpot = position; vFaced = normal;`)
+      .replace('#include <skinning_vertex>', '#include <skinning_vertex>\n#ifdef USE_SKINNING\nvSpot = transformed; vFaced = objectNormal;\n#endif');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec2 vAt; varying vec3 vTint, vFaced; flat varying int vKind; ${AIR} ${READ}`)
       .replace('#include <color_fragment>', `
@@ -447,6 +448,10 @@ const geometry = (b: Bucket) => {
   g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(b.nor, (v) => Math.round(v * 127)), 3, true));
   g.setAttribute('m', new THREE.Float32BufferAttribute(b.m, 2));
   g.setAttribute('paint', new THREE.BufferAttribute(Uint8Array.from(b.paint, (v, i) => (i % 4 === 3 ? v : Math.round(v * 255))), 4, true));
+  if (b.piece) {
+    g.setAttribute('skinIndex', new THREE.BufferAttribute(Uint16Array.from(b.piece.flatMap((n) => [n, 0, 0, 0])), 4));
+    g.setAttribute('skinWeight', new THREE.BufferAttribute(Uint8Array.from(b.piece.flatMap(() => [255, 0, 0, 0])), 4, true));
+  }
   g.setIndex(b.idx);
   g.computeBoundingSphere();
   return g;
@@ -455,15 +460,21 @@ const geometry = (b: Bucket) => {
 /** The meshes for everything that was built. */
 export function meshes(b: Build, shop: Shop, sprigSize = 2048) {
   const sheet = sprigSheet(sprigSize), group = new THREE.Group();
-  const mats: Record<Part, THREE.Material> = { solid: solid(shop), small: solid(shop), clear: clear(shop), sprigs: sprigs(shop, sheet) };
+  const mats: Record<Part, THREE.Material> = { solid: solid(shop), small: solid(shop), clear: clear(shop), sprigs: sprigs(shop, sheet), moving: solid(shop) };
+  // Everything that moves is one mesh whose pieces hang on bones of their own
+  const bones = b.pieces.map(() => Object.assign(new THREE.Bone(), { matrixAutoUpdate: false })), places = bones.map((o) => o.matrixWorld);
+  const skeleton = new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4()));
   mats.small = mats.solid;
   for (const part of Object.keys(b.parts) as Part[]) for (const list of b.parts[part]) {
     if (!list?.idx.length) continue;
-    const m = new THREE.Mesh(geometry(list), mats[part]);
-    m.castShadow = part === 'solid';
+    const moves = part === 'moving', m = moves ? new THREE.SkinnedMesh(geometry(list), mats[part]) : new THREE.Mesh(geometry(list), mats[part]);
+    if (m instanceof THREE.SkinnedMesh) m.bind(skeleton, new THREE.Matrix4());
+    m.frustumCulled = !moves;
+    m.castShadow = part === 'solid' || moves;
     m.receiveShadow = part !== 'clear';
     if (part === 'clear') m.renderOrder = 3;
     group.add(m);
   }
-  return { group, dispose() { for (const o of group.children) (o as THREE.Mesh).geometry.dispose(); for (const m of Object.values(mats)) m.dispose(); sheet.dispose(); } };
+  b.pose(0, places);
+  return { group, move: (t: number) => void b.pose(t, places), dispose() { skeleton.dispose(); for (const o of group.children) (o as THREE.Mesh).geometry.dispose(); for (const m of Object.values(mats)) m.dispose(); sheet.dispose(); } };
 }

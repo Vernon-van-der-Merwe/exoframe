@@ -277,7 +277,7 @@ let lostAt = 0;
 let refusal = '';
 let attempts = 0;
 let retryAt = 0;
-let outbox: { at: number; to: string[]; item: Item; fast: boolean }[] = [];
+let outbox: { at: number; to: string[]; item: Item; fast: boolean; lasts: boolean }[] = [];
 let flushedAt = 0;
 let flushing = 0;
 let flushAt = 0;
@@ -289,11 +289,12 @@ const label = ([kind, , name, value]: Item) => (kind === 'by' ? `by ${name} ${(v
 function viaServer(to: string[], item: Item, fast = false, hurry = false) {
   const now = performance.now();
   const [kind] = item[0] === 'by' ? (item[3] as Item) : item;
+  const lasts = !fast && (kind === 'mine' || kind === 'room');
   // Only a few steps of a fast value are worth sending, the latest always
   const [last, before] = fast ? outbox.filter((o) => o.fast && label(o.item) === label(item)).reverse() : [];
   if (before && last.at - before.at < STEP) outbox.splice(outbox.indexOf(last), 1);
   // Lasting values count at once. Moves and events belong together, so they keep their time
-  outbox.push({ at: now, to, item: fast || kind === 'say' ? ([...item.slice(0, 4), Math.round(now)] as unknown as Item) : item, fast });
+  outbox.push({ at: now, to, item: fast || kind === 'say' ? ([...item.slice(0, 4), Math.round(now)] as unknown as Item) : item, fast, lasts });
   sendBy(Math.max(now, flushedAt + (hurry ? HURRY : BUNDLE)));
 }
 
@@ -307,7 +308,10 @@ function sendBy(at: number) {
 function flush() {
   flushing = 0;
   const now = performance.now();
-  outbox = outbox.filter((o) => now - o.at < FRESH);
+  // Lasting values are sent only once, so the newest of each waits as long as it has to: a page that stood still while it
+  // built an arena would lose its player's name
+  const newer = (o: (typeof outbox)[0], i: number) => outbox.some((n, k) => k > i && n.lasts && label(n.item) === label(o.item) && o.to.every((id) => n.to.includes(id)));
+  outbox = outbox.filter((o, i) => now - o.at < FRESH || (o.lasts && !newer(o, i)));
   if (!outbox.length || !online()) return;
   if (ws!.bufferedAmount > 20000) {
     sendBy(now + BUNDLE);

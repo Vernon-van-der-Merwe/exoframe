@@ -3,6 +3,7 @@
  * runs without a page; `surface.ts` turns them into two or three meshes with one material. Nothing here is solid.
  */
 import * as THREE from 'three';
+import { bend, type Motion, rounds } from './motion.ts';
 
 export type P = [number, number, number];
 /** What things are made of, in the order of the painted sheets in `surface.ts`. */
@@ -32,9 +33,12 @@ function luck(seed: number) {
 }
 
 /** Triangles of one mesh. `m` are metres along and across a surface; `paint` its colour and what it is made of. */
-export interface Bucket { pos: number[]; nor: number[]; m: number[]; paint: number[]; idx: number[] }
+export interface Bucket { pos: number[]; nor: number[]; m: number[]; paint: number[]; idx: number[]; piece?: number[] }
 const bucket = (): Bucket => ({ pos: [], nor: [], m: [], paint: [], idx: [] });
-export type Part = 'solid' | 'small' | 'clear' | 'sprigs';
+export type Part = 'solid' | 'small' | 'clear' | 'sprigs' | 'moving';
+/** Something that moves, on its own or on another one (`on`, or -1). `turned` ones belong to the other half of the arena. */
+export interface Piece { base: THREE.Matrix4; on: number; turned: boolean; move: Motion }
+const HALF_TURN = new THREE.Matrix4().makeRotationY(Math.PI);
 
 export interface SweepOptions { side?: P; closed?: boolean; taper?: (t: number) => number; up?: P }
 
@@ -64,7 +68,10 @@ export class Build {
   /** colours that the turned copy swaps, so people know which side they are on */
   paint: Record<number, number> = {};
   /** Everything gathered so far, by part and by quarter of the arena. */
-  parts: Record<Part, Bucket[]> = { solid: [], small: [], clear: [], sprigs: [] };
+  parts: Record<Part, Bucket[]> = { solid: [], small: [], clear: [], sprigs: [], moving: [] };
+  /** Everything that moves. Its triangles are in the one bucket of `moving`, each with the number of its piece. */
+  pieces: Piece[] = [];
+  private piece?: [number, number];
   /** leave out what is only there to be looked at up close. What someone could hide behind never goes in `small` */
   sparse = false;
   private tiny = false;
@@ -98,6 +105,32 @@ export class Build {
     f();
     this.slim = was;
   }
+  /** Everything built inside `f` moves as one, from where it is put. Nothing that moves is solid, so keep it away from where people hide. */
+  moving(move: Motion, f: () => void) {
+    const was = this.at, on = this.piece;
+    const add = (on = -1, turned = false) => this.pieces.push({ base: was.clone(), on, turned, move }) - 1;
+    this.piece = [add(on?.[0]), this.twin ? add(on?.[1], true) : -1];
+    this.at = new THREE.Matrix4();
+    f();
+    [this.at, this.piece] = [was, on];
+  }
+  /** Where every piece is at a time. */
+  pose(t: number, out: THREE.Matrix4[]) {
+    const o = new THREE.Object3D();
+    o.rotation.order = 'YXZ';
+    this.pieces.forEach(({ base, on, turned, move }, i) => {
+      o.position.set(0, 0, 0);
+      o.rotation.set(0, 0, 0);
+      o.scale.set(1, 1, 1);
+      move(t, o);
+      o.updateMatrix();
+      if (on >= 0) out[i].copy(out[on]);
+      else if (turned) out[i].copy(HALF_TURN);
+      else out[i].identity();
+      out[i].multiply(base).multiply(o.matrix);
+    });
+    return out;
+  }
   point(p: P) { return V(...p); }
   pick<T>(list: readonly T[]) { return list[Math.floor(this.rnd() * list.length)]; }
   r(a: number, b: number) { return a + this.rnd() * (b - a); }
@@ -116,11 +149,11 @@ export class Build {
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) p.push(f(i / nu, j / nv).applyMatrix4(this.at));
     const w = nu + 1;
     const du = V(), dv = V(), n = V();
-    const part: Part = kind === 'glass' || kind === 'fall' ? 'clear' : this.tiny || this.slim ? 'small' : 'solid';
+    const part: Part = this.piece ? 'moving' : kind === 'glass' || kind === 'fall' ? 'clear' : this.tiny || this.slim ? 'small' : 'solid';
     const layer = this.layer(kind);
-    for (const turn of this.twin ? [1, -1] : [1]) {
-      const c = turn < 0 ? this.paint[hex] ?? hex : hex;
-      const b = this.into(part, p[0].x * turn, p[0].z * turn);
+    for (const side of this.twin ? [1, -1] : [1]) {
+      const c = side < 0 ? this.paint[hex] ?? hex : hex, turn = this.piece ? 1 : side;
+      const b = this.piece ? (this.parts.moving[0] ??= { ...bucket(), piece: [] }) : this.into(part, p[0].x * turn, p[0].z * turn);
       const k = b.pos.length / 3;
       for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
         const q = p[j * w + i];
@@ -131,6 +164,7 @@ export class Build {
         n.crossVectors(du, dv).normalize();
         b.pos.push(q.x * turn, q.y, q.z * turn);
         b.nor.push(n.x * turn, n.y, n.z * turn);
+        if (this.piece) b.piece!.push(this.piece[side < 0 ? 1 : 0]);
         b.m.push(...m(i / nu, j / nv));
         b.paint.push(...tone(c, tint?.(i / nu, j / nv) ?? 1), layer);
         if (i < nu && j < nv) { const a = k + j * w + i; b.idx.push(a, a + 1, a + w + 1, a, a + w + 1, a + w); }
@@ -149,7 +183,7 @@ export class Build {
     this.put(x, y, z, turn, () => {
       const X = w / 2, Z = d / 2, whole = WHOLE.has(kind);
       const face = (name: string, o: P, u: P, v: P, a: number, b: number) => {
-        if (faces ? !faces.includes(name) : a * b < 0.006 || (name === 'u' && (w * d < 0.4 || this.at.elements[13] < 1.2))) return;
+        if (faces ? !faces.includes(name) : a * b < 0.006 || (name === 'u' && (w * d < 0.4 || (!this.piece && this.at.elements[13] < 1.2)))) return;
         // Grain runs along the longest side
         const flip = b > a && GRAIN.has(kind);
         const s = V(...o), e = V(...u), t = V(...v);
@@ -248,7 +282,7 @@ export class Build {
    * the light is told it faces, so a whole crown is lit as one round thing.
    */
   sprig(kind: Sprig, at: THREE.Vector3, out: THREE.Vector3, w: number, h: number, hex: number, light = 1, spin = 0, stands = false) {
-    if (this.tiny && this.sparse) return;
+    if ((this.tiny && this.sparse) || this.piece) return;
     const n = out.clone().normalize();
     const side = Math.abs(n.y) > 0.98 ? V(1, 0, 0) : V().crossVectors(UP, n).normalize();
     const up = V().crossVectors(n, side);
@@ -318,8 +352,9 @@ export class Build {
   }
   /** A fruit, or anything else small and round. */
   ball(hex: number, x: number, y: number, z: number, r: number) {
-    // Two rings of five sides, lit as if it were round
-    this.grid('plaster', hex, 5, 2, (u, v) => { const a = -u * TAU, s = [0.05, 1, 0.05][Math.round(v * 2)] * r; return V(x + Math.cos(a) * s, y + (v * 2 - 1) * r * 0.95, z + Math.sin(a) * s); }, (u, v) => [u, v], true);
+    // Few sides, lit as if it were round. Those one can stand right in front of get a flat top and bottom as well
+    const n = r > 0.15 ? 3 : 2, ring = n > 2 ? [0.05, 1, 0.86, 0.05] : [0.05, 1, 0.05], up = n > 2 ? [-0.9, -0.3, 0.6, 0.95] : [-0.95, 0, 0.95];
+    this.grid('plaster', hex, n + 3, n, (u, v) => { const a = -u * TAU, k = Math.round(v * n), s = ring[k] * r; return V(x + Math.cos(a) * s, y + up[k] * r, z + Math.sin(a) * s); }, (u, v) => [u, v], true);
   }
 
   /** Tall and narrow, like a flame. */
@@ -400,25 +435,40 @@ export class Build {
   // ---- machines and things people left there
 
   /** A gardening machine: an arm on a carriage. It stands at 0,0,0 and works towards +z. */
-  arm(x: number, y: number, z: number, turn: number, body = 0xf2ede0, accent = 0xe2703a, reach = 1) {
+  arm(x: number, y: number, z: number, turn: number, body = 0xf2ede0, accent = 0xe2703a, reach = 1, o: { work?: readonly (readonly [turn: number, far: number, high: number, hand: number, holds: number])[]; stay?: number; go?: number; late?: number } = {}) {
+    const work = o.work ?? [[-0.6, 2.4, 1.5, 2.7, 0], [-0.6, 2.2, 2.3, 2.5, 0], [0.5, 2.6, 1.5, 2.7, 0], [0.5, 2.3, 2.4, 2.4, 0], [1.2, 2.2, 1.6, 2.8, 0], [0.2, 1.9, 2.9, 2.2, 0]].map(([t, f, h, d, k]) => [t, f * reach, h * reach, d, k]);
+    const at = rounds(work, o.stay ?? 0.9, o.go ?? 1.8, o.late ?? 0);
+    const l1 = Math.hypot(3 * reach - 1.3, 0.55), l2 = Math.hypot(0.7 * reach, 1.7 * reach + 0.55), l3 = 1.5 * reach;
+    const angles = (t: number) => { const [, f, h, d] = at(t); return bend(1.3, l1, l2, l3 + 0.5, f, h, d); };
     this.put(x, y, z, turn, () => {
       this.box('metal', 0x3b4046, 0, 0, 0, 1.5, 0.35, 1.1);
       this.box('metal', body, 0, 0.35, 0, 1.15, 0.5, 0.9);
       this.box('screen', 0x7de3c8, 0, 0.45, 0.46, 0.6, 0.28, 0.02, 0, 0, 'f');
-      this.lathe('metal', accent, 0, 0, [[0.42, 0.85], [0.42, 1.1], [0, 1.1]]);
-      const a: P = [0, 1.3, 0], b: P = [0, 3 * reach, -0.55], c: P = [0, 3.7 * reach, 1.7 * reach], d: P = [0, 2.5 * reach, 2.6 * reach];
-      const joint = (p: P, r: number) => this.tube('metal', 0x3b4046, [V(p[0] - r, p[1], p[2]), V(p[0] + r, p[1], p[2])], r * 0.95);
-      this.sweep('metal', body, [V(...a), V(...b)], 0.4, 0.46, { side: [1, 0, 0] });
-      this.sweep('metal', accent, [V(...b), V(...c)], 0.3, 0.36, { side: [1, 0, 0] });
-      this.sweep('metal', body, [V(...c), V(...d)], 0.22, 0.24, { side: [1, 0, 0] });
-      joint(a, 0.34); joint(b, 0.32); joint(c, 0.24); joint(d, 0.16);
-      this.small(() => {
-        this.tube('metal', 0x24282d, [V(0.26, 1.2, -0.1), V(0.4, 2.2, -0.7), V(0.3, 3.1 * reach, -0.5), V(0.26, 3.7 * reach, 0.7)], 0.045);
-        for (const k of [0, 1, 2]) { const q = k * 2.094; this.sweep('metal', 0x5a6168, [V(...d), V(d[0] + Math.cos(q) * 0.3, d[1] - 0.25, d[2] + Math.sin(q) * 0.3), V(d[0] + Math.cos(q) * 0.14, d[1] - 0.6, d[2] + Math.sin(q) * 0.14)], 0.07, 0.07); }
+      const joint = (r: number) => this.tube('metal', 0x3b4046, [V(-r, 0, 0), V(r, 0, 0)], r * 0.95);
+      const part = (hex: number, long: number, w: number, h: number) => this.sweep('metal', hex, [V(), V(0, long, 0)], w, h, { side: [1, 0, 0] });
+      this.moving((t, q) => { q.rotation.y = at(t)[0]; }, () => {
+        this.lathe('metal', accent, 0, 0, [[0.42, 0.85], [0.42, 1.1], [0, 1.1]]);
+        this.moving((t, q) => { q.position.y = 1.3; q.rotation.x = angles(t)[0]; }, () => {
+          part(body, l1, 0.4, 0.46);
+          joint(0.34);
+          // A strip of newer paint and a cable outside: it has been mended before
+          this.box('metal', 0xd9a03c, 0, l1 * 0.55, 0, 0.42, 0.3 * reach, 0.48, 0, 0, 'fblr');
+          this.small(() => this.tube('metal', 0x24282d, [V(0.25, 0.1, -0.1), V(0.4, l1 * 0.4, -0.3), V(0.3, l1 * 0.8, -0.24), V(0.2, l1, -0.1)], 0.045));
+          this.moving((t, q) => { const [a, b] = angles(t); q.position.y = l1; q.rotation.x = b - a; }, () => {
+            part(accent, l2, 0.3, 0.36);
+            joint(0.32);
+            this.moving((t, q) => { const [, b, c] = angles(t); q.position.y = l2; q.rotation.x = c - b; }, () => {
+              part(body, l3, 0.22, 0.24);
+              joint(0.24);
+              for (const k of [0, 1, 2]) { const q = k * 2.094, c = Math.cos(q), s = Math.sin(q); this.sweep('metal', 0x5a6168, [V(0, l3, 0), V(c * 0.3, l3 + 0.25, s * 0.3), V(c * 0.14, l3 + 0.6, s * 0.14)], 0.07, 0.07); }
+              if (work.some((w) => w[4])) this.moving((t, q) => { q.position.y = l3 + 0.45; q.scale.setScalar(at(t)[4] > 0.5 ? 1 : 0.001); }, () => this.box('plaster', 0xe8dcc2, 0, 0, 0, 0.6, 0.55, 0.5, 0, 0, 'fblrtu'));
+            });
+          });
+        });
       });
     });
   }
-
+  /** A carrier with four rotors. */
   drone(x: number, y: number, z: number, turn: number, load = true, accent = 0xe2703a) {
     this.put(x, y, z, turn, () => {
       this.lathe('metal', 0xf2ede0, 0, 0, [[0, -0.18], [0.35, -0.14], [0.5, 0], [0.35, 0.16], [0, 0.2]]);
@@ -426,11 +476,11 @@ export class Build {
         const a = k * (TAU / 4) + 0.78, p = V(Math.cos(a) * 1.05, 0.12, Math.sin(a) * 1.05);
         this.rod('metal', 0x3b4046, [0, 0, 0], [p.x, p.y, p.z], 0.05);
         this.lathe('metal', k < 2 ? accent : 0xf2ede0, p.x, p.z, [[0.56, 0.06], [0.56, 0.2], [0.5, 0.2]], 10);
-        this.lathe('grille', 0x8d949b, p.x, p.z, [[0.5, 0.13], [0, 0.13]], 10);
+        this.put(p.x, 0.13, p.z, a, () => this.moving((t, q) => { q.rotation.y = t * (k % 2 ? 19 : -19); }, () => { for (const s of [0, Math.PI / 2]) this.box('metal', 0x2d3238, 0, 0, 0, 0.96, 0.02, 0.1, s, 0, 'tu'); }));
       }
       this.box('glow', 0x9dffd0, 0, -0.06, 0.48, 0.2, 0.07, 0.05, 0, 0, 'f');
+      for (const s of [-1, 1]) this.rod('metal', 0x3b4046, [s * 0.3, -0.1, 0], [s * 0.36, -0.85, 0], 0.02);
       if (load) {
-        for (const s of [-1, 1]) this.rod('metal', 0x3b4046, [s * 0.3, -0.1, 0], [s * 0.36, -0.85, 0], 0.02);
         this.crate(0, -1.4, 0, 0.3, 0.8);
       }
     });
@@ -442,7 +492,7 @@ export class Build {
       const h = size * 0.5, c = this.pick(fruit);
       this.box('deck', 0xc9955a, 0, 0, 0, size, h, size, 0, 0, 'fbrl');
       this.quad('soil', tinted(c, 0.8), [-size * 0.48, h * 0.8, size * 0.48], [size * 0.48, h * 0.8, size * 0.48], [size * 0.48, h * 0.8, -size * 0.48], [-size * 0.48, h * 0.8, -size * 0.48], [0, 0, size, size]);
-      this.small(() => { for (let i = 0; i < 9; i++) this.ball(tinted(c, this.r(0.8, 1.15)), ((i % 3) - 1 + this.r(-0.2, 0.2)) * size * 0.3, h * this.r(0.85, 1), (Math.floor(i / 3) - 1 + this.r(-0.2, 0.2)) * size * 0.3, size * 0.15); });
+      this.small(() => { for (const [a, b] of [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]]) this.ball(tinted(c, this.r(0.8, 1.15)), (a + this.r(-0.12, 0.12)) * size * 0.25, h * (a ? 0.82 : 0.98), (b + this.r(-0.12, 0.12)) * size * 0.25, size * 0.21); });
     });
   }
 

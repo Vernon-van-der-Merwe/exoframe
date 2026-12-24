@@ -71,6 +71,8 @@ export async function open({ width = 1280, height = 720, touch, real = false, be
     ...(touch === 'iphone' && { userAgent: IPHONE }),
     ...(touch === 'android' && { userAgent: ANDROID }),
   });
+  // ARENA=highbloom node playtest/duo.mjs: the same test on another arena, as if it had been picked last time
+  if (process.env.ARENA && !beside) await context.addInitScript((map) => (localStorage.exoframe = JSON.stringify({ map, ...JSON.parse(localStorage.exoframe ?? '{}') })), process.env.ARENA);
   const page = await context.newPage();
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.stack.slice(0, 500)));

@@ -79,12 +79,13 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `node playtest/touch.mjs [foot|suit|laptop|room|asleep|cutoff] [folder]` plays with real fingers on a pretend phone; `node playtest/gamepad.mjs [desk|suit|phone|menus] [folder]` with a pretend controller. Neither shows a real phone's speed, Safari's ways or what a real controller sends
 - `node playtest/app.mjs [folder]` builds the game and checks it as an installed app
 - `?dev` opens the main menu, `?dev&offline` the solo setup. Leaving a game reloads the page
-- `node playtest/maps.mjs [solo|room]` switches arenas before and during a round, with a guest and a late joiner
+- `node playtest/maps.mjs [solo|room] [arena]` switches arenas before and during a round, with a guest and a late joiner
 - `node playtest/drawn.mjs [map] [rays]` shoots rays through an arena that draws itself, without a browser: what stops one but is not drawn, and what is drawn but stops nobody, and by how many centimetres. Leaves of trees let shots through and do not count
 - `node playtest/look.mjs map folder [x,y,z,yaw,pitch ...]` takes pictures of an empty arena from above and at eye height
 - `node playtest/parts.mjs folder [x,y,z,yaw,pitch,fov ...]` shows one of everything in `src/parts/` on a lawn, with its cost
+- `node playtest/opening.mjs [map ...]` measures how long picking an arena holds the page still, on a computer and a slowed-down phone
 - `node playtest/weigh.mjs [0-4|p2|p5 ...] [map ...]` measures how heavy the arenas are to draw, side by side; run it with nothing else going on. `node playtest/stage.mjs file.png [map]` takes the main menu with an arena behind it
-- `node playtest/gallery.mjs folder [group,group ...]` takes the same pictures of everything every time, for comparing the look before and after; `node playtest/spot.mjs folder [tower|kiln]` shows how well every fighter stands out at 5, 30 and 70 m; `node playtest/steps.mjs folder [tower|kiln]` one scene on several graphics steps and on a phone; `node playtest/cloak.mjs folder [tower|kiln]` how much of a cloaked Wraith others see, and the red light on every suit's back
+- `node playtest/gallery.mjs folder [group,group ...]` takes the same pictures of everything every time, for comparing the look before and after; `node playtest/spot.mjs folder [tower|kiln|highbloom]` shows how well every fighter stands out at 5, 30 and 70 m; `node playtest/steps.mjs folder [tower|kiln|highbloom]` one scene on several graphics steps and on a phone; `node playtest/cloak.mjs folder [tower|kiln]` how much of a cloaked Wraith others see, and the red light on every suit's back
 - `node playtest/soundfight.mjs` measures a real fight, `sound.mjs [folder]` and `soundpage.mjs` every sound. Listen with `npx vite --open /playtest/sounds.html`
 - `node playtest/pads.mjs [map] [folder]` rides every launch pad of an arena and flies the Kestrel over it
 - `node playtest/flow.mjs [map] [runs]` lets thousands of pretend people and suits loose on an arena, without a browser, and counts what stops them
@@ -103,6 +104,7 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `node playtest/firstgame.mjs [folder] [touch]` plays the first minutes of someone new and checks the tips
 - `node playtest/models.mjs <folder> [motions] [options]` takes picture strips of every character in every motion; `models.mjs measure` prints foot sliding and cost
 - `node playtest/hands.mjs <folder> [what]` does the same for first person: moves, reloads, swaps and putting on each suit
+- `ARENA=highbloom node playtest/duo.mjs` plays any test that picks no arena itself on that one
 - Open test browsers only through `playtest/lib.mjs`. It fakes pointer lock; without that, tests capture the real mouse. It also brings its own room server (`playtest/rooms.mjs`, the same code as the real one), and can make connections slow, lossy or impossible.
 - `node playtest/server.mjs` and `node playtest/real.mjs` check the real room server, started on this computer (`npm install` in `server/` once): without a browser, and with two. With an address they check what is live
 - `node playtest/live.mjs` plays a short match through the live room server, from pages on this computer. It uses some hundreds of the 60,000 messages a day

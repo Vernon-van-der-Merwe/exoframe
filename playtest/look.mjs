@@ -22,13 +22,19 @@ try {
   }, spots);
   for (const v of views) {
     const data = await p.evaluate(async (v) => {
-      const { render, camera: cam, canvas } = await import('/src/scene.ts');
-      cam.position.set(...v.at);
-      cam.rotation.set(v.pitch, v.yaw, 0, 'YXZ');
-      cam.fov = v.fov;
-      cam.updateProjectionMatrix();
-      render();
-      return canvas.toDataURL('image/png');
+      const { render, renderer, camera: cam, canvas } = await import('/src/scene.ts');
+      // While the graphics card is behind, render() draws nothing and the canvas would be read empty
+      for (let tries = 0; tries < 200; tries++) {
+        cam.position.set(...v.at);
+        cam.rotation.set(v.pitch, v.yaw, 0, 'YXZ');
+        cam.fov = v.fov;
+        cam.updateProjectionMatrix();
+        const before = renderer.info.render.frame;
+        render();
+        if (renderer.info.render.frame > before) return canvas.toDataURL('image/png');
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      throw new Error('nothing was drawn');
     }, v);
     const { writeFileSync } = await import('node:fs');
     writeFileSync(`${folder}/${map}-${v.name}.png`, Buffer.from(data.split(',')[1], 'base64'));

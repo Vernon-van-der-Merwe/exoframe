@@ -1,7 +1,9 @@
-// Switches arenas before and during a round, alone and in a room:  node playtest/maps.mjs [solo|room]
+// Switches arenas before and during a round, alone and in a room:  node playtest/maps.mjs [solo|room] [arena]
 import { createRoom, escape, open, ready, serve, state, wait } from './lib.mjs';
 
 const only = process.argv[2];
+/** The arena it goes to and from the Tower. */
+const OTHER = process.argv[3] ?? 'kiln';
 const site = await serve();
 const pages = [];
 const page = async () => (pages.push(await open({ width: 960, height: 540 })), pages.at(-1));
@@ -15,7 +17,8 @@ const look = (p) =>
       if (Math.abs(q.x) > current.half || Math.abs(q.z) > current.half) bad.push(`${name} is outside`);
       if (boxes.some((b) => q.x + PR > b.min.x + 0.05 && q.x - PR < b.max.x - 0.05 && q.z + PR > b.min.z + 0.05 && q.z - PR < b.max.z - 0.05 && q.y + PH > b.min.y + 0.1 && q.y < b.max.y - 0.1)) bad.push(`${name} is inside a wall`);
     };
-    check('me', exo.me.pos);
+    // Before entering this is the camera of the menu
+    if (!exo.me.dead) check('me', exo.me.pos);
     for (const r of exo.remotes.values()) if (!r.dead) check(r.name, r.target);
     const { drones } = await import('/src/fighters.ts');
     return { map: current.id, menu: document.getElementById('map').value, round: exo.match().n, phase: exo.match().phase, drones: drones.length === current.drones.length, rockets: exo.rockets.length, bad };
@@ -53,12 +56,12 @@ async function solo() {
   await ready(p);
   step('alone, before deploying');
   await p.selectOption('#bots', '4');
-  await pick(p, 'kiln');
-  await on(p, 'player', 'kiln');
+  await pick(p, OTHER);
+  await on(p, 'player', OTHER);
   await pick(p, 'tower');
   await on(p, 'player', 'tower');
-  await pick(p, 'kiln');
-  await on(p, 'player', 'kiln');
+  await pick(p, OTHER);
+  await on(p, 'player', OTHER);
   if (!(await state(p)).dead) throw new Error('in play before deploying');
   await p.click('#go');
   await until('a round', async () => (await look(p)).phase === 'play');
@@ -67,7 +70,7 @@ async function solo() {
   await p.keyboard.press('Digit2');
   await wait(200);
   await p.mouse.click(400, 300, { button: 'right' });
-  const before = (await on(p, 'player', 'kiln')).round;
+  const before = (await on(p, 'player', OTHER)).round;
   // The menu holds a solo game still, so the new arena loads when play goes on
   await pick(p, 'tower');
   await p.click('#go');
@@ -80,14 +83,14 @@ async function solo() {
   step('alone, while dead');
   await p.evaluate(() => exo.applyDamage({ foot: 500, suit: 500 }, 'bot-rivet'));
   await p.evaluate(() => exo.applyDamage({ foot: 500, suit: 500 }, 'bot-rivet'));
-  await pick(p, 'kiln');
+  await pick(p, OTHER);
   await p.click('#go');
-  await on(p, 'player', 'kiln');
+  await on(p, 'player', OTHER);
   same((await state(p)).dead, false, 'dead after the switch');
   step('alone, quick changes of mind');
-  for (const m of ['tower', 'kiln', 'tower', 'kiln']) await pick(p, m);
+  for (const m of ['tower', OTHER, 'tower', OTHER]) await pick(p, m);
   await p.click('#go');
-  await on(p, 'player', 'kiln');
+  await on(p, 'player', OTHER);
   step('alone, while the results are up');
   await p.evaluate(() => (exo.S.match = { ...exo.S.match, phase: 'end', left: 20 }));
   const ended = (await look(p)).round;
@@ -95,11 +98,11 @@ async function solo() {
   await p.click('#go');
   await on(p, 'player', 'tower');
   await until('the next round', async () => ((v) => v.phase === 'play' && v.round === ended + 1)(await look(p)));
-  await pick(p, 'kiln');
+  await pick(p, OTHER);
   await p.reload();
   await ready(p);
   step('alone, choice remembered after a reload');
-  await on(p, 'player', 'kiln');
+  await on(p, 'player', OTHER);
 }
 
 async function room() {
@@ -111,8 +114,8 @@ async function room() {
   await Promise.all([ready(a), ready(b)]);
   step('in a room, before deploying');
   await a.selectOption('#bots', '3');
-  await pick(a, 'kiln');
-  await Promise.all([on(a, 'host', 'kiln'), on(b, 'guest', 'kiln')]);
+  await pick(a, OTHER);
+  await Promise.all([on(a, 'host', OTHER), on(b, 'guest', OTHER)]);
   same(await b.evaluate(() => document.getElementById('map').disabled), true, 'only the host picks');
   await a.click('#go');
   await b.click('#go');
@@ -124,23 +127,23 @@ async function room() {
   await Promise.all([on(a, 'host', 'tower'), on(b, 'guest', 'tower')]);
   await until('both in the new round', async () => (await look(a)).round === before + 1 && (await look(b)).round === before + 1);
   await wait(1500);
-  await pick(a, 'kiln');
-  await Promise.all([on(a, 'host', 'kiln'), on(b, 'guest', 'kiln')]);
+  await pick(a, OTHER);
+  await Promise.all([on(a, 'host', OTHER), on(b, 'guest', OTHER)]);
   await until('both in the new round', async () => (await look(a)).round === before + 2 && (await look(b)).round === before + 2);
   await a.click('#go');
   step('someone joins after the switch');
   await c.goto(a.url());
   await ready(c);
-  await on(c, 'late guest', 'kiln');
+  await on(c, 'late guest', OTHER);
   await c.click('#go');
   await wait(2000);
-  const [ra, rc] = [await on(a, 'host', 'kiln'), await on(c, 'late guest', 'kiln')];
+  const [ra, rc] = [await on(a, 'host', OTHER), await on(c, 'late guest', OTHER)];
   same(rc.round, ra.round, 'round of the late guest');
   same((await state(c)).dead, false, 'late guest in play');
   step('the host leaves');
   await a.quit();
   await wait(5000);
-  await Promise.all([on(b, 'guest', 'kiln'), on(c, 'late guest', 'kiln')]);
+  await Promise.all([on(b, 'guest', OTHER), on(c, 'late guest', OTHER)]);
   const next = (await b.evaluate(() => !document.getElementById('map').disabled)) ? b : c;
   await pick(next, 'tower');
   await Promise.all([on(b, 'guest', 'tower'), on(c, 'late guest', 'tower')]);

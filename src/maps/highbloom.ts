@@ -1,6 +1,7 @@
-import { BLOOM, bed, bench, cabin, catcher, cells, CROPS, DEEP, drawers, GREEN, lines, post, roofOver, rope, rover, SAGE, stake, stall, tank, unit, aerial, vaultLeaf, washing, window_ } from '../parts/town.ts';
+import { BLOOM, bed, bench, cabin, catcher, cells, CROPS, DEEP, drawers, GREEN, lines, lift, mended, notice, post, roofOver, rope, rover, SAGE, stake, stall, tank, tender, unit, aerial, vaultLeaf, washing, window_, wires } from '../parts/town.ts';
 import { type Build, V, type Kind, type P } from '../parts/build.ts';
 import { ridges, rough, smooth } from '../parts/height.ts';
+import { flight, rounds } from '../parts/motion.ts';
 import { skin, type Skin } from '../parts/skin.ts';
 import { both, bothPads, kit, turned, type Gap, type MapDef, type Pad, type Spot } from './kit.ts';
 
@@ -127,10 +128,14 @@ extra.push((b) => {
     b.box('ceramic', 0xf0eadc, x, TOP, z, 1.24, 0.5, 1.24, 0, 0, 'fblrt');
     b.box('copper', 0xc07c48, x, 32.3, z, 1.3, 0.3, 1.3, 0, 0, 'fblrtu');
   }
-  // Two arms tend the drawers
-  b.arm(-4.6, TOP, 3.4, 2.2, 0xf2ede0, 0x3d6590, 1.5);
+  // Two arms tend the drawers: they take one out, hold it over the table where seeds are counted, and put it back
+  b.arm(-4.6, TOP, 3.4, 2.2, 0xf2ede0, 0x3d6590, 1.5, { stay: 1.1, go: 2.2, work: [[0, 2.5, 7.2, 1.5, 0], [0, 3.1, 7.4, 1.5, 0], [0, 2.4, 7.4, 1.5, 1], [1.95, 2.3, 4, 2.9, 1], [1.95, 2.3, 1.75, 3.1, 1], [1.95, 2.3, 2.6, 3, 0], [1.95, 2.3, 1.75, 3.1, 0], [1.95, 2.3, 4, 2.9, 1], [0.25, 2.4, 7.9, 1.5, 1], [0.25, 3.1, 7.9, 1.5, 1], [0.25, 2.4, 7.9, 1.5, 0]] });
+  b.box('metal', 0xf2ede0, -6.5, TOP, 1.9, 1.3, 1, 1.3, 0, 0, 'fblr');
+  b.box('deck', 0xd9a566, -6.5, TOP + 1, 1.9, 1.4, 0.08, 1.4);
+  b.box('screen', 0x7de3c8, -7.16, TOP + 0.35, 1.9, 0.02, 0.45, 0.8, 0, 0, 'l');
 });
 p.block(-5.3, -3.9, 2.8, 4, TOP, TOP + 1.1, NONE);
+p.add(-6.5, 1.9, 1.3, 1.3, TOP, 1.08, NONE);
 
 // Low walls round the summit, open where a way comes up
 const wallLow = (x0: number, x1: number, z0: number, z1: number, y: number, h = 1.1) => p.block(x0, x1, z0, z1, y, y + h, STONE);
@@ -294,7 +299,7 @@ for (const x of [-25.8, -0.2]) { p.block(x - 0.2, x + 0.2, 51.4, 60.6, 2.8, 3.6,
 p.block(-23, -14.6, 55, 57.4, 0, 0.5, SOIL);
 p.block(-11.4, -3, 55, 57.4, 0, 0.5, SOIL);
 p.block(-13.6, -12.4, 54, 58.4, 0, 2.6, DRAWER);
-extra.push((b) => { for (const x of [-18.8, -7.2]) b.rows(x, 0.48, 56.2, 8, 2.1, CROPS, 0.62); b.arm(-3, 0, 59, Math.PI, 0xf2ede0, 0x3d6590, 0.62); });
+extra.push((b) => { for (const x of [-18.8, -7.2]) b.rows(x, 0.48, 56.2, 8, 2.1, CROPS, 0.62); b.arm(-3, 0, 59, Math.PI, 0xf2ede0, 0x3d6590, 0.62, { stay: 0.7, go: 1.4, work: [[0.3, 2.5, 1.7, 2.6, 0], [0.3, 2.5, 1.1, 2.7, 0], [0.3, 2.4, 1.7, 2.6, 0], [0.75, 2.6, 1.7, 2.6, 0], [0.75, 2.7, 1.1, 2.7, 0], [0.75, 2.5, 1.8, 2.5, 0], [1.1, 2.8, 1.7, 2.5, 0], [1.1, 2.9, 1.15, 2.6, 0], [0.9, 2.2, 2.1, 2.3, 0]] }); });
 p.block(-3.8, -2.2, 58.4, 59.6, 0, 1.2, NONE);
 // Two long walls each, close enough to kick from one to the other
 const board = (x0: number, x1: number, z0: number, z1: number) => p.block(x0, x1, z0, z1, 0, 6.5, EARTH);
@@ -312,12 +317,21 @@ p.block(-66, -57, 24, 25.2, 0, 2.4, HEDGE);
 p.block(50, 58, 45.6, 46.8, 0, 2.4, HEDGE);
 p.block(58, 59.2, 20, 28, 0, 2.4, HEDGE);
 p.block(-22, -14, 66, 67.2, 0, 2.4, HEDGE);
-const garden = (x: number, z: number, w: number, d: number, y = 0) => { p.add(x, z, w, d, y, 0.36, NONE); extra.push((b) => { bed(b, x, y, z, w, d); stake(b, x + w / 2 + 0.4, y, z + d / 2, 0.3); }); };
+let beds = 0;
+const garden = (x: number, z: number, w: number, d: number, y = 0) => { const i = beds++; p.add(x, z, w, d, y, 0.36, NONE); extra.push((b) => { bed(b, x, y, z, w, d); if (i % 2) tender(b, x, y, z, w, d, 0, 0xe88a62, i * 3.1); stake(b, x + w / 2 + 0.4, y, z + d / 2, 0.3); }); };
 garden(24, 47.6, 6, 2.6); garden(-28, 65, 7, 2.6); garden(9, 62, 8, 3); garden(9, 67, 8, 3); garden(-42, 41, 7, 2.6); garden(50, 52, 7, 2.6); garden(65, 45, 6, 2.6);
 garden(20, 25.6, 8, 3, STEP); garden(-41, 26, 6, 3, STEP); garden(-41, 31, 6, 3, STEP); garden(-24, 29.2, 7, 2, SHELF);
 // Machines: tanks, power cells, coolers, and carriers with their load
 const crates = (x: number, y: number, z: number) => { p.add(x, z, 1.4, 2.4, y, 1.25, NONE); extra.push((b) => rover(b, x, y, z, 0, 0xe88a62)); };
 crates(10, SHELF, 23); crates(16, 0, 44); crates(46, LOW, -8); crates(-10, 0, 46.6); crates(60, 0, 34); crates(33, MID, -8);
+const store = (x: number, y: number, z: number, turn = 0): P => { p.add(x, z, 1.4, 1.4, y, 1.16, NONE); extra.push((b) => lift(b, x, y, z, turn)); return [x, y + 0.72, z]; };
+/** Carriers between the lifts, each on its own round. They fly over the roofs and come down only to load. */
+export const ROUNDS = [
+  flight([store(17.9, 0, 44), store(11.6, SHELF, 22)], 22, { sag: 1.4 }),
+  flight([store(34.6, MID, -5.8, Math.PI / 2), store(49.4, LOW, -5.4)], 25, { sag: 1.4, late: 9 }),
+  // One only looks: at every bed, and whether it is dry
+  flight([[24, 4.2, 47.6], [9, 4.2, 62], [9, 4.2, 67], [-28, 4.2, 65], [-20, 7, 56]], 18.5, { speed: 4 }),
+];
 const market = (x: number, y: number, z: number, hex: number) => { p.block(x - 1.5, x + 1.5, z + 0.1, z + 1.1, y, y + 0.95, NONE); extra.push((b) => stall(b, x, y, z, 0, hex, 3)); };
 market(38, MID, -4.6, 0xe88a62); market(66, LOW, -5.4, 0x3d6590);
 const water = (x: number, y: number, z: number) => { round(x, z, 1.35, y, 4.6); extra.push((b) => { tank(b, x, y, z, 1.35, 3, 1.2); b.lathe('metal', 0x4b545c, x, z, [[1.35, y], [1.35, y + 1.25]], 14); }); };
@@ -352,12 +366,21 @@ extra.push((b) => {
   for (const [x, z] of [[-27, 25], [-18.6, 25], [-3.6, 25], [5.4, 25], [21, 25], [33, 25], [-11, 25], [12.4, 25]]) b.box('glow', 0xffe0b0, x, 4.3, z, 1.6, 0.1, 0.24, 0, 0, 'fblru');
   for (const z of [-6, 4]) b.box('glow', 0xffe0b0, 50, 3.9, z, 1.6, 0.1, 0.24, 0, 0, 'fblru');
   for (const [x, y, z, t] of [[31.6, MID, 4, 1.6], [44.6, LOW, 4.4, 1], [60, LOW, -4.6, 3], [-22, SHELF, 19.8, 0], [-6.4, SHELF, 28.4, 0], [30, STEP, 29, 0], [-38, STEP, 29, 0], [2, 0, 44.6, 1], [31, 0, 48, 2], [-31, 0, 44, 0], [44, 0, 32, 0], [-56, 0, 30, 0]]) post(b, x, y, z, t);
+  // The same town as ever, kept going: screens that say what is stored and what is ripe, cables from roof to roof, and plates over what broke
+  for (const [x, y, z, w, hex] of [[12.7, 16.4, 18, 3.2, 0x7de3c8], [0.9, 6.4, 31, 4, 0xffc46a], [30, 9.8, 14, 3.4, 0x8df0a8], [64, 4, 11, 3.4, 0x7de3c8]]) notice(b, x, y, z + 0.02, 0, w, w * 0.54, hex);
+  for (const [x, y, z] of [[-20.4, 5.2, 31], [24, 4.9, 31], [58.4, 2.2, 11], [-37, 2.2, 60], [8, 1.6, 57], [-9, 1.4, 42.4], [-3, 2.6, 38], [-31.6, 1.2, 31], [-14.6, 16.4, 18]]) mended(b, x, y, z + 0.02, 0, 1.5 + (Math.abs(x) % 3) * 0.3, 1.1 + (y % 1) * 0.6);
+  wires(b, [[31, 26.4, 9.6], [39.8, 24.4, 6.4], [48, 24, 7.4], [59, 20.6, 7]], 3);
+  wires(b, [[-20.8, 20, 24], [-16.2, 17.4, 23]], 3, 0.4);
+  wires(b, [[36.5, 13.6, 27.4], [51, 4.2, 34]]); wires(b, [[23.4, 7.4, 52], [38.6, 9, 52]]); wires(b, [[-58, 6.4, 44.4], [-46, 12, 50]], 3); wires(b, [[51, 4, 40], [60.4, 4.2, 54.6]], 2, 0.5);
   washing(b, [-20.6, SHELF + 3.8, 24], [-16.6, SHELF + 3, 24]);
   bench(b, -6, TOP, 15.8, Math.PI); bench(b, -2, SHELF, 29.6, Math.PI); bench(b, 58, LOW, -6.4);
   aerial(b, 39.8, MID, 6.4, 7); aerial(b, -52.6, STEP, 34.4, 6); aerial(b, -45, 17, 47, 6, 1);
   b.scaffold(-39, 0, 61.2, 9, 8);
   b.rack(-29.6, SHELF, 19.4, 0); b.rack(30.4, 0, 51, 0.4);
-  for (const [x, y, z, t] of [[-4, 9, 47.4, 0.7], [36, 14, 30, 2.2], [-46, 13, 40, 1.1], [54, 20, -2, 0.2]]) b.drone(x, y, z, t, true, 0xe88a62);
+  ROUNDS.forEach(({ move, load }, i) => {
+    b.moving(move, () => b.drone(0, 0, 0, 0, false, 0xe88a62));
+    if (i < 2) b.moving(load, () => b.crate(0, 0, 0, 0, 0.8));
+  });
   b.small(() => {
     const on = (n: number, x0: number, x1: number, z0: number, z1: number, y: number) => b.tufts(n, () => [b.r(x0, x1), y, b.r(z0, z1)], [0x7f9c4a, 0x94ad55, 0x6d8c40, 0xb9a65a], 0.3);
     on(420, -71, 71, 32, 71, 0); on(60, -33, 12, 27, 30.5, SHELF); on(40, 14, 41, 19, 30, STEP); on(40, -53, -35, 20, 35, STEP); on(30, -45, -33, 47, 59, 17);
@@ -423,10 +446,10 @@ export const highbloom: MapDef = {
   places: [
     [0, TOP, 3],
     ...both([
-      [-14, TOP, 3], [9, TOP, 12], [0, SHELF, 9], [0, SHELF, 24], [-19, SHELF, 24], [31, MID, 0], [38, MID, 0], [47, LOW, -5], [58, LOW, 0], [59, 0, -2], [48, 0, 4], [48, 0, -6],
+      [28, 0, 67], [-14, TOP, 3], [9, TOP, 12], [0, SHELF, 9], [0, SHELF, 24], [-19, SHELF, 24], [31, MID, 0], [38, MID, 0], [47, LOW, -5], [58, LOW, 0], [59, 0, -2], [48, 0, 4], [48, 0, -6],
       [-27, 0, 25], [-19, 0, 25], [-4, 0, 25], [5, 0, 25], [21, 0, 25], [34, 0, 25], [28, STEP, 24], [-40, STEP, 23], [-39, 17, 48], [9, 10, 50],
       [23, 0, 56.6], [51, 0, 38.4], [-60, 0, 42.6], [62, 0, 59], [-8, 0, 53.2], [-18, 0, 59], [-14, SHELF, 22], [56, LOW, 5], [34, STEP, 22],
-      [30, 0, 46], [44, 0, 37], [-40, 0, 38.4], [-2, 0, 46], [60, 0, 48], [-60, 0, 62], [64, 0, 20], [-58, 0, 20], [4, 0, 34], [28, 0, 67], [-32, 0, 68],
+      [30, 0, 46], [44, 0, 37], [-40, 0, 38.4], [-2, 0, 46], [60, 0, 48], [-60, 0, 62], [64, 0, 20], [-58, 0, 20], [4, 0, 34], [-32, 0, 68],
     ]),
   ],
   perches: both([[-37, 19.4, 50.6], [15, 40.15, 1], [40.4, 18.62, 53], [48, 27.68, 7.4], [38.6, 31.72, -9.4], [31, 26.8, 9.6], [-13, 4, 56], [-49, 15.8, 26]]),
@@ -468,7 +491,9 @@ export const highbloom: MapDef = {
       b.both(() => { for (const f of extra) f(b); nets(b); });
       b.both(() => {
         const line = rope(b, [-39.6, 32, 53.2], [48, 28, 7.4], 1.6, 0.06);
-        for (const [t, c] of [[0.16, 0xe88a62], [0.8, 0x3d6590]] as const) { const q = line(t); cabin(b, q.x, q.y, q.z, 1.1, c); }
+        // Two cabins go to and fro, half the way apart
+        const ride = rounds([[0.05], [0.44]], 7, 26);
+        for (const [from, c] of [[0, 0xe88a62], [0.5, 0x3d6590]] as const) b.moving((t, o) => { o.position.copy(line(ride(t)[0] + from)); o.rotation.set(0.03 * Math.sin(t * 0.9 + from * 5), Math.atan2(87.6, -45.8), 0); }, () => cabin(b, 0, 0, 0, 0, c));
       });
     },
   },

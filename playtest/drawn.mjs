@@ -8,7 +8,7 @@ import { boxes, current, loadMap, rayBox, rayWorld } from '../src/world.ts';
 const [map = 'highbloom', count = '6000'] = process.argv.slice(2);
 loadMap(map);
 const b = new Build();
-// Leaves out little things, so that what is left without a shadow is flat things: the walls themselves
+// As on a phone, which leaves out little things
 b.sparse = true;
 // The leaves of trees let shots through in every arena
 b.crown = () => {};
