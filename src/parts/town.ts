@@ -94,25 +94,26 @@ export function house(b: Build, x: number, y: number, z: number, turn: number, w
 export function roofOver(b: Build, w: number, d: number, h: number, o: { roof?: number; kind?: Kind; top?: HouseOptions['top']; wall?: number } = {}) {
   const { roof = 0x9a5c3e, kind = 'shingle', top = 'plain', wall = 0xf0e6d2 } = o, X = w / 2, Z = d / 2;
   const rise = d * 0.34, over = 1.0;
-  const curve = (v: number) => { const q = v * 2 - 1, zz = q * (Z + over); return V(0, h + 0.1 + rise * (1 - Math.abs(q) ** 2.3) * (1 - 0.18 * q) - Math.max(0, Math.abs(q) - 0.8) * 0.6, zz); };
-  const sheet = (k: Kind, c: number, up: number, a0: number, a1: number, v0: number, v1: number, under = false) => b.grid(k, c, 1, 10, (u, v) => { const p = curve(v0 + (v1 - v0) * v); return V((X + 0.75) * (a0 + (a1 - a0) * (under ? 1 - u : u)), p.y + up, -p.z); }, (u, v) => [(a1 - a0) * u * (X + 0.75), v * (v1 - v0) * (d + rise + over * 2)]);
+  // The line of the roof from the front eave (0) to the back one (1). It is a little steeper at the back, so nothing may be mirrored
+  const curve = (v: number) => { const q = v * 2 - 1, zz = q * (Z + over); return V(0, h + 0.1 + rise * (1 - Math.abs(q) ** 2.3) * (1 - 0.18 * q) - Math.max(0, Math.abs(q) - 0.8) * 0.6, -zz); };
+  const sheet = (k: Kind, c: number, up: number, a0: number, a1: number, v0: number, v1: number, under = false) => b.grid(k, c, 1, 10, (u, v) => { const p = curve(v0 + (v1 - v0) * v); return V((X + 0.75) * (a0 + (a1 - a0) * (under ? 1 - u : u)), p.y + up, p.z); }, (u, v) => [(a1 - a0) * u * (X + 0.75), v * (v1 - v0) * (d + rise + over * 2)]);
   if (top === 'meadow') {
     sheet('turf', 0x8da650, 0.42, -0.97, 0.97, 0.02, 0.98);
-    b.small(() => b.tufts(Math.round(w * d * 0.55), () => { const p = curve(b.r(0.05, 0.95)); return [b.r(-X - 0.4, X + 0.4), p.y + 0.38, -p.z]; }, [0x8db04c, 0x6f9a3c, 0xa8b85a, 0xc9b04e], 0.42));
-    b.small(() => { for (let i = 0; i < w * 0.8; i++) { const p = curve(b.r(0.1, 0.9)); b.sprig('bloom', V(b.r(-X, X), p.y + 0.62, -p.z), V(0, 1, 0.3), 0.6, 0.6, b.pick(BLOOM), 1, b.rnd() * 6); } });
+    b.small(() => b.tufts(Math.round(w * d * 0.55), () => { const p = curve(b.r(0.05, 0.95)); return [b.r(-X - 0.4, X + 0.4), p.y + 0.38, p.z]; }, [0x8db04c, 0x6f9a3c, 0xa8b85a, 0xc9b04e], 0.42));
+    b.small(() => { for (let i = 0; i < w * 0.8; i++) { const p = curve(b.r(0.1, 0.9)); b.sprig('bloom', V(b.r(-X, X), p.y + 0.62, p.z), V(0, 1, 0.3), 0.6, 0.6, b.pick(BLOOM), 1, b.rnd() * 6); } });
   } else sheet(kind, roof, 0.24, -1, 1, 0, 1);
   sheet('wood', 0xb98650, 0, -1, 1, 0, 1, true);
   // Its edge, all the way round
   for (const s of [-1, 1]) {
-    b.sweep('wood', 0x8a5f3a, Array.from({ length: 11 }, (_, k) => { const p = curve(k / 10); return V(s * (X + 0.75), p.y + 0.12, p.z); }), 0.14, 0.42, { side: [1, 0, 0] });
-    b.box('wood', 0x8a5f3a, 0, curve(s < 0 ? 0 : 1).y - 0.02, s * (Z + over), w + 1.5, 0.3, 0.1, 0, 0, 'fb');
-    b.grid('plaster', wall, 6, 1, (u, v) => { const p = curve((Z * 2 * (s > 0 ? 1 - u : u) + over) / (2 * (Z + over))); return V(s * (X - 0.02), h - 0.2 + (p.y - h + 0.2) * v, p.z); }, (u, v) => [u * d, v * 2]);
+    b.sweep('wood', 0x8a5f3a, Array.from({ length: 11 }, (_, k) => { const p = curve(1 - k / 10); return V(s * (X + 0.75), p.y + 0.12, p.z); }), 0.14, 0.42, { side: [1, 0, 0] });
+    b.box('wood', 0x8a5f3a, 0, curve(s > 0 ? 0 : 1).y - 0.02, s * (Z + over), w + 1.5, 0.3, 0.1, 0, 0, 'fb');
+    b.grid('plaster', wall, 6, 1, (u, v) => { const p = curve((Z * 2 * (s > 0 ? u : 1 - u) + over) / (2 * (Z + over))); return V(s * (X - 0.02), h - 0.2 + (p.y - h + 0.2) * v, p.z); }, (u, v) => [u * d, v * 2]);
   }
   const n = Math.max(1, Math.round(w / 2.4));
-  b.small(() => { for (let i = 1; i < n; i++) b.sweep('wood', 0xa87a4c, [0, 0.12, 0.3, 0.7, 0.88, 1].map((k) => { const p = curve(k); return V(-X + (w * i) / n, p.y - 0.1, p.z); }), 0.14, 0.2, { side: [1, 0, 0] }); });
+  b.small(() => { for (let i = 1; i < n; i++) b.sweep('wood', 0xa87a4c, [0, 0.12, 0.3, 0.7, 0.88, 1].map((k) => { const p = curve(1 - k); return V(-X + (w * i) / n, p.y - 0.1, p.z); }), 0.14, 0.2, { side: [1, 0, 0] }); });
   if (top === 'solar') {
     const a = Math.floor((w - 0.6) / 2.6) * 2.6, v0 = 0.55, len = (d + rise) * 0.42;
-    b.grid('solar', 0x1c3f78, 1, 6, (u, v) => { const p = curve(1 - (v0 + 0.36 * v)); return V((u - 0.5) * a, p.y + 0.34, -p.z); }, (u, v) => [u * a, v * Math.round(len / 2.6) * 2.6]);
+    b.grid('solar', 0x1c3f78, 1, 6, (u, v) => { const p = curve(1 - (v0 + 0.36 * v)); return V((u - 0.5) * a, p.y + 0.34, p.z); }, (u, v) => [u * a, v * Math.round(len / 2.6) * 2.6]);
   }
 }
 
