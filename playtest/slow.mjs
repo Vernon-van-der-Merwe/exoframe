@@ -1,4 +1,4 @@
-// A slow room server and no direct way: what the host picks must hold, and names typed at the last moment must arrive:  node playtest/slow.mjs
+// A slow room server and no direct way: what the host picks must hold, and names typed at the last moment must arrive, also from a page that stands still:  node playtest/slow.mjs
 import { createRoom, open, ready, serve, wait } from './lib.mjs';
 import { service } from './rooms.mjs';
 
@@ -40,6 +40,21 @@ try {
   await wait(6000);
   const names = await Promise.all([a, b].map((p) => p.evaluate(() => exo.standings().filter((s) => !s.bot).map((s) => s.name).sort().join(' '))));
   check(names.every((n) => n === 'Ann Ben'), `names typed just before entering: ${names.join(' | ')}`);
+
+  // Someone's page stands still for longer than a move is worth sending, right after their name went into the queue
+  const c = await open(small);
+  await c.goto(a.url());
+  await ready(c);
+  await c.fill('#name', 'Cat');
+  await c.evaluate(() => {
+    document.getElementById('go').click();
+    for (const end = performance.now() + 5500; performance.now() < end; );
+  });
+  await wait(5000);
+  const all = await Promise.all([a, b, c].map((p) => p.evaluate(() => exo.standings().filter((s) => !s.bot).map((s) => s.name).sort().join(' '))));
+  check(all.every((n) => n === 'Ann Ben Cat'), `the name of someone whose page stood still: ${all.join(' | ')}`);
+  if (c.errors.length) check(false, `PAGE ERRORS ${[...new Set(c.errors)]}`);
+  await c.quit();
 } catch (e) {
   check(false, e.message);
 }
