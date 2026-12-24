@@ -1,4 +1,4 @@
-// The same scene on several graphics steps, and on a phone:  node playtest/steps.mjs folder [tower|kiln]
+// The same scene on several graphics steps, and on a phone:  node playtest/steps.mjs folder [tower|kiln|highbloom]
 import { mkdirSync } from 'node:fs';
 import { clock, open, ready, serve, sheet, wait } from './lib.mjs';
 
@@ -8,6 +8,7 @@ mkdirSync(folder, { recursive: true });
 const SCENE = {
   tower: { at: [40, 1.62, 44], yaw: 0.18, cast: [['kestrel', 34, 24], ['bastion', 41, 28], ['wraith', 33, 31], ['gyre', 30, 18], ['marine', 37.5, 36]] },
   kiln: { at: [-16, 1.62, 28], yaw: -0.35, cast: [] },
+  highbloom: { at: [30, 1.62, 66], yaw: 0.5, cast: [] },
 };
 const site = await serve();
 const shots = [];

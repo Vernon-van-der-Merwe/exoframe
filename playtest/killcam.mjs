@@ -7,6 +7,8 @@ import { createRoom, escape, open, ready, serve, wait } from './lib.mjs';
 // Always with pictures: taking them holds the page at the right moments, and the checks count on that
 const [shots = `${tmpdir()}/exoframe-killcam`, only] = process.argv.slice(2);
 if (shots) mkdirSync(shots, { recursive: true });
+/** Where the open lane begins that they meet on: from here 12 m towards +z. */
+const [X, Z] = process.env.ARENA === 'highbloom' ? [-58, 52] : [-38, 26];
 const check = (ok, what) => {
   console.log(ok ? 'ok    ' : 'FAILED', what);
   if (!ok) process.exitCode = 1;
@@ -80,6 +82,7 @@ const start = async () => {
   // Loading the game is not what is tested, and takes long on a busy computer
   p.setDefaultNavigationTimeout(30000);
   await p.addInitScript(watcher);
+  await p.addInitScript((at) => ([window.X, window.Z] = at), [X, Z]);
   return p;
 };
 // The handle it gives would keep a whole replay in memory
@@ -129,8 +132,8 @@ async function duo(site) {
     /** Both in the open, `gap` metres apart, with nothing between them. */
     const place = async (gap, hp = 100) => {
       await until(a, () => !exo.me.dead);
-      await b.evaluate((gap) => (exo.me.pos.set(-38, 0, 26 + gap), exo.me.vel.set(0, 0, 0), Object.assign(exo.me, { protT: 0, cd2: 0, cdE: 0, hp: 63, hurtAt: exo.S.now })), gap);
-      await a.evaluate((hp) => (exo.me.pos.set(-38, 0, 26), exo.me.vel.set(0, 0, 0), Object.assign(exo.me, { hp, hurtAt: exo.S.now, protT: 0, yaw: Math.PI })), hp);
+      await b.evaluate((gap) => (exo.me.pos.set(X, 0, Z + gap), exo.me.vel.set(0, 0, 0), Object.assign(exo.me, { protT: 0, cd2: 0, cdE: 0, hp: 63, hurtAt: exo.S.now })), gap);
+      await a.evaluate((hp) => (exo.me.pos.set(X, 0, Z), exo.me.vel.set(0, 0, 0), Object.assign(exo.me, { hp, hurtAt: exo.S.now, protT: 0, yaw: Math.PI })), hp);
       // Long enough for the last few seconds to be worth seeing
       await wait(1300);
     };
@@ -300,7 +303,7 @@ async function solo(site) {
     check(down[0] < 0.6 && down[1] > 1.3 && (await height()) > 1.3, `the view falls to ${down[0]} m, or stays at ${down[1]} m without camera motion, and is back up afterwards`);
 
     // Blowing yourself up, for real
-    await p.evaluate(() => void exo.me.pos.set(34, 0, -10));
+    await p.evaluate(() => void exo.me.pos.set(...(X !== -38 ? [X, 0, Z] : [34, 0, -10])));
     await wait(1000);
     await p.evaluate(() => void (Object.assign(exo.me, { hp: 5, protT: 0, pitch: -1.4, cdE: 0 })));
     const pics = pictures(p, 'own', [-0.5, 0.25]);
@@ -441,20 +444,20 @@ async function round(site) {
     await p.evaluate(async () => {
       watch.combat = await import('/src/combat.ts');
       const [bot] = exo.bots.list;
-      const spot = exo.me.pos.clone().set(-38, 0, 35);
+      const spot = exo.me.pos.clone().set(X, 0, Z + 9);
       const hold = () => {
         if (watch.hold && !bot.dead) bot.pos.copy(spot), bot.vel.set(0, 0, 0), (bot.yaw = 3), (bot.nextShot = Infinity);
         requestAnimationFrame(hold);
       };
       watch.hold = true;
       hold();
-      exo.me.pos.set(-38, 0, 26);
+      exo.me.pos.set(X, 0, Z);
     });
     await wait(1500);
     await p.evaluate(() => {
       const { me } = exo;
       Object.assign(me, { hp: 12, hurtAt: exo.S.now, protT: 0 });
-      const from = me.pos.clone().set(-38, 1.5, 34.5);
+      const from = me.pos.clone().set(X, 1.5, Z + 8.5);
       watch.combat.spawnRocket(from, me.pos.clone().sub(from).setY(0.5).normalize(), true, exo.bots.list[0].id, 2);
     });
     await pictures(p, 'bot-grenade', [-0.1, 0.3]);
@@ -470,7 +473,7 @@ async function round(site) {
       exo.me.kills = 1;
       rules.kills = 2;
       Object.assign(exo.bots.list[0], { hp: 40, protT: 0 });
-      exo.me.pos.set(-38, 0, 26);
+      exo.me.pos.set(X, 0, Z);
       const turn = () => {
         const [r] = exo.remotes.values();
         const q = r.pos.clone();

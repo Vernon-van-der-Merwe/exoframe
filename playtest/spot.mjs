@@ -8,6 +8,7 @@ mkdirSync(folder, { recursive: true });
 const EYES = {
   tower: [[[2, 1.6, 50], [5, 30, 70]], [[58, 1.6, -44], [5, 30, 70]]],
   kiln: [[[-16, 1.6, 28], [5, 30]], [[32, 1.6, -44], [5, 30]], [[28, 31.6, -36], [70]]],
+  highbloom: [[[-58, 1.6, 60], [5, 30]], [[2, 1.6, -47], [5, 30]], [[-37, 21, 50.6], [70]]],
 };
 const site = await serve();
 const p = await open({ width: 1920, height: 1080 });
