@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { MAPS } from '../src/maps/index.ts';
 import { ROUNDS } from '../src/maps/highbloom.ts';
+import { LOOKERS } from '../src/maps/seedhall.ts';
 import { Build } from '../src/parts/build.ts';
 import { Bots } from '../src/bots.ts';
 import { lookFrom, mechFits, mechOutside, openAhead } from '../src/nav.ts';
@@ -375,10 +376,10 @@ for (const map of SUITED) test(`${map.name}: flying bots reach every perch, most
   assert.ok(flights < map.perches.length * 2, `${flights} flights for ${map.perches.length} perches`);
 });
 
-test('Highbloom: carriers fly round roofs, trees and towers, never through them', () => {
-  loadMap('highbloom');
+for (const [id, list] of [['highbloom', ROUNDS], ['seedhall', LOOKERS]] as const) test(`${id}: carriers fly round roofs, trees and towers, never through them`, () => {
+  loadMap(id);
   const hits = new Set<string>();
-  ROUNDS.forEach(({ at, whole }, i) => {
+  list.forEach(({ at, whole }, i) => {
     for (let t = 0; t < whole; t += 0.1) {
       const [x, y, z] = at(t);
       // Rotors and frame; what hangs under it goes down to the lift on purpose
@@ -388,9 +389,9 @@ test('Highbloom: carriers fly round roofs, trees and towers, never through them'
   assert.deepEqual([...hits], []);
 });
 
-test('Highbloom: everything that moves comes round to where it began and stays in one piece', () => {
+for (const id of ['highbloom', 'seedhall']) test(`${id}: everything that moves comes round to where it began and stays in one piece`, () => {
   const b = new Build();
-  loadMap('highbloom');
+  loadMap(id);
   current.built!.draw(b);
   const out = b.pieces.map(() => new THREE.Matrix4());
   assert.ok(out.length > 20);

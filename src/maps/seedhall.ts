@@ -1,6 +1,7 @@
 import { BLOOM, bench, cabin, cells, CROPS, DEEP, GREEN, lines, post, roofOver, rope, rover, SAGE, stall, tank, vaultLeaf, washing, wheel, window_ } from '../parts/town.ts';
 import { type Build, V, type Kind, type P } from '../parts/build.ts';
 import { ridges, rough, smooth } from '../parts/height.ts';
+import { flight, rounds } from '../parts/motion.ts';
 import { skin, type Skin } from '../parts/skin.ts';
 import { both, bothPads, kit, turned, type MapDef, type Pad, type Spot, type Start } from './kit.ts';
 
@@ -340,16 +341,21 @@ function machine(b: Build, x: number, z: number, long: number, hex: number, pump
       b.box('metal', 0xd9a03c, long * 0.3, 0.42, 0.59, long * 0.26, 0.5, 0.03, 0, 0, 'flrt');
       b.box('grille', 0x59626a, long * 0.3, 1.1, 0.59, long * 0.3, 0.9, 0.03, 0, 0, 'f');
       b.box('screen', 0x8df0a8, long * 0.3, 2.27, 0.6, 0.6, 0.26, 0.02, 0, 0, 'f');
-      const at = -long * 0.16, y = 1.24, ring = (q: number, c: number, w: number) => b.sweep('metal', c, Array.from({ length: 21 }, (_, i) => V(at + Math.cos((i / 20) * Math.PI * 2) * q, y + Math.sin((i / 20) * Math.PI * 2) * q, 0.63)), 0.06, w, { closed: true, side: [0, 0, 1] });
-      if (pump) {
-        // The flywheel
-        ring(0.78, 0x3b4046, 0.14);
-        for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; b.beam('metal', 0x59626a, [at, y, 0.63], [at + Math.cos(a) * 0.74, y + Math.sin(a) * 0.74, 0.63], 0.05, 0.09); }
-      } else {
-        // A window on the drum that dries the seeds
-        b.grid('pane', 0xffc873, 20, 1, (u, v) => V(at + Math.cos(u * Math.PI * 2) * 0.62 * (1 - v), y + Math.sin(u * Math.PI * 2) * 0.62 * (1 - v), 0.6), (u, v) => [u, v], true);
-        ring(0.68, 0xf2ede0, 0.14);
-      }
+      const ring = (q: number, c: number, w: number) => b.sweep('metal', c, Array.from({ length: 21 }, (_, i) => V(Math.cos((i / 20) * Math.PI * 2) * q, Math.sin((i / 20) * Math.PI * 2) * q, 0)), 0.06, w, { closed: true, side: [0, 0, 1] });
+      b.put(-long * 0.16, 1.24, 0.63, 0, () => {
+        // Both sides are ends of one axle, so seen from outside one turns the other way
+        const spin = (speed: number, f: () => void) => b.moving((t, q) => { q.rotation.z = s * t * speed; }, f);
+        if (pump) spin(2.2, () => {
+          ring(0.78, 0x3b4046, 0.14);
+          for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; b.beam('metal', i ? 0x59626a : 0xd9a03c, [0, 0, 0], [Math.cos(a) * 0.74, Math.sin(a) * 0.74, 0], 0.05, 0.09); }
+        });
+        else {
+          // A window on the drum that dries the seeds
+          b.grid('screen', 0xc9792a, 20, 1, (u, v) => V(Math.cos(u * Math.PI * 2) * 0.64 * (1 - v), Math.sin(u * Math.PI * 2) * 0.64 * (1 - v), -0.03), (u, v) => [u, v], true);
+          ring(0.68, 0xf2ede0, 0.14);
+          spin(1.1, () => { for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; b.beam('wood', 0x9c6f43, [Math.cos(a) * 0.1, Math.sin(a) * 0.1, 0], [Math.cos(a) * 0.62, Math.sin(a) * 0.62, 0], 0.03, 0.12); } });
+        }
+      });
     });
     for (const s of [-1, 1]) b.tube('copper', 0xc07c48, [V(s * 0.3, 2.6, -long * 0.36), V(s * 0.3, IN, -long * 0.36)], 0.13);
     b.tube('metal', 0xb9beb8, [V(0, 2.6, long * 0.3), V(0, IN, long * 0.3)], 0.2);
@@ -386,6 +392,12 @@ extra.push((b) => {
   for (const x of [-12.4, -3.6, 3.6, 12.4]) b.box('wood', 0xa87a4c, x, 9.1, 24, 0.34, 0.3, 4, 0, 0, 'lruf');
 });
 
+/** Carriers that only look: whether the beds on top are dry, and what the market still needs. They stay well above anyone's head. */
+export const LOOKERS = [
+  flight([[20, T2 + 4.4, 35], [21, T2 + 4.4, 40], [-21, T2 + 4.6, 41]], 18, { speed: 4 }),
+  flight([[18.4, 5.6, 7.4], [32, 5.6, 6], [39, 5.6, 6.6]], 11, { speed: 3.5, late: 8 }),
+];
+
 // ---- Paths, plants and signs of work. Nothing here is solid
 
 extra.push((b) => {
@@ -397,7 +409,7 @@ extra.push((b) => {
   for (const [x, y, z, t] of [[-12.4, 0, 11, 1], [16, 0, 13, 2], [-40, 0, 9, 0], [36, 0, 11, 0], [-29, T1, 20, 0], [29, T1, 17, 0], [-14, T2, 32.4, 0], [14.4, T2, 32, 0]]) post(b, x, y, z, t);
   washing(b, [-29.8, T1 + 3, 24], [-24.2, T1 + 3.6, 24]);
   b.rack(-26, 0, 18.7, 0);
-  for (const [x, y, z, t] of [[13, 12, 13, 0.6], [-22, 9, 12, 2.4]]) b.drone(x, y, z, t);
+  for (const { move } of LOOKERS) b.moving(move, () => b.drone(0, 0, 0, 0, false));
   b.small(() => {
     const on = (n: number, x0: number, x1: number, z0: number, z1: number, y: number) => b.tufts(n, () => [b.r(x0, x1), y, b.r(z0, z1)], [0x7f9c4a, 0x94ad55, 0x6d8c40, 0xb9a65a], 0.3);
     on(70, -43, -28, 3.4, 16, 0); on(40, -19.6, -13.4, 3.4, 13, 0); on(60, 28.4, 43, 3.4, 12, 0); on(30, 13.6, 21, 3.4, 14, 0); on(70, -39, -14, 34, 43, T2); on(60, 14, 43, 32, 43, T2); on(40, -12, 12, 34, 43, T2);
@@ -457,7 +469,7 @@ function works(b: Build) {
       for (let i = 0; i < 4; i++) b.put(s * (6.6 + i * 2.8), 9.5, -0.75, 0, () => { b.box('solar', 0x1d4684, 0, 0.35, 0, 2.6, 0.08, 1.5, 0, 0.5); for (const q of [-1, 1]) b.box('wood', 0x9c6f43, q * 1.1, 0, -0.4, 0.12, 0.8, 0.12, 0, 0, 'fblr'); });
       b.box('cast', 0xd0c8b6, s * 2.1, 0, -6.6, 1, 11, 1.8, 0, 0, 'fblrt');
     }
-    wheel(b, 0, 10.4, -6.6, 0, 4.6, 2.4);
+    b.put(0, 10.4, -6.6, 0, () => b.moving((t, q) => { q.rotation.x = t * 0.3; }, () => wheel(b, 0, 0, 0, 0, 4.6, 2.4)));
   });
 }
 
@@ -528,8 +540,9 @@ export const seedhall: MapDef = {
         for (const f of extra) f(b);
         works(b);
         for (const s of [-1, 1]) b.grid('water', 0x2f9aa0, 1, 1, (u, v) => V(s * (6.4 + (HALF - 6.4) * (s > 0 ? u : 1 - u)), 0.05, 2 * (1 - v)), (u, v) => [u * (HALF - 6.4), v * 2]);
-        const line = rope(b, [-16.4, T2 + 9, 38], [16.4, T2 + 9, -38], 2, 0.06), q = line(0.3);
-        cabin(b, q.x, q.y, q.z, -0.4, 0xe2703a);
+        // Two cabins on one cable, one from each slope. Each goes down nearly to the middle and back
+        const line = rope(b, [-16.4, T2 + 9, 38], [16.4, T2 + 9, -38], 1.1, 0.06), ride = rounds([[0.07], [0.42]], 6, 22);
+        b.moving((t, o) => { o.position.copy(line(ride(t)[0])); o.rotation.set(0.03 * Math.sin(t * 0.9), -0.4, 0); }, () => cabin(b, 0, 0, 0, 0, 0xe2703a));
       });
     },
   },
