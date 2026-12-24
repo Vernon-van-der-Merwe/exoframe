@@ -7,10 +7,10 @@ import * as THREE from 'three';
 import { rayBox, rayWorld } from '../world.ts';
 import { clear, Light, type Smoke } from './light.ts';
 import { heist } from './map.ts';
-import { inDuct, letGo, newMover, place, ride, sideOf, stepGuard, stepSpy, type Mover, type Want } from './move.ts';
+import { facing, inDuct, letGo, newMover, place, ride, sideOf, stepGuard, stepSpy, type Mover, type Want } from './move.ts';
 import { GADGETS, GUARD, GUN, LOUD, ROUND, SCAN, SMASH, TAKEDOWN, TRAP, VAULT, type Gadget } from './numbers.ts';
 import {
-  active, canGrab, end, exitsOpen, exposure, guardsOf, isDown, lookDir, newFighter, newGait, newRound, sideOf as sideOfSeat, spiesOf, stepNoise, tallOf, tickRound, wound,
+  active, canGrab, end, exitsOpen, exposure, guardsOf, handsFull, isDown, lookDir, newFighter, newGait, newRound, sideOf as sideOfSeat, spiesOf, stepNoise, tallOf, tickRound, wound,
   botSeat, type Fighter, type Noise, type NoiseKind, type Round,
 } from './rules.ts';
 
@@ -24,12 +24,12 @@ export type Act =
   | { k: 'untrap'; s: number; id: number }
   | { k: 'scan'; s: number; a: P3 }
   | { k: 'smash'; s: number; a: P3; locker: number }
-  | { k: 'grab'; s: number; on: number }
+  | { k: 'grab'; s: number; on: number; /** where the spy was */ a: P3 }
   | { k: 'reload'; s: number }
   | { k: 'locker'; s: number; a: P3 };
 
 /** Things that happen in a round, for sounds, lines on screen and effects. `n` is a seat, a vault or a lamp. */
-export type News = 'round' | 'go' | 'end' | 'alarm' | 'opened' | 'exits' | 'trapped' | 'lamp' | 'hurt' | 'out' | 'last' | 'grabbed' | 'freed' | 'down' | 'back';
+export type News = 'round' | 'go' | 'end' | 'alarm' | 'opened' | 'exits' | 'trapped' | 'lamp' | 'hurt' | 'out' | 'last' | 'grabbed' | 'freed' | 'down' | 'back' | 'extra';
 
 /** Something thrown: flies, comes to rest, then does what it does. */
 export interface Thrown {
@@ -60,11 +60,8 @@ export interface Kit {
 const newKit = (): Kit => ({ mag: GUN.mag, wait: 0, reload: 0, scan: 4, trap: 0, smash: 0, left: {} });
 /** How long the host's word on a gadget may take. */
 const WORD = 3;
-/**
- * How far a spy and a guard may be apart here when another screen says that one took hold of the other. Through the server
- * that spy saw the guard a second ago, and saying so takes another: as far as a guard runs in that time.
- */
-const LATE = 12;
+/** A vault counts as being worked on for this long after the last bit, so that a hitch in the connection is no end of it. */
+const PAUSE = 0.35;
 
 const v3 = (p: ArrayLike<number>) => new THREE.Vector3(p[0], p[1], p[2]);
 const arr = (p: THREE.Vector3): P3 => [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)];
@@ -93,6 +90,10 @@ export class Game {
   hold = false;
   /** seconds for which each vault still counts as being worked on, for the alarm */
   busy = [0, 0, 0];
+  /** seconds for which some vault still counts as being opened, for the clock */
+  private opening = 0;
+  /** where everybody was lately, the newest last, for what others saw a moment ago */
+  private trail: { t: number; at: THREE.Vector3 }[][] = [[], [], [], []];
 
   onNoise?: (n: Noise) => void;
   onNews?: (k: News, n: number) => void;
@@ -102,7 +103,7 @@ export class Game {
   send?: (act: Act) => void;
 
   private gaits = [0, 1, 2, 3].map(newGait);
-  private was = { n: 0, corner: 0, phase: '', vaults: [0, 0, 0], told: [false, false, false], dark: 0, trips: 0, hp: [0, 0, 0, 0], out: [false, false, false, false], down: [false, false, false, false], grab: -1 };
+  private was = { n: 0, corner: 0, phase: '', vaults: [0, 0, 0], told: [false, false, false], dark: 0, trips: 0, hp: [0, 0, 0, 0], out: [false, false, false, false], down: [false, false, false, false], grab: -1, extra: false };
   private nextTrap = 1;
 
   spy = (seat: number) => sideOfSeat(this.round, seat) === 'spy';
@@ -118,6 +119,7 @@ export class Game {
     Object.assign(m.f, { yaw: old.yaw, look: old.look, pitch: old.pitch, low: old.low, how: old.how, on: old.on, torch: old.torch });
     // Halfway into a locker or over a wall: on their feet at the closest place with room for them
     if (old.how === 'over' || old.how === 'hold') letGo(m);
+    if (old.how === 'wall') facing(m);
     this.movers[seat] = m;
     this.fighters[seat] = m.f;
   }
@@ -195,7 +197,7 @@ export class Game {
   }
   grab(seat: number) {
     const on = this.victim(seat);
-    return on >= 0 && this.act({ k: 'grab', s: seat, on });
+    return on >= 0 && this.act({ k: 'grab', s: seat, on, a: arr(this.fighters[seat].pos) });
   }
   /** The alarm of a guard within a spy's reach, which can be switched off by creeping up to it. */
   trapNear(p: THREE.Vector3) {
@@ -210,7 +212,7 @@ export class Game {
     const kit = this.kits[seat];
     const last = kit.left[what];
     const n = Math.min(this.round.seats[seat].gear[what], last && this.time - last.t < WORD ? last.n : Infinity);
-    if (this.round.phase !== 'play' || !this.active(seat) || kit.wait > 0 || n <= 0) return false;
+    if (this.round.phase !== 'play' || !this.active(seat) || kit.wait > 0 || n <= 0 || handsFull(this.fighters[seat])) return false;
     kit.wait = 0.6;
     kit.left[what] = { n: n - 1, t: this.time };
     return true;
@@ -316,13 +318,22 @@ export class Game {
       }
       case 'grab':
         this.noise('takedown', this.fighters[act.on].pos, LOUD.takedown * 0.6, s);
-        // What the spy saw counts, as with shots. From another screen both of them are here a little late
-        if (host && !r.grab && this.active(s) && this.active(act.on) && (this.movers[s] ? canGrab(this.fighters[s], this.fighters[act.on], 1.6) : this.fighters[s].pos.distanceTo(this.fighters[act.on].pos) < LATE)) r.grab = { by: s, on: act.on, t: 0, hp: seat.hp };
+        if (host && !r.grab && this.active(s) && this.active(act.on) && (this.movers[s] ? canGrab(this.fighters[s], this.fighters[act.on], 1.6) : this.saw(v3(act.a), act.on))) r.grab = { by: s, on: act.on, t: 0, hp: seat.hp };
         break;
       case 'locker':
         this.noise('locker', v3(act.a), LOUD.locker, s);
         break;
     }
+  }
+
+  /**
+   * Whether somebody on another screen can have had this guard in reach from `from`. What the spy saw counts, as with shots:
+   * the guard was there a moment ago. Not when that is long past, or the guard would be caught from across the room.
+   */
+  private saw(from: THREE.Vector3, guard: number) {
+    if (this.fighters[guard].pos.distanceTo(from) > TAKEDOWN.gone) return false;
+    const near = (p: THREE.Vector3) => Math.hypot(p.x - from.x, p.z - from.z) < TAKEDOWN.reach * 1.6 && from.y - p.y > -1.6 && from.y - p.y < 4.6;
+    return near(this.fighters[guard].pos) || this.trail[guard].some((q) => near(q.at));
   }
 
   // ---- time
@@ -350,11 +361,19 @@ export class Game {
 
   step(dt: number) {
     this.time += dt;
+    this.fighters.forEach((f, i) => {
+      const trail = this.trail[i];
+      if (!trail.length || this.time - trail[trail.length - 1].t > 0.09) trail.push({ t: this.time, at: f.pos.clone() });
+      while (trail.length && this.time - trail[0].t > TAKEDOWN.late) trail.shift();
+    });
     if (this.host) this.decide(this.hold ? 0 : dt);
     else {
       // The next word from the host sets this right
       const { round: r } = this;
-      if (!this.hold) r.left = Math.max(0, r.left - dt);
+      if (!this.hold) r.left = Math.max(0, r.left - dt * (r.slow ? ROUND.slow : 1));
+      for (const s of r.seats) if (s.back) s.back = Math.max(0.01, s.back - dt);
+      // Whoever hosts next goes on with it
+      this.opening = r.slow ? PAUSE : 0;
       for (const t of r.traps) t.arm -= dt;
     }
     this.notice(dt);
@@ -434,7 +453,7 @@ export class Game {
   /** What only the host works out. */
   private decide(dt: number) {
     const before = this.round;
-    const r = (this.round = tickRound(before, dt));
+    const r = (this.round = tickRound(before, dt, Math.random(), (this.opening -= dt) > 0));
     if (r.phase !== 'play') return;
     const spies = spiesOf(r);
     for (const t of r.traps) t.arm -= dt;
@@ -447,10 +466,12 @@ export class Game {
       else if (g.t >= TAKEDOWN.seconds) {
         r.grab = undefined;
         r.by = g.by;
-        r.seats[g.on].back = Math.max(-1, r.left - GUARD.down);
+        r.seats[g.on].back = GUARD.down;
       }
     }
 
+    const enough = exitsOpen(r);
+    let told = false;
     heist.vaults.forEach(({ at: [x, y, z] }, i) => {
       if (r.vaults[i] >= 1) return;
       const n = spies.filter((s) => {
@@ -458,8 +479,14 @@ export class Game {
         return this.active(s) && f.how === 'foot' && Math.hypot(f.pos.x - x, f.pos.z - z) < VAULT.reach && Math.abs(f.pos.y - y) < 1 && f.vel.length() < VAULT.still;
       }).length;
       if (n) r.vaults[i] = Math.min(1, r.vaults[i] + ((n > 1 ? VAULT.two : 1) * dt) / VAULT.seconds);
+      // Only what they still need, and only while it gets on
+      if (n && !enough) (this.opening = PAUSE), (told ||= r.vaults[i] >= VAULT.alarm);
       if (r.vaults[i] >= 1) r.by = spies.find((s) => Math.hypot(this.fighters[s].pos.x - x, this.fighters[s].pos.z - z) < VAULT.reach);
     });
+
+    if (!enough && exitsOpen(r)) (this.opening = 0), (r.left = Math.max(r.left, ROUND.getaway));
+    // The clock would give a spy away before the guards are told. With no time left there is nothing to hide any more
+    r.slow = this.opening > 0 && (told || r.slow || !r.left);
 
     for (const t of r.traps) {
       if (t.arm > 0) continue;
@@ -493,6 +520,10 @@ export class Game {
       if (r.phase === 'play') tell('go');
       if (r.phase === 'end') tell('end');
     }
+    // Time is up, and somebody is still at a vault
+    const extra = r.phase === 'play' && r.left <= 0 && r.slow;
+    if (extra && !was.extra) tell('extra');
+    was.extra = extra;
     r.vaults.forEach((v, i) => {
       if (v > was.vaults[i]) this.busy[i] = 0.7;
       else this.busy[i] -= dt;
@@ -511,7 +542,12 @@ export class Game {
     }
     was.trips = r.trips.n;
     r.seats.forEach((s, i) => {
-      if (s.hp < was.hp[i] && r.phase !== 'ready') tell('hurt', i);
+      if (s.hp < was.hp[i] && r.phase !== 'ready') {
+        tell('hurt', i);
+        // Nobody holds on to a wall with that
+        const m = this.movers[i];
+        if (m && ['wall', 'climb', 'hang'].includes(m.f.how)) letGo(m), (m.daze = 0.4), (m.rest = 0.9);
+      }
       if (s.out && !was.out[i]) {
         tell('out', i);
         if (r.phase === 'play' && spiesOf(r).some((q) => !r.seats[q].out)) tell('last', spiesOf(r).find((q) => !r.seats[q].out));
@@ -544,13 +580,15 @@ export class Game {
   /** Everybody to their places. */
   private begin() {
     const { round: r, was } = this;
-    Object.assign(was, { n: r.n, corner: r.corner, phase: r.phase === 'ready' ? 'ready' : was.phase, vaults: [...r.vaults], told: [false, false, false], dark: 0, trips: r.trips.n, hp: r.seats.map((s) => s.hp), out: r.seats.map((s) => s.out), down: r.seats.map((s) => s.back !== null), grab: -1 });
+    Object.assign(was, { n: r.n, corner: r.corner, phase: r.phase === 'ready' ? 'ready' : was.phase, vaults: [...r.vaults], told: [false, false, false], dark: 0, trips: r.trips.n, hp: r.seats.map((s) => s.hp), out: r.seats.map((s) => s.out), down: r.seats.map((s) => s.back !== null), grab: -1, extra: false });
     this.light.out = new Set();
     this.clouds = [];
     this.thrown = [];
     this.marks = [];
     this.scans = [];
     this.busy = [0, 0, 0];
+    this.opening = 0;
+    this.trail = [[], [], [], []];
     this.quiet = [9, 9, 9, 9];
     this.kits = this.kits.map(newKit);
     if (r.phase === 'ready') {

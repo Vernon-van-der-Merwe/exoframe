@@ -5,8 +5,8 @@ import { floorOf } from './map.ts';
 import { GADGETS, GUARD, GUN, LOUD, ROUND, SEEN, SPY, TAKEDOWN, VAULT, type Gadget } from './numbers.ts';
 
 export type Side = 'spy' | 'guard';
-/** What a spy is doing with their hands: on foot, up a pipe, under a beam, in a locker, on a guard's back, or on the way between two of these. */
-export type How = 'foot' | 'climb' | 'hang' | 'hide' | 'hold' | 'over';
+/** What a spy is doing with their hands: on foot, flat on a wall, up a pipe, under a beam, in a locker, on a guard's back, or on the way between two of these. */
+export type How = 'foot' | 'climb' | 'hang' | 'hide' | 'hold' | 'over' | 'wall';
 
 /** One of the four places in a match: 0 and 1 are one team, 2 and 3 the other. Bots sit where nobody does. */
 export interface Seat {
@@ -17,7 +17,7 @@ export interface Seat {
   hp: number;
   /** spies: shot, out until the next round */
   out: boolean;
-  /** guards: their power cell was torn out. The time left on the clock when they are back, or null while standing */
+  /** guards: their power cell was torn out. Seconds until they are back, or null while standing */
   back: number | null;
   gear: Record<Gadget, number>;
 }
@@ -33,6 +33,8 @@ export interface Round {
   n: number;
   phase: 'ready' | 'play' | 'end';
   left: number;
+  /** a vault is being opened: the clock runs slower, and does not run out */
+  slow: boolean;
   seats: Seat[];
   wins: [number, number];
   /** the team that sneaks this round, and which corner it starts in */
@@ -67,7 +69,7 @@ const fresh = (s: Seat): Seat => ({ ...s, hp: SPY.hp, out: false, back: null, ge
 export const newSeat = (id: string, name: string, bot: boolean, color: number): Seat => fresh({ id, name, bot, color } as Seat);
 
 export const newRound = (seats: Seat[], n = 1, spies: 0 | 1 = 0, wins: [number, number] = [0, 0], corner = 0): Round => ({
-  n, phase: 'ready', left: ROUND.ready, seats: seats.map(fresh), wins, spies, corner, vaults: [0, 0, 0], dark: [], traps: [], trips: { n: 0, at: [0, 0, 0] },
+  n, phase: 'ready', left: ROUND.ready, slow: false, seats: seats.map(fresh), wins, spies, corner, vaults: [0, 0, 0], dark: [], traps: [], trips: { n: 0, at: [0, 0, 0] },
 });
 
 /** The match is decided: the next round starts it all over. */
@@ -80,22 +82,22 @@ export function end(r: Round, side: Side, why: Why, by?: number) {
   if (r.phase !== 'play') return;
   const team = (side === 'spy' ? r.spies : 1 - r.spies) as 0 | 1;
   r.wins[team]++;
-  Object.assign(r, { phase: 'end', left: ROUND.end, won: team, why, by, grab: undefined });
+  Object.assign(r, { phase: 'end', left: ROUND.end, won: team, why, by, grab: undefined, slow: false });
 }
 
-/** The clock and everything that ends a round. Returns the round to go on with, which is another one when the next begins. */
-export function tickRound(r: Round, dt: number, luck = Math.random()): Round {
-  r.left = Math.max(0, r.left - dt);
+/** The clock and everything that ends a round. `opening` is whether a spy is at work on a vault, which time does not cut short. Returns the round to go on with, which is another one when the next begins. */
+export function tickRound(r: Round, dt: number, luck = Math.random(), opening = false): Round {
+  r.left = Math.max(0, r.left - dt * (r.slow ? ROUND.slow : 1));
   if (r.phase === 'ready') {
     if (!r.left) Object.assign(r, { phase: 'play', left: ROUND.seconds });
     return r;
   }
   if (r.phase === 'end') return r.left ? r : nextRound(r, luck);
-  for (const s of r.seats) if (s.back !== null && r.left <= s.back) s.back = null;
+  for (const s of r.seats) if (s.back !== null && (s.back -= dt) <= 0) s.back = null;
   const spies = spiesOf(r);
   if (spies.every((s) => r.seats[s].out)) end(r, 'guard', 'caught', r.by);
   else if (ROUND.sweep && guardsOf(r).every((s) => isDown(r, s))) end(r, 'spy', 'sweep', r.by);
-  else if (!r.left) end(r, 'guard', 'time');
+  else if (!r.left && !opening) end(r, 'guard', 'time');
   return r;
 }
 
@@ -185,7 +187,7 @@ const ramp = (x: number, a: number, b: number) => {
   const k = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return k * k * (3 - 2 * k);
 };
-export const tallOf = (f: Pick<Fighter, 'low' | 'how'>) => (f.low || f.how === 'hang' ? SPY.crouched : SPY.tall.height);
+export const tallOf = (f: Pick<Fighter, 'low' | 'how'>) => (f.how === 'wall' ? SPY.wall.tall : f.low || f.how === 'hang' ? SPY.crouched : SPY.tall.height);
 
 /** How plain a spy is to see, from the light on them, how they stand and how fast they go. A torch on them counts in full. */
 export function exposure(f: Fighter, light: Light, torches: Fighter[], clouds: Smoke[], exact = false) {
@@ -202,8 +204,8 @@ export function exposure(f: Fighter, light: Light, torches: Fighter[], clouds: S
     for (const g of torches) if (g.torch) beam = Math.max(beam, beamAt(torchOf(g), part, clouds));
   }
   const speed = f.vel.length();
-  const stance = f.how === 'hang' ? SEEN.hanging : f.low ? SEEN.low : SEEN.tall;
-  const pace = speed < 0.4 ? SEEN.still : speed < SPY.walk * 1.15 ? SEEN.walk : SEEN.run;
+  const stance = f.how === 'hang' ? SEEN.hanging : f.how === 'wall' ? SEEN.wall : f.low ? SEEN.low : SEEN.tall;
+  const pace = speed < 0.4 ? SEEN.still : speed < (f.how === 'wall' ? SPY.wall.down : SPY.walk) * 1.15 ? SEEN.walk : SEEN.run;
   return Math.min(1, Math.max(((most + sum / heights.length) / 2) * stance * pace, beam));
 }
 /** How much of a spy a guard can make out at this distance, 0 to 1. Both what a guard's screen draws and what bots go by. */
@@ -221,6 +223,8 @@ export function sees(g: Fighter, s: Fighter, clouds: Smoke[], view = VIEW) {
   const away = Math.hypot(dx, dz);
   const turn = Math.abs(Math.atan2(Math.sin(Math.atan2(-dx, -dz) - g.yaw), Math.cos(Math.atan2(-dx, -dz) - g.yaw)));
   if (away > 0.8 && turn > view) return 0;
+  // Up a wall they have to look up. Down at their feet everybody does without thinking
+  if (Math.atan2(s.pos.y + tallOf(s) * 0.5 - eye.y, away) - g.pitch > GUARD.tall) return 0;
   const k = plain(s.shown, eye.distanceTo(part.copy(s.pos).setY(s.pos.y + tallOf(s) * 0.6)));
   if (k < 0.02) return 0;
   const heights = parts(tallOf(s));
@@ -254,6 +258,9 @@ export function heard(feet: THREE.Vector3, n: Pick<Noise, 'at' | 'loud'>) {
 // ---- takedowns
 
 /** Whether a spy can reach a guard's power cell: from right behind, or from above. */
+/** Climbing takes both hands: no gadgets. */
+export const handsFull = (f: Fighter) => f.how === 'wall' || f.how === 'climb';
+
 export function canGrab(spy: Fighter, guard: Fighter, slack = 1) {
   if (spy.how === 'hide' || spy.how === 'hold' || spy.how === 'over') return false;
   const dx = spy.pos.x - guard.pos.x;
@@ -289,6 +296,7 @@ export function stepNoise(f: Fighter, side: Side, g: Gait, duct: boolean, dt: nu
     return { kind: 'land', loud: guard ? LOUD.guardLand : (low + (high - low) * k) * (f.low ? 0.65 : 1) };
   }
   if (f.how === 'climb') g.gone += Math.abs(f.vel.y) * dt;
+  else if (f.how === 'wall') g.gone += f.vel.length() * dt;
   else if (f.stunt === 'zip') g.gone += speed * dt * 0.5;
   else if (f.how === 'hang' || (f.how === 'foot' && (wall || (Math.abs(f.vel.y) < 2 && f.stunt !== 'leap')))) g.gone += speed * dt;
   const stride = guard ? 1.9 : f.how === 'foot' && !f.low ? 1.7 : 0.9;
@@ -300,6 +308,7 @@ export function stepNoise(f: Fighter, side: Side, g: Gait, duct: boolean, dt: nu
   if (wall) return { kind: 'step', loud: LOUD.wallRun };
   if (f.stunt === 'roll') return;
   if (f.how === 'climb') return { kind: 'climb', loud: LOUD.climb };
+  if (f.how === 'wall') return { kind: 'climb', loud: f.vel.length() > SPY.wall.down * 1.1 ? LOUD.scramble : LOUD.cling };
   if (f.how === 'hang') return { kind: 'climb', loud: LOUD.hang };
   if (duct) return { kind: 'rattle', loud: speed > SPY.crawl * 1.15 ? LOUD.crawl * 2.2 : speed > SPY.crawl * 0.6 ? LOUD.crawl : 0 };
   if (f.low) return speed > SPY.sneak * 1.5 ? { kind: 'step', loud: LOUD.slide } : undefined;

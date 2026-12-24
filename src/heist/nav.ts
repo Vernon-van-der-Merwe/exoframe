@@ -1,20 +1,21 @@
 /**
  * Ways through the building, for spies and for guards. Places are one metre apart, several above each other. Spies also
- * climb edges, drop down, and use pipes, beams and lockers. Built once from the loaded map. Pure.
+ * climb edges and walls, drop down, and use pipes, beams and lockers. Built once from the loaded map. Pure.
  */
 import * as THREE from 'three';
 import { boxesNear, current, roomAt } from '../world.ts';
 import { heist } from './map.ts';
 import { GUARD, SPY } from './numbers.ts';
+import { climbFrom } from './walls.ts';
 import type { Side } from './rules.ts';
 import type { Size } from '../suits.ts';
 
-export type Go = 'walk' | 'climb' | 'drop' | 'pipe' | 'locker';
+export type Go = 'walk' | 'climb' | 'drop' | 'pipe' | 'locker' | 'wall';
 export interface Edge {
   to: number;
   cost: number;
   go: Go;
-  /** which pipe or locker */
+  /** which pipe or locker, or which way the wall is, see WALLS */
   on: number;
 }
 export interface Node {
@@ -30,6 +31,8 @@ export interface Nav {
   nodes: Node[];
   find: Map<number, number[]>;
 }
+/** The four ways a wall can be from someone who climbs it. */
+export const WALLS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 const key = (x: number, z: number) => (z + 64) * 128 + x + 64;
 const p = new THREE.Vector3();
 const EPS = 0.02;
@@ -106,6 +109,22 @@ export function buildNav(side: Side): Nav {
     heist.pipes.forEach((q, on) => {
       const ends = [q.at, ...q.stops].map(([x, y, z]) => at(x, y, z));
       ends.forEach((a, i) => ends.slice(i + 1).forEach((b, k) => link(a, b, 2 + Math.abs((q.stops[i + k]?.[1] ?? 0) - (i ? q.stops[i - 1][1] : q.at[1])) * 1.5, 'pipe', on)));
+    });
+    // Up walls, where that leads somewhere no step or jump does
+    const feet = new THREE.Vector3();
+    nodes.forEach((a) => {
+      if (a.tight) return;
+      WALLS.forEach(([dx, dz], on) => {
+        if (!fits(a.x, a.y, a.z, SPY.tall)) return;
+        const way = climbFrom(feet.set(a.x, a.y + EPS, a.z), dx, dz);
+        if (!way || way.to.y - a.y < 1.5) return;
+        const land: Node = { x: way.to.x, y: under(way.to.x, way.to.z, way.to.y + 0.1, size), z: way.to.z, tight: false, duct: false, edges: [] };
+        const near = [0, 1].flatMap((i) => [0, 1].map((k) => at(Math.floor(land.x) + i, land.y, Math.floor(land.z) + k))).filter((j) => j !== undefined)
+          .sort((i, j) => Math.hypot(nodes[i].x - land.x, nodes[i].z - land.z) - Math.hypot(nodes[j].x - land.x, nodes[j].z - land.z))
+          .find((j) => walk(land, nodes[j].x, nodes[j].z, size, 0.3));
+        if (near === undefined || a.edges.some((e) => e.to === near)) return;
+        a.edges.push({ to: near, cost: 3 + (nodes[near].y - a.y) * 1.7, go: 'wall', on });
+      });
     });
     heist.lockers.forEach((l, on) => link(at(...l.sides[0]), at(...l.sides[1]), 5, 'locker', on));
   }

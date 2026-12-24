@@ -93,6 +93,8 @@ interface Now {
   /** metres gone over the ground and upwards, for hands that hold on to something */
   gone: number;
   rise: number;
+  /** metres gone to their right */
+  aside: number;
 }
 type Draw = (p: Shape, c: Now) => void;
 
@@ -200,6 +202,33 @@ const wallClimb: Draw = (p, { rise }) => {
     p.grip(i, [0.19, 1.66 - off, -0.31 + up * 0.1], [0.8, -0.5, 0.7], [0.5, 0, 0]);
     const [low, lift] = gait(rise, long, i * 0.5 + 0.5);
     p.tread(i, [0.16, 0.42 - low, -0.24 + lift * 0.12], [0.95, 0.3, 0], [0.7, 0.4, -0.9]);
+  }
+};
+
+/** On a wall, 0.41 m ahead, going any way over it or keeping still: spread wide and close to the stone. */
+const wallHold: Draw = (p, { rise, aside, vel, t }) => {
+  const [x, y] = [Math.abs(vel.x), Math.abs(vel.y)];
+  const go = ramp(x + y, 0.15, 1);
+  const [kx, ky] = [(go * x) / (x + y + 1e-6), (go * y) / (x + y + 1e-6)];
+  const [long, wide] = [mix(1, 1.35, ramp(y, 2.4, 4.2)), 0.8];
+  const w = (rise / long) * Math.PI * 2;
+  const sway = Math.sin(w) * ky;
+  const breath = Math.sin(t * 1.6) * 0.006 * (1 - go);
+  p.hip(sway * 0.05, 0.8 + breath, -0.05);
+  p.hips(0.1, sway * 0.12, sway * 0.1);
+  p.chest(0.08, sway * -0.18, sway * -0.07);
+  // Up along the wall while going up it, otherwise over the shoulder at whatever they look at
+  p.head(-0.35 * ky, 0, 0, 1 - 0.4 * ky);
+  for (const i of [0, 1]) {
+    const s = i ? -1 : 1;
+    const [off, up] = gait(rise, long, i * 0.5);
+    const [along, lift] = gait(aside, wide, i * 0.5);
+    const clear = up * ky + lift * kx;
+    p.grip(i, [mix(i ? 0.34 : 0.27, 0.2, ky) - s * along * kx * 0.8, mix(i ? 1.36 : 1.62, 1.58, go) - off * ky, -0.35 + clear * 0.13], [0.9, -0.6, 0.5], [0.5, 0, 0.1]);
+    const [low, high] = gait(rise, long, i * 0.5 + 0.5);
+    const [back, over] = gait(aside, wide, i * 0.5 + 0.5);
+    const free = high * ky + over * kx;
+    p.tread(i, [mix(i ? 0.3 : 0.22, 0.17, ky) - s * back * kx * 0.8, mix(i ? 0.14 : 0.48, 0.36, go) - low * ky * 0.9, -0.24 + free * 0.14], [0.9, 0.45, 0], [0.9, 0.4, -0.8]);
   }
 };
 
@@ -370,7 +399,7 @@ const slide: Draw = (p, { t }) => {
   p.grip(1, [0.36, 0.1, 0.34], [0.6, 0.2, 0.8], [0.9, 0, 0]);
 };
 
-const SPY_POSES = { upright, prowl, crawl, pipe, wallClimb, under, cling, airborne, wallLeft: wallRun(-1), wallRight: wallRun(1), kickOff, mantle, vault, tuck, leap, line, balance, slide };
+const SPY_POSES = { upright, prowl, crawl, pipe, wallHold, wallClimb, under, cling, airborne, wallLeft: wallRun(-1), wallRight: wallRun(1), kickOff, mantle, vault, tuck, leap, line, balance, slide };
 
 // ---- the guard
 
@@ -428,7 +457,7 @@ const GUARD_POSES = { march, drop, slump, grabbed };
 type Name = keyof typeof SPY_POSES | keyof typeof GUARD_POSES;
 const POSES: Record<string, Draw> = { ...SPY_POSES, ...GUARD_POSES };
 /** How fast each takes over: quick for what happens in an instant. */
-const QUICK: Partial<Record<Name, number>> = { tuck: 34, kickOff: 34, vault: 26, leap: 20, mantle: 20, wallLeft: 22, wallRight: 22, slide: 22, airborne: 16, cling: 18, slump: 6, grabbed: 14, crawl: 10, prowl: 11, upright: 11 };
+const QUICK: Partial<Record<Name, number>> = { tuck: 34, kickOff: 34, vault: 26, leap: 20, mantle: 20, wallHold: 18, wallLeft: 22, wallRight: 22, slide: 22, airborne: 16, cling: 18, slump: 6, grabbed: 14, crawl: 10, prowl: 11, upright: 11 };
 
 // ---- from poses to joints
 
@@ -476,7 +505,7 @@ export class Poser {
   private rig: Rig;
   private guard: boolean;
   private share = new Map<string, number>();
-  private now: Now = { t: 0, age: 0, speed: 0, moving: 0, run: 0, vel: new THREE.Vector3(), phase: 0, gone: 0, rise: 0 };
+  private now: Now = { t: 0, age: 0, speed: 0, moving: 0, run: 0, vel: new THREE.Vector3(), phase: 0, gone: 0, rise: 0, aside: 0 };
   private began = new Map<string, number>();
   private last?: THREE.Vector3;
   private sum = new Float64Array(SIZE);
@@ -509,6 +538,7 @@ export class Poser {
     if (f.how === 'hang') return 'under';
     if (f.how === 'hold') return 'cling';
     if (f.how === 'climb') return 'pipe';
+    if (f.how === 'wall') return 'wallHold';
     if (this.roll >= 0) return 'tuck';
     switch (f.stunt) {
       case 'wallLeft': case 'wallRight': case 'mantle': case 'vault': case 'leap': case 'balance': case 'slide': return f.stunt;
@@ -575,6 +605,7 @@ export class Poser {
     now.t = time;
     now.gone += over;
     now.rise += up;
+    now.aside += first ? 0 : (f.pos.x - this.last!.x) * cos - (f.pos.z - this.last!.z) * sin;
     v.set(f.vel.x * cos - f.vel.z * sin, f.vel.y, -f.vel.x * sin - f.vel.z * cos);
     now.vel.lerp(v, first ? 1 : ease(guard ? 14 : 18));
     const [side, ahead] = [now.vel.x, now.vel.z];

@@ -3,7 +3,8 @@
  * Scenes: round (four people, a whole round, everything somebody can do), pair (two people and two bots, same side and split
  * up), come (joining, leaving and coming back in the middle of a round), host (the host leaves in a round and in a takedown),
  * sleep (the host's page stops without a word and wakes up again), slow and slowspy (a bad connection, and one person only
- * reached through the server, who is a guard or a spy), hidden (what a guard's screen gives away).
+ * reached through the server, who is a guard or a spy), climb and slowclimb (a spy on a wall and a slow clock, as another
+ * screen shows them, the second time with everything through the server on a bad connection), hidden (what a guard's screen gives away).
  * Each takes about a minute, and they can run side by side.
  */
 import { open, ready, serve, wait } from './lib.mjs';
@@ -596,6 +597,85 @@ const scenes = {
       await click(who.guard2.p);
       await agree(ps, 'a shot at the far one counts for all', (s) => s.hp[farSeat] === 48, 5000);
     }
+  },
+
+  /** Up a wall, still on it, shot off it, and the clock while a vault opens: the same on both screens. */
+  slowclimb: () => scenes.climb({ delay: 105, jitter: 20, loss: 0.02 }),
+  async climb(net) {
+    if (net) Object.assign(service, { net, direct: net, apart: () => true });
+    const { ps } = await gather(['Ann', 'Ben']);
+    await playing(ps, 25000);
+    await ps[0].evaluate(() => (heist.game.round.left = 200));
+    const slack = net ? 2500 : 700;
+    const [spy, guard] = (await look(ps[0])).side === 'spy' ? ps : [ps[1], ps[0]];
+    const [s, g] = [(await look(spy)).seat, (await look(guard)).seat];
+    const E = -Math.PI / 2;
+    await put(guard, [-23, 0, 3], E, { pitch: 0.4 });
+    await put(spy, [-20.5, 0, 3], E);
+    await wait(slack + 600);
+    // Every frame of it on the guard's screen
+    await guard.evaluate((s) => {
+      window.path = [];
+      const f = () => {
+        const q = heist.game.fighters[s];
+        path.push([performance.now(), q.how, ...q.pos.toArray()]);
+        window.watching && requestAnimationFrame(f);
+      };
+      window.watching = true;
+      f();
+    }, s);
+    const up = async (high) => {
+      await spy.keyboard.down('ShiftLeft');
+      await spy.keyboard.down('KeyW');
+      const ok = await until(async () => { const l = await look(spy); return high ? l.how[s] === 'wall' && l.at[s][1] > high : l.how[s] === 'foot' && l.at[s][1] > 9; }, 5000);
+      await spy.keyboard.up('KeyW');
+      await spy.keyboard.up('ShiftLeft');
+      return ok;
+    };
+    check(await up(), 'the spy runs up to the roof');
+    await wait(slack + 300);
+    const path = await guard.evaluate(() => ((window.watching = false), path));
+    const on = path.filter((q) => q[1] === 'wall');
+    let most = 0;
+    let through = 0;
+    path.forEach((q, i) => {
+      if (i) most = Math.max(most, Math.hypot(q[2] - path[i - 1][2], q[3] - path[i - 1][3], q[4] - path[i - 1][4]) / Math.max(1, (q[0] - path[i - 1][0]) / 50));
+      // Inside the building below its roof
+      if (q[2] > -17.2 && q[3] < 8.5) through++;
+    });
+    check(on.length > 15 && Math.max(...on.map((q) => q[3])) > 5, 'the guard\'s screen shows them on the wall', JSON.stringify([on.length, path.at(-1)]));
+    check(most < 0.9 && !through, 'on an even path, and never inside it', JSON.stringify([most, through]));
+    await agree(ps, 'and up there at last', (l) => l.at[s][1] > 9 && l.how[s] === 'foot');
+
+    await put(spy, [-20, 0, 3], E);
+    await wait(300);
+    await up(2.2);
+    await wait(slack);
+    const [a, b] = [(await look(spy)), (await look(guard))];
+    check(a.how[s] === 'wall' && b.how[s] === 'wall' && Math.hypot(...[0, 1, 2].map((k) => a.at[s][k] - b.at[s][k])) < 0.25, 'still on the wall in the same place', JSON.stringify([a.at[s], b.at[s]]));
+    await shot(guard, net ? 'slowclimb' : 'climb');
+    await face(guard, [a.at[s][0], a.at[s][1] + 0.8, a.at[s][2]]);
+    await click(guard);
+    await agree(ps, 'a shot takes them off it, on both screens', (l) => l.hp[s] === 48 && l.how[s] === 'foot' && l.at[s][1] < 0.1, 5000);
+
+    // The clock
+    await put(guard, [20, 0, 20]);
+    await ps[0].evaluate(() => (heist.game.round.vaults = [0.3, 0, 0]));
+    await put(spy, VAULT_SPOTS[0]);
+    await agree(ps, 'both read that the clock is slowed', (l) => /clock is slowed/.test(l.text), 5000);
+    const before = (await looks(ps)).map((l) => l.left);
+    const t = Date.now();
+    await wait(3000);
+    const after = (await looks(ps)).map((l) => l.left);
+    const rates = after.map((l, i) => (before[i] - l) / ((Date.now() - t) / 1000));
+    check(rates.every((r) => Math.abs(r - 0.5) < 0.2) && Math.abs(after[0] - after[1]) < 0.7, 'and it is, by as much', JSON.stringify([rates, after]));
+    await ps[0].evaluate(() => (heist.game.round.left = 1));
+    await agree(ps, 'extra time on both screens', (l) => l.phase === 'play' && l.left === 0 && /Extra time/.test(l.text), 6000);
+    await shot(guard, net ? 'slowextra' : 'extra');
+    await wait(1500);
+    check((await looks(ps)).every((l) => l.phase === 'play'), 'which lasts as long as the spy is at it');
+    await put(spy, [-14, 0, -12.6]);
+    await agree(ps, 'and is over when they let go', (l) => l.phase === 'end' && l.why === 'time', 5000);
   },
 
   /** What a guard's screen shows and sounds out of a spy who plays on another page. */

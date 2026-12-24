@@ -62,6 +62,8 @@ export interface HeistMap extends MapDef {
   posts: Spot[];
   /** every opening made for spies */
   gaps: Span[];
+  /** places round which walls are smooth: nobody climbs those */
+  smooth: Span[];
   /** what there is to see of the building */
   quads: Quad[];
 }
@@ -73,7 +75,7 @@ const CRAWL = [3.85, 4.8];
 /** Half the width of a crawl way and of every hole made for spies. */
 const W = 0.55;
 
-const WALL = 0x8d939c;
+export const WALL = 0x8d939c;
 const FLOOR = 0x7c828b;
 const GRASS = 0x59645c;
 const EDGE = 0x6a7078;
@@ -84,6 +86,8 @@ const TIMBER = 0xa8794a;
 const SOLAR = 0x2f5f8f;
 const GREEN = 0x5f8a4a;
 const DUCT = 0x5f6b78;
+const MACHINE = 0x7f8a94;
+const CONTAINER = 0x9a5f45;
 
 const rooms: Room[] = [
   // ground floor
@@ -219,6 +223,9 @@ const pipes: Pipe[] = [
   // in the courtyard, to the gallery and the roof
   { at: [-4, 0, 3], pipe: [-1, 0], top: 10, stops: [[-6, 5, 3], [-6, 10, 3]] },
   { at: [4, 0, -3], pipe: [1, 0], top: 10, stops: [[6, 5, -3], [6, 10, -3]] },
+  // lamp posts in the grounds
+  { at: [21, 0, 8.2], pipe: [-1, 0], top: 4, stops: [] },
+  { at: [-21, 0, -6.6], pipe: [1, 0], top: 4, stops: [] },
 ];
 for (const { at: [x, y, z], pipe: [px, pz], top } of pipes) {
   // Room for the climber through every floor and ledge
@@ -297,10 +304,30 @@ crate(10, -7.2, -6.6, -14.6, -10.2, 1.2); crate(10, -1.4, 1.8, -15.4, -14.6, 1.2
 crate(10, -13, -11.2, -8, -6, 1.4); crate(10, -1, 1.6, 10.4, 12, 1.4); crate(10, 7, 9, -4.6, -3, 1.2, GREEN); crate(10, -15.4, -14, 13, 15, 1.2, GREEN);
 // Rows of solar panels, just right to run over
 crate(10, 9.4, 13.4, 6.4, 7.4, 1, SOLAR); crate(10, 9.4, 13.4, 9.4, 10.4, 1, SOLAR); crate(10, -13.4, -9.4, 3.4, 4.4, 1, SOLAR); crate(10, -13.4, -9.4, 0.4, 1.4, 1, SOLAR); crate(10, -13.4, -9.4, -2.6, -1.6, 1, SOLAR);
+// Things to climb: machines, and outside a container and a fence of boards on both sides
+crate(0, 10.4, 11.6, 6.6, 8.1, 2.4, MACHINE); crate(0, -12, -10.8, -2, -0.6, 2.4, MACHINE); crate(5, 14.9, 16.5, 2.4, 3.6, 2.3, MACHINE);
+for (const s of [1, -1]) {
+  const at = (color: number, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => put(color, s > 0 ? x0 : -x1, s > 0 ? x1 : -x0, y0, y1, s > 0 ? z0 : -z1, s > 0 ? z1 : -z0);
+  at(CONTAINER, 13.5, 17, 0, 2.6, 20.6, 22.6);
+  at(TIMBER, 18.6, 22, 0, 2.2, -2.06, -1.94);
+}
 // Hedges and boxes in the grounds
 crate(0, -13, -7, -22.6, -21.6, 1.2, GREEN); crate(0, 3, 8, -21.6, -20.6, 1.2, GREEN); crate(0, -22.6, -21.6, 3, 10, 1.2, GREEN); crate(0, 20.6, 21.6, -13, -6, 1.2, GREEN); crate(0, 20.8, 21.8, 10.4, 15, 1.2, GREEN); crate(0, 5, 9, 21, 22, 1.2, GREEN); crate(0, -13, -8, 20.6, 21.6, 1.2, GREEN); crate(0, -22, -20.6, -12, -9, 1.2, GREEN);
 
+/** Inside the rooms with a vault, all round the glasshouse, and the wall round the grounds. */
+const smooth: Span[] = [
+  ...rooms.filter((r) => /Cold store|Archive|Glasshouse/.test(r.name)).map((r) => r.at),
+  [-9.9, 9.9, 10, 14.5, -17, -7.1],
+];
 const { boxes, quads } = carve(ops);
+/**
+ * Whether the wall in front of somebody at x, y, z, which faces nx, nz, is too smooth to climb. Those walls look different,
+ * see build.ts.
+ */
+export function smoothAt(x: number, y: number, z: number, nx: number, nz: number) {
+  if (Math.abs(x - nx) > 25 || Math.abs(z - nz) > 25) return true;
+  return smooth.some(([x0, x1, y0, y1, z0, z1]) => x > x0 && x < x1 && y > y0 && y < y1 && z > z0 && z < z1);
+}
 
 export const heist: HeistMap = {
   id: 'heist',
@@ -322,6 +349,7 @@ export const heist: HeistMap = {
   zips,
   vaults,
   gaps,
+  smooth,
   quads,
   lamps: [
     { at: [-9, 3.4, -13], power: 1.1, reach: 7 }, { at: [0, 3.4, -7.8], power: 0.9, reach: 7 }, { at: [0, 3.4, 7], power: 1, reach: 7.5 }, { at: [7, 3.4, -5], power: 0.8, reach: 6 },
@@ -330,6 +358,7 @@ export const heist: HeistMap = {
     { at: [-13, 8.4, -5.4], power: 0.9, reach: 6 }, { at: [15, 8.4, -7.6], power: 0.8, reach: 6 }, { at: [-15, 8.4, 7.6], power: 0.8, reach: 6 }, { at: [-7, 8.4, -7], power: 0.7, reach: 5.5 },
     { at: [-4, 13.4, -12.6], power: 1.1, reach: 7 }, { at: [9.4, 12.6, -10], power: 0.8, reach: 6 },
     { at: [0, 3.3, 17.3], power: 1.1, reach: 7.5 }, { at: [-17.3, 3.3, -4], power: 1, reach: 7 }, { at: [17.3, 3.6, 10], power: 0.8, reach: 6.5 }, { at: [8, 3.4, -17.3], power: 0.7, reach: 5.5 },
+    { at: [20.54, 4.3, 8.2], power: 0.8, reach: 6.5 }, { at: [-20.54, 4.3, -6.6], power: 0.8, reach: 6.5 },
   ],
   exits: [
     { at: [0, 0, 23], name: 'South gate' },

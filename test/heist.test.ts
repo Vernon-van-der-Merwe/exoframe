@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { HeistBots } from '../src/heist/bots.ts';
 import { Game, type Act } from '../src/heist/game.ts';
 import { beamAt, GLOOM, Light, smoked } from '../src/heist/light.ts';
-import { heist } from '../src/heist/map.ts';
+import { heist, smoothAt } from '../src/heist/map.ts';
 import { newMover, newWant, place, stepGuard, stepSpy, type Mover, type Want } from '../src/heist/move.ts';
 import { buildNav, findWay, nodeAt } from '../src/heist/nav.ts';
 import { GADGETS, GUARD, GUN, LOUD, ROUND, SEEN, SPY, TAKEDOWN, VAULT } from '../src/heist/numbers.ts';
@@ -57,7 +57,7 @@ test('spies and guards: every way a round ends', () => {
   assert.deepEqual([time.why, time.won], ['time', 1]);
 
   const sweep = playing();
-  for (const g of guardsOf(sweep)) sweep.seats[g].back = sweep.left - GUARD.down;
+  for (const g of guardsOf(sweep)) sweep.seats[g].back = GUARD.down;
   tickRound(sweep, 0.1);
   assert.deepEqual([sweep.why, sweep.won], ['sweep', 0]);
 });
@@ -66,7 +66,7 @@ test('spies and guards: a guard without a power cell is back after a while, a sp
   const r = playing();
   const [g] = guardsOf(r);
   const [s] = spiesOf(r);
-  r.seats[g].back = r.left - GUARD.down;
+  r.seats[g].back = GUARD.down;
   wound(r, s, g, 1000);
   tickRound(r, GUARD.down - 1);
   assert.ok(isDown(r, g) && !active(r, s));
@@ -256,6 +256,73 @@ test('spies and guards: up a pipe, along a beam, and into a locker', () => {
   assert.ok(roomAt(l.f.pos, SPY.low));
 });
 
+const uphill = (x: number, z: number, run = true) => (w: Want) => (w.wish.set(x, 0, z), void (w.run = run));
+
+test('spies and guards: up a wall at a run, over the gutter, and nowhere faster than people climb', () => {
+  const m = spy(-20, 0, 3);
+  let high = 0;
+  let [last, jump] = [m.f.pos.clone(), 0];
+  const f = drive(m, 4, (w) => (m.f.pos.y > 9 && m.f.how === 'foot' ? 0 : uphill(1, 0)(w)), stepSpy, () => {
+    if (m.f.how === 'wall') high = Math.max(high, m.f.pos.y);
+    jump = Math.max(jump, m.f.pos.distanceTo(last));
+    last = m.f.pos.clone();
+  });
+  assert.ok(high > 6 && f.how === 'foot' && f.pos.y > 9, `${f.how} at ${f.pos.y}, on the wall up to ${high}`);
+  assert.ok(jump < 0.35, `never jumps: ${jump}`);
+  // Walking at it, or past it, is no climb
+  assert.equal(drive(spy(-20, 0, 3), 1.5, uphill(1, 0, false)).how, 'foot');
+  assert.equal(drive(spy(-17.5, 0, 3), 0.6, uphill(0.3, 0.95)).how, 'foot');
+});
+
+test('spies and guards: on a wall they keep still, go sideways and down, leap off and let go', () => {
+  const up = () => {
+    const m = spy(-20, 0, 3);
+    drive(m, 3, (w) => (m.f.how === 'wall' && m.f.pos.y > 2.5 ? 0 : uphill(1, 0)(w)));
+    assert.equal(m.f.how, 'wall');
+    return m;
+  };
+  const m = up();
+  const at = m.f.pos.clone();
+  drive(m, 1, () => {});
+  assert.ok(m.f.pos.distanceTo(at) < 0.01, 'still');
+  drive(m, 0.6, uphill(0, 1, false));
+  assert.ok(m.f.pos.z - at.z > 0.5 && Math.abs(m.f.pos.y - at.y) < 0.01, 'sideways');
+  drive(m, 0.4, uphill(-1, 0, false));
+  assert.ok(m.f.how === 'wall' && at.y - m.f.pos.y > 0.7, 'down');
+  drive(m, 2, uphill(-1, 0, false));
+  assert.ok(m.f.how === 'foot' && m.f.pos.y < 0.01, 'and off at the bottom');
+  const l = up();
+  drive(l, 1.5, (w, t) => void (w.jump = t < 0.02));
+  assert.ok(l.f.how === 'foot' && l.f.pos.x < -19.5, `leapt to ${l.f.pos.x}`);
+  const d = up();
+  drive(d, 1.2, (w, t) => ((w.slide = t < 0.02), void (w.low = true)));
+  assert.ok(d.f.how === 'foot' && d.f.pos.y < 0.01 && d.f.low, 'dropped');
+});
+
+test('spies and guards: round a corner with the same key held, until they look round it too', () => {
+  const m = spy(-20, 0, -15);
+  drive(m, 3, (w) => (m.f.how === 'wall' && m.f.pos.y > 1.8 ? 0 : uphill(1, 0)(w)));
+  const y = m.f.pos.y;
+  drive(m, 2.4, (w) => (uphill(0, -1)(w), void (w.yaw = -Math.PI / 2)));
+  assert.ok(m.f.how === 'wall' && m.nz === -1 && m.f.pos.x > -16 && Math.abs(m.f.pos.y - y) < 0.05, `${m.f.how} ${m.f.pos.toArray()}`);
+  // Looking at the new wall, the same key has turned with them
+  const x = m.f.pos.x;
+  drive(m, 0.5, (w) => (uphill(1, 0)(w), void (w.yaw = Math.PI)));
+  assert.ok(m.f.how === 'wall' && m.f.pos.x > x + 0.5, `on to ${m.f.pos.x}`);
+});
+
+test('spies and guards: over fences and onto containers, but not up what is smooth nor out of the grounds', () => {
+  assert.ok(drive(spy(20.3, 0, -5), 1.6, uphill(0, 1)).pos.z > -1.5, 'over a fence');
+  const c = spy(15, 0, 18);
+  assert.ok(drive(c, 3, (w) => (c.f.pos.y > 2.5 && c.f.how === 'foot' ? 0 : uphill(0, 1)(w))).pos.y > 2.5, 'onto a container');
+  for (const [x, z, dx] of [[-14, -12.5, -1], [-22, 0, -1]]) {
+    const m = spy(x, 0, z);
+    const f = drive(m, 1.2, uphill(dx, 0));
+    assert.ok(f.how === 'foot' && f.pos.y < 0.01 && m.slick < 0.2, `${x}: ${f.how} at ${f.pos.y}`);
+  }
+  for (const { at: [x, y, z] } of heist.vaults) assert.ok(smoothAt(x, y + 1, z, 1, 0), 'no climbing round a vault');
+});
+
 test('spies and guards: crouch turns a long fall into a quiet roll', () => {
   const fall = (low: boolean) => {
     const m = spy(-15, 9, 23.5);
@@ -337,6 +404,91 @@ test('spies and guards: a vault opens to whoever stays, faster for two, and keep
   const two = game([beside(0), beside(1), AWAY[2], AWAY[3]]);
   run(two, 4);
   assert.ok(two.round.vaults[0] > part * 1.4);
+});
+
+test('spies and guards: the clock is slow while a vault opens, waits at the end, and gives time to get away', () => {
+  const [x, y, z] = heist.vaults[0].at;
+  const by: [number, number, number] = [x, y, z + 1.4];
+  const g = game([by, AWAY[1], AWAY[2], AWAY[3]]);
+  const clock = (seconds: number) => {
+    const { left } = g.round;
+    run(g, seconds);
+    return (left - g.round.left) / seconds;
+  };
+  const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 0.06, `${a} instead of ${b}`);
+  near(clock(1), 1);
+  assert.ok(!g.round.slow, 'the clock does not tell on them before the alarm does');
+  run(g, VAULT.seconds * VAULT.alarm);
+  near(clock(2), ROUND.slow);
+  assert.ok(g.round.slow);
+  const part = g.round.vaults[0];
+  run(g, 2);
+  assert.ok(Math.abs(g.round.vaults[0] - part - 2 / VAULT.seconds) < 0.01, 'opening takes as long as ever');
+  place(g.movers[0]!, AWAY[0]);
+  run(g, 0.6);
+  near(clock(1), 1);
+  // Out of time in the middle of it
+  const told: string[] = [];
+  g.onNews = (k) => told.push(k);
+  place(g.movers[0]!, by);
+  run(g, 0.1);
+  g.round.left = 0.2;
+  run(g, 3);
+  assert.ok(g.round.phase === 'play' && g.round.left === 0 && told.filter((k) => k === 'extra').length === 1);
+  place(g.movers[0]!, AWAY[0]);
+  run(g, 0.6);
+  assert.deepEqual([g.round.phase, g.round.why], ['end', 'time'], 'over as soon as they let go');
+
+  const last = game([by, AWAY[1], AWAY[2], AWAY[3]]);
+  last.round.vaults = [0.99, 1, 0];
+  last.round.left = 0.1;
+  run(last, 1);
+  assert.ok(last.round.phase === 'play' && last.round.left > ROUND.getaway - 2, `${last.round.left} s to get away`);
+  const shot = game([by, AWAY[1], AWAY[2], AWAY[3]]);
+  shot.round.vaults = [0.5, 0, 0];
+  shot.round.left = 0.1;
+  run(shot, 1);
+  wound(shot.round, 0, 2, 1000);
+  run(shot, 0.6);
+  assert.equal(shot.round.phase, 'end', 'and over when the spy is shot');
+});
+
+test('spies and guards: a guard sees, hears and shoots a spy on a wall, and both hands are busy up there', () => {
+  const g = game([[-20, 0, 3], AWAY[1], [-23, 0, 3], AWAY[3]]);
+  const [s, q] = [g.fighters[0], g.fighters[2]];
+  const noises: number[] = [];
+  g.onNoise = (n) => void (n.by === 0 && noises.push(n.loud));
+  const w = newWant();
+  for (let t = 0; t < 3 && !(s.how === 'wall' && s.pos.y > 2.5); t += 1 / 60) uphill(1, 0)(w), g.move(0, w, 1 / 60), g.step(1 / 60);
+  assert.equal(s.how, 'wall');
+  assert.ok(Math.max(...noises) >= LOUD.scramble, 'loud at a run');
+  assert.ok(!g.throw(0, 'smoke', v(0, 1, 0)));
+  q.yaw = q.look = -Math.PI / 2;
+  q.pitch = 0.2;
+  g.step(0.001);
+  assert.ok(sees(q, s, []) > 0.5);
+  s.pos.y = 7;
+  q.pitch = -0.2;
+  assert.equal(sees(q, s, []), 0, 'not high above where the guard looks');
+  s.pos.y = 2.5;
+  assert.ok(g.fire(2, -Math.PI / 2, Math.atan2(s.pos.y + 0.7 - GUARD.eye, 5.6), () => 0));
+  g.step(0.001);
+  assert.ok(g.round.seats[0].hp < SPY.hp && s.how === 'foot', 'a hit takes them off it');
+});
+
+test('spies and guards: a takedown seen on a slow connection counts, from across the room it does not', () => {
+  const far = (gone: number, moved: number) => {
+    const g = game([[0, 0, 23.1], AWAY[1], [0, 0, 22], AWAY[3]]);
+    g.own(0, false);
+    run(g, 0.3);
+    g.fighters[2].pos.x += moved;
+    run(g, gone);
+    g.apply({ k: 'grab', s: 0, on: 2, a: [0, 0, 23.1] });
+    return !!g.round.grab;
+  };
+  assert.ok(far(0.1, 0) && far(0.8, 3), 'where they were a moment ago');
+  assert.ok(!far(0.8, TAKEDOWN.gone + 1), 'too far off by now');
+  assert.ok(!far(TAKEDOWN.late + 0.4, 4), 'too long ago');
 });
 
 test('spies and guards: a takedown takes its time, can be broken off, and puts the guard out', () => {

@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { clear } from './light.ts';
 import { heist } from './map.ts';
 import { newWant, yawTo, type Want } from './move.ts';
-import { buildNav, findWay, nodeAt, type Nav, type Price, type Step } from './nav.ts';
+import { buildNav, findWay, nodeAt, WALLS, type Nav, type Price, type Step } from './nav.ts';
 import { BOTS, GADGETS, GUARD, SCAN, TRAP, VAULT } from './numbers.ts';
 import { exitsOpen, guardsOf, heard, sees, spiesOf, tallOf, type Noise } from './rules.ts';
 import type { Game, News } from './game.ts';
@@ -55,6 +55,8 @@ class Brain {
   bold = 0.5;
   hp = 100;
   tried = 0;
+  /** how long it has kept still on a wall */
+  cling = 0;
 }
 
 export class HeistBots {
@@ -184,6 +186,10 @@ export class HeistBots {
     } else if (f.how === 'hide') {
       want.yaw = yawTo(dir.x, dir.z);
       want.use = press();
+    } else if (f.how === 'wall') {
+      // Straight on up, and off it when that was not the way
+      if (step.go === 'wall') want.wish.set(WALLS[step.on][0], 0, WALLS[step.on][1]);
+      else want.slide = press();
     } else if (f.how === 'hang') want.slide = press();
     else if (f.how === 'foot') {
       // Gaps are narrow: go to the middle of the way in first
@@ -195,6 +201,13 @@ export class HeistBots {
         const [x, , z] = step.go === 'pipe' ? heist.pipes[step.on].at : heist.lockers[step.on].at;
         want.use = press();
         want.wish.set(x - f.pos.x, 0, z - f.pos.z).normalize().multiplyScalar(0.5);
+      } else if (step.go === 'wall' && f.pos.y < n.y - 0.5) {
+        // At a run, as people do. In the air it goes on pushing
+        const from = m.at && navOf('spy').nodes[m.path[m.at - 1].node];
+        const [dx, dz] = WALLS[step.on];
+        const aside = from ? (dx ? from.z - f.pos.z : from.x - f.pos.x) : 0;
+        want.wish.set(dx || aside, 0, dz || aside).normalize();
+        want.run = want.grip = true;
       } else {
         // On the way down there is nothing to steer, or it would catch the edge again
         if (f.vel.y < -0.5 && step.go === 'drop' && away < 0.7) return want.wish.set(-f.vel.x, 0, -f.vel.z).multiplyScalar(0.2).clampLength(0, 0.5), (want.low = true), false;
@@ -207,7 +220,7 @@ export class HeistBots {
       }
     }
     // Down before a gap, and up again only once through
-    if (spy && [m.at - 1, m.at, m.at + 1].some((i) => m.path[i] && navOf('spy').nodes[m.path[i].node].tight)) want.low = true;
+    if (spy && f.how !== 'wall' && !want.grip && [m.at - 1, m.at, m.at + 1].some((i) => m.path[i] && navOf('spy').nodes[m.path[i].node].tight)) want.low = true;
     // Not getting on: another way
     m.stuck += dt;
     if (f.pos.distanceTo(m.mark) > 0.35) m.mark.copy(f.pos), (m.stuck = 0);
@@ -228,7 +241,7 @@ export class HeistBots {
     const m = this.brains[seat];
     const { want } = m;
     const f = this.game.fighters[seat];
-    Object.assign(want, { ahead: 0, run: false, low: false, jump: false, use: false, slide: false, yaw: f.look });
+    Object.assign(want, { ahead: 0, run: false, low: false, jump: false, use: false, slide: false, grip: false, yaw: f.look });
     want.wish.set(0, 0, 0);
     if (this.game.round.phase !== 'play' || !this.game.active(seat)) return (m.think = 0), (m.path = []), (m.look = f.look), want;
     m.think -= dt;
@@ -329,6 +342,7 @@ export class HeistBots {
       const away = goal ? flat(f.pos, goal) : 0;
       want.run = away > 7;
       this.gaze(seat, dt, away < 5);
+      if (clue && away < 9) m.tilt = this.above(seat, clue) ?? m.tilt;
       if (away < SCAN.reach * 0.7 && kit.scan <= 0 && this.rnd() < dt * 1.2) game.scan(seat);
       if (there || !m.path.length || m.since > 14) (m.doing = 'look'), (m.since = 0), (m.sweep = f.look);
       if (kit.reload <= 0 && kit.mag < 3) game.reload(seat);
@@ -337,7 +351,7 @@ export class HeistBots {
     if (m.doing === 'look') {
       // Looks all round, bangs on lockers close by, and on crawl ways when it heard something up there
       m.look = m.sweep + Math.sin(m.since * 1.5) * 2.4;
-      m.tilt = -0.12;
+      m.tilt = this.above(seat, clue) ?? 0.1 + Math.sin(m.since * 2.3) * 0.22;
       const locker = game.lockerAhead(f);
       if (locker >= 0 && this.rnd() < dt * 0.9) game.smash(seat);
       const mark = game.marks[game.marks.length - 1];
@@ -442,7 +456,14 @@ export class HeistBots {
     if (n && flat(f.pos, n) > 0.4) m.look = yawTo(n.x - f.pos.x, n.z - f.pos.z);
     else if (speed > 1) m.look = yawTo(f.vel.x, f.vel.z);
     m.look += Math.sin(m.sweep * (wary ? 2.6 : 1.1) + seat) * (wary ? 0.75 : 0.45);
-    m.tilt = -0.06;
+    // Up the walls now and then
+    m.tilt = Math.sin(m.sweep * 0.9 + seat * 2) > (wary ? 0.35 : 0.7) ? 0.28 : -0.06;
+  }
+  /** How far up something is that they are after, when it is up a wall or a pipe. */
+  private above(seat: number, clue?: Lead) {
+    const f = this.game.fighters[seat];
+    const up = clue ? clue.at.y - f.pos.y : 0;
+    return clue && up > 1.4 ? Math.min(0.95, Math.atan2(up + 0.7 - GUARD.eye, Math.max(1, flat(f.pos, clue.at)))) : undefined;
   }
   private turn(seat: number, dt: number, rate: number) {
     const m = this.brains[seat];
@@ -460,7 +481,8 @@ export class HeistBots {
     const m = this.brains[seat];
     const f = game.fighters[seat];
     const { want } = m;
-    const care = BOTS[this.level].care * (r.left < 60 ? 0.6 : 1);
+    const skill = BOTS[this.level];
+    const care = skill.care * (r.left < 60 ? 0.6 : 1);
     if (f.how === 'over' || f.how === 'hold') return;
 
     // ---- eyes: guards and their torches show from far away
@@ -482,7 +504,7 @@ export class HeistBots {
     const hurt = r.seats[seat].hp < m.hp;
     m.hp = r.seats[seat].hp;
     // Being looked at in good light by someone close is as good as being seen
-    const spotted = hurt || (!!danger && danger.faces && danger.away < 20 && f.shown > 0.42);
+    const spotted = hurt || (!!danger && danger.faces && danger.away < 20 && f.shown > skill.lit);
 
     // ---- a back in reach
     const victim = game.victim(seat);
@@ -592,8 +614,14 @@ export class HeistBots {
     }
     // Quick where nobody is, quiet where somebody might be
     const quiet = near && !(open && r.left < 40);
-    want.run = !quiet && (!danger || danger.away > 15) && Math.max(Math.abs(f.pos.x), Math.abs(f.pos.z)) > 17 || (r.left < 45 && !near) || (open && !near);
-    want.low ||= quiet && danger!.away < 8;
+    want.run = !quiet && (!danger || danger.away > skill.near) && Math.max(Math.abs(f.pos.x), Math.abs(f.pos.z)) > 17 || (r.left < 45 && !near) || (open && !near);
+    want.low ||= quiet && danger!.away < 8 && !want.grip;
+    if (f.how === 'wall') {
+      // Up quickly where nobody hears it. With someone right below, flat against the wall and still
+      want.run = !danger || danger.away > 12;
+      if (danger && danger.away < 7 && (m.cling += dt) < 2.5) want.wish.set(0, 0, 0), (m.stuck = 0);
+    } else m.cling = Math.max(0, m.cling - dt * 0.3);
+    if (want.grip) want.run = true;
     this.darken(seat, dt);
     f.look = f.yaw;
   }

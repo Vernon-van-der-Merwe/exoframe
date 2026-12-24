@@ -12,6 +12,9 @@
 #heist .us { color: var(--mine); }
 #heist .clock { font-size: 26px; font-variant-numeric: tabular-nums; min-width: 84px; }
 #heist .clock.late { color: #ff6b5a; }
+#heist .slowed { box-shadow: 0 0 0 2px #ffd166; } #heist .slowed .clock { color: #ffd166; animation: heist-tick 1s ease-in-out infinite; }
+@keyframes heist-tick { 50% { opacity: .55; } }
+#heist .slow { font-size: 14px; color: #ffd166; } #heist .slow:empty { display: none; }
 #heist .goal { font-size: 15px; margin-top: 2px; }
 #heist .vaults { display: flex; gap: 10px; justify-content: center; margin-top: 7px; font-size: 12px; }
 #heist .vaults div { width: 104px; opacity: .85; }

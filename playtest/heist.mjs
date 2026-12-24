@@ -1,6 +1,7 @@
 /**
- * Plays the spies and guards mode alone with real keys: node playtest/heist.mjs [spy,guard,ninja,camera,pad,phone,cost,sneak] [folder]
- * spy and guard do every move once, with everybody else standing still, and check it. ninja runs, swings and leaps. sneak lets one guard walk his rounds
+ * Plays the spies and guards mode alone with real keys: node playtest/heist.mjs [spy,guard,ninja,walls,clock,camera,pad,phone,cost,sneak] [folder]
+ * spy and guard do every move once, with everybody else standing still, and check it. ninja runs, swings and leaps. walls climbs whatever
+ * there is, clock opens vaults with little time left. sneak lets one guard walk his rounds
  * and has a careful player cross the building to a vault, printing what they see and hear on the way.
  */
 import { controller, fps, hand, open, ready, serve, wait } from './lib.mjs';
@@ -430,7 +431,7 @@ async function guard() {
   s = await g.now();
   ok(s.seats[0].back !== null, 'is taken down from behind', JSON.stringify(s.seats[0]));
   await g.shot('guard-down');
-  await p.evaluate(() => (heist.game.round.left = heist.game.round.seats[0].back + 0.3));
+  await p.evaluate(() => (heist.game.round.seats[0].back = 0.3));
   await wait(900);
   s = await g.now();
   ok(s.seats[0].back === null, 'and is back', JSON.stringify(s.at));
@@ -540,6 +541,179 @@ async function cost() {
   }
 }
 
+/** Up walls, over fences, onto containers, sideways and round corners, off again, and not up what is smooth. */
+async function walls() {
+  const g = await play('spy');
+  const { p } = g;
+  ok(/Run at a wall/.test(await g.text()), 'says how at first');
+  await g.calm();
+  await g.put(1, [20, 0, -20]);
+  await g.put(2, [-20, 0, 20]);
+  await g.put(3, [20, 0, 20]);
+  await p.evaluate(() => (heist.game.round.left = 200));
+  const E = -Math.PI / 2;
+  const down = async (...keys) => { for (const k of keys) await p.keyboard.down(k); };
+  const up = async (...keys) => { for (const k of keys) await p.keyboard.up(k); };
+  /** until something is so, noting where they are on the way */
+  const until = async (yes, ms = 6000) => {
+    const list = [];
+    for (const t = Date.now(); Date.now() - t < ms; await wait(60)) {
+      const s = await g.now();
+      list.push({ ...s, t: Date.now() - t });
+      if (yes(s)) return { s, list, ms: Date.now() - t };
+    }
+    return { list, ms };
+  };
+  /** Runs at a wall and climbs until this high. */
+  const climb = async (at, yaw, high) => {
+    await g.put(0, at, yaw);
+    await wait(200);
+    await down('ShiftLeft', 'KeyW');
+    const r = await until((s) => s.how === 'wall' && s.at[1] > high, 4000);
+    await up('ShiftLeft', 'KeyW');
+    await wait(120);
+    return r.s;
+  };
+
+  // From the grass to the gutter in one go
+  await g.put(0, [-20, 0, 3], E);
+  await down('ShiftLeft', 'KeyW');
+  let r = await until((s) => s.how === 'wall' && s.at[1] > 4);
+  ok(!!r.s, 'runs up a wall', JSON.stringify(r.list.at(-1).at));
+  await g.shot('wall-up');
+  ok(/Leap/.test(await g.text()), 'and reads what the keys do there');
+  r = await until((s) => s.how === 'foot' && s.at[1] > 9);
+  await up('ShiftLeft', 'KeyW');
+  ok(!!r.s, 'and swings onto the roof edge', JSON.stringify([r.s?.at, r.ms]));
+  await wait(300);
+  await g.shot('wall-top');
+
+  // Sideways, still, and hands full
+  let s = await climb([-20, 0, 3], E, 2.5);
+  await wait(400);
+  const a = await g.now();
+  await wait(500);
+  const b = await g.now();
+  ok(b.how === 'wall' && Math.abs(a.at[1] - b.at[1]) < 0.02, 'hangs on without a key', JSON.stringify(b.at));
+  await g.shot('wall-still');
+  await down('KeyD');
+  await wait(500);
+  await g.shot('wall-side');
+  await wait(400);
+  await up('KeyD');
+  const c = await g.now();
+  ok(c.how === 'wall' && c.at[2] - b.at[2] > 0.8 && Math.abs(c.at[1] - b.at[1]) < 0.05, 'goes sideways', JSON.stringify(c.at));
+  await g.click();
+  await wait(100);
+  ok((await g.now()).gear.dart === 3 && /hands are busy/.test(await g.text()), 'uses no gadgets with both hands busy');
+  // Looking round while holding on
+  for (const [i, yaw] of [0, Math.PI / 2, Math.PI].entries()) {
+    await g.turn(yaw, -0.2);
+    await wait(400);
+    await g.shot(`wall-look${i}`);
+  }
+  await g.turn(E);
+  await g.tap('KeyC');
+  r = await until((s) => s.how === 'foot' && s.at[1] < 0.05, 2500);
+  ok(!!r.s?.low, 'lets go, and lands low', JSON.stringify([r.s?.at, r.s?.low]));
+
+  // A leap off it
+  s = await climb([-20, 0, 3], E, 2.5);
+  await g.tap('Space');
+  await wait(250);
+  await g.shot('wall-leap');
+  r = await until((s) => s.how === 'foot' && s.at[1] < 1.3 && s.at[0] < -19.6, 2500);
+  ok(!!s && r.s?.at[0] < -19.6, 'leaps off', JSON.stringify(r.s?.at));
+
+  // Round the corner of the building
+  s = await climb([-20, 0, -14.6], E, 1.6);
+  await down('KeyA');
+  r = await until((s) => s.how === 'wall' && s.at[2] < -17.2 && s.at[0] > -16, 5000);
+  await up('KeyA');
+  s = await g.now();
+  ok(!!r.s && s.at[1] > 1.4, 'goes round a corner', JSON.stringify(s.at));
+  await g.shot('wall-corner');
+
+  // A fence and a container
+  await g.put(0, [20.3, 0, -5], Math.PI);
+  await down('ShiftLeft', 'KeyW');
+  r = await until((s) => s.at[2] > -1.2);
+  await up('ShiftLeft', 'KeyW');
+  ok(!!r.s && r.list.some((q) => q.at[1] > 0.5), 'goes over a fence', JSON.stringify([r.s?.at, r.ms]));
+  await g.put(0, [15, 0, 18.2], Math.PI);
+  await down('ShiftLeft', 'KeyW');
+  r = await until((s) => s.how === 'foot' && s.at[1] > 2.5);
+  await up('ShiftLeft', 'KeyW');
+  ok(!!r.s, 'and onto a container', JSON.stringify([r.s?.at, r.ms]));
+
+  // Too smooth: the vault rooms, and the wall round the grounds
+  for (const [name, at, yaw] of [['vault', [-14, 0, -12.5], Math.PI / 2], ['grounds', [-22, 0, 0], Math.PI / 2]]) {
+    await g.put(0, at, yaw);
+    await down('ShiftLeft', 'KeyW');
+    await wait(900);
+    s = await g.now();
+    const read = await g.text();
+    await g.shot(`smooth-${name}`);
+    await up('ShiftLeft', 'KeyW');
+    ok(s.how === 'foot' && s.at[1] < 0.1 && /Too smooth/.test(read), `does not climb what is smooth: ${name}`, JSON.stringify([s.how, s.at]));
+  }
+
+  // A guard below sees them up there and shoots them off
+  s = await climb([-20, 0, 3], E, 2.4);
+  await g.put(2, [-23, 0, 3], E, { pitch: 0.25 });
+  await wait(200);
+  const shot = await p.evaluate(() => {
+    const { game } = heist;
+    const [f, q] = [game.fighters[0], game.fighters[2]];
+    const was = f.how;
+    game.fire(2, -Math.PI / 2, Math.atan2(f.pos.y + 0.8 - 2.2, 23 - 17.4), () => 0);
+    return { was, shown: f.shown, q: q.pitch };
+  });
+  await wait(500);
+  s = await g.now();
+  ok(shot.was === 'wall' && s.how === 'foot' && s.seats[0].hp < 100, 'a shot takes them off the wall', JSON.stringify([shot, s.how, s.at, s.seats[0].hp]));
+  const eyes = await p.evaluate(() => heist.my.fade);
+  ok(eyes < 0.9, 'the camera has room');
+  await g.end();
+}
+
+/** The clock while a vault is opened, and when it runs out in the middle of that. */
+async function clock() {
+  const g = await play('spy');
+  const { p } = g;
+  await g.calm();
+  await g.put(1, [20, 0, -20]);
+  await g.put(2, [-20, 0, 20]);
+  await g.put(3, [20, 0, 20]);
+  const left = () => p.evaluate(() => heist.game.round.left);
+  const set = (o) => p.evaluate((o) => Object.assign(heist.game.round, o), o);
+  const lost = async (ms) => { const [a, t] = [await left(), Date.now()]; await wait(ms); return ((a - (await left())) / (Date.now() - t)) * 1000; };
+  await set({ left: 100 });
+  await g.put(0, [-9, 0, -12.6], 0, { low: true });
+  const quiet = await lost(1200);
+  await set({ vaults: [0.3, 0, 0] });
+  await wait(400);
+  const slow = await lost(1500);
+  ok(Math.abs(quiet - 1) < 0.12 && Math.abs(slow - 0.5) < 0.1, 'the clock is slow while a vault is opened, once the guards know', [quiet, slow].map((v) => v.toFixed(2)).join(' '));
+  ok(/clock is slowed/.test(await g.text()), 'and says so');
+  await g.shot('clock-slow');
+  await g.put(0, [-14, 0, -12.6], 0);
+  await wait(600);
+  ok(Math.abs((await lost(1000)) - 1) < 0.12 && !/clock is slowed/.test(await g.text()), 'and is quick again after');
+  await set({ left: 0.5, vaults: [0.5, 0, 0] });
+  await g.put(0, [-9, 0, -12.6], 0, { low: true });
+  await wait(2500);
+  let s = await g.now();
+  ok(s.phase === 'play' && (await left()) === 0 && /Extra time/.test(await g.text()), 'extra time while the spy is at it');
+  await g.shot('clock-extra');
+  await g.put(0, [-14, 0, -12.6], 0);
+  await wait(900);
+  s = await g.now();
+  ok(s.phase === 'end' && s.why === 'time', 'and over as soon as they let go', s.why);
+  await p.waitForFunction(() => heist.game.round.phase === 'play' && heist.game.round.n === 2, null, { timeout: 25000 });
+  await g.end();
+}
+
 /** Fingers have no buttons of their own in this mode yet. It must still open, say so, and lead back. */
 async function phone() {
   const p = await open({ width: 844, height: 390, touch: true });
@@ -584,7 +758,7 @@ async function sneak() {
   await g.calm();
   await p.evaluate(() => {
     const { game, bots } = heist;
-    game.round.seats[3].back = -1;
+    game.round.seats[3].back = 999;
     game.round.seats[1].out = true;
     bots.awake = [2];
     const was = heist.hud.heard;
@@ -639,7 +813,7 @@ async function sneak() {
 }
 
 try {
-  await Promise.all(only.split(',').map((k) => ({ spy, guard, ninja, camera, pad, phone, cost, sneak })[k]()));
+  await Promise.all(only.split(',').map((k) => ({ spy, guard, ninja, walls, clock, camera, pad, phone, cost, sneak })[k]()));
 } catch (e) {
   console.log('FAILED', e.stack);
   bad++;

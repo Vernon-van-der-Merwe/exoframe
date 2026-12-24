@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { rayWorld } from '../world.ts';
 import type { Arena } from '../arena.ts';
 import { clear, fade, GLOOM, MOON, MOON_AT } from './light.ts';
-import { heist, roomAt } from './map.ts';
+import { heist, roomAt, smoothAt, WALL } from './map.ts';
 
 /** How far apart the spots are whose light is worked out, and how wide the picture that holds them is. */
 const STEP = 0.36;
@@ -94,6 +94,7 @@ function geometry(size: number[][], at: [number, number][], high: number) {
   const nor = new Float32Array(quads.length * 12);
   const col = new Float32Array(quads.length * 12);
   const uv = new Float32Array(quads.length * 8);
+  const grip = new Float32Array(quads.length * 4);
   const index = new Uint32Array(quads.length * 6);
   const color = new THREE.Color();
   const tint = new THREE.Color();
@@ -103,6 +104,11 @@ function geometry(size: number[][], at: [number, number][], high: number) {
     const own = rooms.get(roomAt(mid[0], mid[1] - 0.1, mid[2]));
     color.set(q.color);
     if (own !== undefined) color.lerp(tint.set(own), q.n[1] < 0 ? 0.35 : 0.6);
+    // What walls are made of says whether spies can climb them, see `surface`
+    const upright = Math.abs(q.n[1]) < 0.5;
+    const smooth = upright && smoothAt(mid[0], mid[1], mid[2], q.n[0], q.n[2]);
+    grip.fill(!upright ? 0 : smooth ? 3 : q.color === WALL ? 1 : 2, i * 4, i * 4 + 4);
+    if (smooth) color.lerp(tint.set(GLAZE), 0.55);
     // Floors a little darker than walls, so that rooms read as rooms
     color.multiplyScalar(q.n[1] > 0 ? 0.8 : q.n[1] < 0 ? 0.7 : 1);
     [[0, 0], [1, 0], [1, 1], [0, 1]].forEach(([a, b], k) => {
@@ -120,8 +126,50 @@ function geometry(size: number[][], at: [number, number][], high: number) {
   g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setAttribute('grip', new THREE.BufferAttribute(grip, 1));
   g.setIndex(new THREE.BufferAttribute(index, 1));
   return g;
+}
+
+/** Smooth walls are pale and cold, whatever the room. */
+const GLAZE = 0xa9d3e6;
+/**
+ * Stone in courses, with joints that fingers and toes fit into; everything else with rungs of light and shade across it.
+ * What is too smooth to climb is large, glossy panels with a slanting gleam and nothing across them.
+ */
+function surface(m: THREE.MeshLambertMaterial) {
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float grip;\nvarying float vGrip;\nvarying vec3 vSpot;\nvarying vec3 vOut;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGrip = grip; vSpot = position; vOut = normal;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      varying float vGrip; varying vec3 vSpot; varying vec3 vOut;
+      // How much of a line this wide lies in this pixel, for lines 1 apart. Far away it is an even grey
+      float seam(float x, float wide) {
+        float w = max(fwidth(x), 1e-4);
+        float d = abs(fract(x + .5) - .5);
+        return mix(1. - smoothstep(wide * .5 - w * .5, wide * .5 + w * .5, d), wide, smoothstep(.25, .8, w));
+      }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      if (vGrip > .5) {
+        float along = abs(vOut.x) > .5 ? vSpot.z : vSpot.x;
+        if (vGrip < 1.5) {
+          float row = vSpot.y / .42;
+          float n = floor(row);
+          float col = along / .95 + fract(n * .5);
+          float one = fract(sin(dot(vec2(floor(col), n), vec2(12.99, 78.23))) * 437.58);
+          float near = 1. - smoothstep(.1, .5, fwidth(col));
+          diffuseColor.rgb *= 1. + (one - .5) * .16 * near;
+          diffuseColor.rgb *= 1. - .42 * max(seam(row, .1), seam(col, .045));
+        } else if (vGrip < 2.5) {
+          diffuseColor.rgb *= 1. - .3 * seam(vSpot.y / .36, .16);
+        } else {
+          float gleam = fract((along + vSpot.y * .6) / 2.4);
+          diffuseColor.rgb *= 1. + .3 * (smoothstep(.32, .36, gleam) - smoothstep(.5, .54, gleam)) + .18 * (smoothstep(.6, .62, gleam) - smoothstep(.65, .67, gleam));
+          diffuseColor.rgb *= 1. - .5 * seam(along / 2.4, .012);
+        }
+      }`);
+  };
+  return m;
 }
 
 function night() {
@@ -168,7 +216,7 @@ export function buildHeist(): Arena {
   map.channel = 0;
 
   const group = new THREE.Group();
-  const walls = new THREE.Mesh(geometry(size, at, high), new THREE.MeshLambertMaterial({ vertexColors: true, lightMap: map, lightMapIntensity: 1.6 * GAIN * Math.PI }));
+  const walls = new THREE.Mesh(geometry(size, at, high), surface(new THREE.MeshLambertMaterial({ vertexColors: true, lightMap: map, lightMapIntensity: 1.6 * GAIN * Math.PI })));
   walls.castShadow = walls.receiveShadow = true;
   group.add(walls);
 

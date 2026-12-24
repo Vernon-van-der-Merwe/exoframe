@@ -22,7 +22,7 @@ import { chime, sound } from './sounds.ts';
 import { beamNear, inDuct, lockerNear, newWant, pipeFrom, pipeNear, zipNear } from './move.ts';
 import { GADGET_ORDER, GADGETS, GUARD, GUN, LOUD, ROUND, SPY, type Gadget } from './numbers.ts';
 import { clear } from './light.ts';
-import { botSeat, guardsOf, heard, lookDir, matchOver, newRound, sees, sideOf, spiesOf, tallOf, teamOf, type Noise } from './rules.ts';
+import { botSeat, guardsOf, handsFull, heard, lookDir, matchOver, newRound, sees, sideOf, spiesOf, tallOf, teamOf, type Noise } from './rules.ts';
 import { room, startRoom } from './room.ts';
 import { drawSetup, onPick, picked } from './setup.ts';
 
@@ -34,7 +34,7 @@ let hud: Hud;
 let stage: Stage;
 
 /** What the player holds down or has chosen. */
-const my = { low: false, gadget: 'dart' as Gadget, zoom: 0, bob: 0, kick: 0, eye: 1.6, dist: 3, fade: 0, seenT: 0, rush: 0, lean: 0 };
+const my = { /** has been up a wall, so needs no telling */ climbed: false, low: false, gadget: 'dart' as Gadget, zoom: 0, bob: 0, kick: 0, eye: 1.6, dist: 3, fade: 0, seenT: 0, rush: 0, lean: 0, out: 0 };
 const want = newWant();
 const right = new THREE.Vector3();
 const flat = new THREE.Vector3();
@@ -113,6 +113,7 @@ function onNews(k: News, n: number) {
       break;
     case 'go':
       hud.big('Go', '', '', 1);
+      if (spy && seat >= 0 && !my.climbed) hud.say(`Run at a wall to climb it: hold ${KEY.run()} and go`, 6);
       break;
     case 'alarm':
       if (!spy) hud.alert(`Someone is at the vault: ${vault}`, 'alarm', 8);
@@ -122,6 +123,9 @@ function onNews(k: News, n: number) {
       break;
     case 'exits':
       hud.big(spy ? 'You have the seeds' : 'They have the seeds', spy ? 'Get out by any exit' : 'Stop them at the exits', spy ? 'good' : 'bad');
+      break;
+    case 'extra':
+      hud.big('Extra time', spy ? 'Keep at the vault. Let go and it is over' : 'Get the spy off the vault and it is over', 'last');
       break;
     case 'trapped':
       hud.alert(`Alarm: ${roomAt(...r.trips.at)}`, 'alarm', 6);
@@ -206,6 +210,7 @@ function control(dt: number) {
   if (want.wish.lengthSq() > 1) want.wish.normalize();
   want.run = keys.has('ShiftLeft');
   if (f.how === 'climb' && !input.jumpPressed) want.wish.copy(right).multiplyScalar(across);
+  if (f.how === 'wall' && !my.climbed) (my.climbed = true), hud.say('', 0);
   if (game.active(seat) && game.round.phase === 'play') spy ? spyKeys(f) : guardKeys(f, dt);
   clearKeys();
 }
@@ -215,6 +220,8 @@ function spyKeys(f: Game['fighters'][number]) {
   if (input.burstPressed) {
     const flying = f.how === 'foot' && !game.movers[seat]!.body.grounded;
     if (f.how === 'hang') want.slide = true;
+    // Off the wall, and quietly: crouch readies the roll
+    else if (f.how === 'wall') want.slide = my.low = true;
     // On the way down it readies a roll
     else if (flying) my.low = true;
     else if (want.run && speed > SPY.walk * 1.2 && !my.low) want.slide = true;
@@ -240,7 +247,8 @@ function spyKeys(f: Game['fighters'][number]) {
   Object.assign(aim, my.gadget === 'dart' && input.altHeld ? game.aimed(reach, fwd) : { lamp: -1, trap: -1 });
   if (input.firePressed && f.how !== 'hide' && f.how !== 'over') {
     const ok = my.gadget === 'dart' ? game.dart(seat, reach, fwd) : game.throw(seat, my.gadget, fwd);
-    if (!ok && !game.round.seats[seat].gear[my.gadget]) chime('no');
+    if (handsFull(f)) chime('no'), hud.say('Both hands are busy', 1.2);
+    else if (!ok && !game.round.seats[seat].gear[my.gadget]) chime('no');
   }
 }
 let wasRun = false;
@@ -266,9 +274,11 @@ function prompt() {
   if (!game.spy(seat)) return game.lockerAhead(f) >= 0 ? key(KEY.up(), 'Bang on the locker') : '';
   if (game.victim(seat) >= 0) return key(KEY.use(), 'Tear out the power cell');
   if (f.how === 'climb') return key('', 'Forward and back to climb, sideways to step off').replace('<kbd></kbd>', '') + ` &nbsp; ${key(KEY.up(), 'Leap')}`;
+  if (f.how === 'wall') return `Climb up, down and sideways &nbsp; ${key(KEY.up(), 'Leap')} &nbsp; ${key(KEY.low(), 'Let go')}`;
   if (f.how === 'hang') return `${key(KEY.up(), 'Up, or leap where you go')} &nbsp; ${key(KEY.low(), 'Let go')}`;
   if (f.how === 'hide') return key(KEY.use(), 'Out on the side you look at');
   if (f.how !== 'foot') return '';
+  if (game.movers[seat]!.slick < 0.8) return 'Too smooth to climb';
   if (game.trapNear(f.pos)) return key(KEY.use(), 'Switch off the alarm');
   if (zipNear(f.pos) >= 0) return key(KEY.use(), 'Ride the line down');
   if (pipeNear(f.pos) >= 0 || pipeFrom(f.pos) >= 0) return key(KEY.use(), 'Climb the pipe');
@@ -298,10 +308,14 @@ function look(dt: number, who: number) {
   let fov: number;
   if (spy) {
     const tight = inDuct(f.pos);
-    const eye = f.how === 'hang' ? 0.5 : f.how === 'hold' ? 1.3 : f.how === 'hide' ? 1.5 : tight ? 0.5 : f.low ? 0.95 : 1.5;
+    const eye = f.how === 'hang' ? 0.5 : f.how === 'wall' ? 1.2 : f.how === 'hold' ? 1.3 : f.how === 'hide' ? 1.5 : tight ? 0.5 : f.low ? 0.95 : 1.5;
     my.eye += (eye - my.eye) * ease(12);
     pivot.copy(f.pos).setY(f.pos.y + my.eye);
-    const back = tight ? 1.5 : f.how === 'hang' ? 2.4 : f.how === 'hold' ? 4.2 : f.how === 'hide' ? 2.6 : f.low ? 2.5 : 3.1;
+    // On a wall it looks from a little further out, so that along the wall there is something to see
+    my.out += ((f.how === 'wall' ? 0.3 : 0) - my.out) * ease(8);
+    pivot.x += Math.sin(f.yaw) * my.out;
+    pivot.z += Math.cos(f.yaw) * my.out;
+    const back = tight ? 1.5 : f.how === 'hang' ? 2.4 : f.how === 'hold' ? 4.2 : f.how === 'wall' ? 3.5 : f.how === 'hide' ? 2.6 : f.low ? 2.5 : 3.1;
     const place: [number, number, number] = [(tight ? 0.12 : 0.5) + my.zoom * 0.1, tight ? 0.12 : 0.18, back * (1 - my.zoom * 0.5)];
     const turn = Math.atan2(Math.sin(yaw - lastYaw), Math.cos(yaw - lastYaw));
     moveArm(arm, { pos: f.pos, vel: f.vel, size: { half: 0.35, height: tallOf(f), step: 0.55 }, turning: turn / Math.max(dt, 1e-3) }, pivot, right, fwd, place, dt, camera.position);
@@ -413,11 +427,12 @@ const self: Mode = {
       'A test of something new: two spies against two guards. Sides swap after every round. First to ' + ROUND.first + ' wins the match.',
       'Spies come at night to steal seeds. Stay close to a vault to open it. After two of the three, leave by any exit. Light, standing up and running make you easy to see. A shot spy is out until the next round.',
       'A spy can take down a guard from behind or from above, at the red light on the back. Both guards down at once also wins the round.',
-      'Guards win when time runs out or both spies are out. Their steps are loud, and they fit into neither crawl ways nor gaps.',
+      'The clock runs at half speed while a vault is being opened, and never runs out in the middle of it.',
+      'Guards win when time runs out or both spies are out. They see spies on walls too, if they look up. Their steps are loud, and they fit into neither crawl ways nor gaps.',
     ],
     keys: [
       ['Spy', ''],
-      [KEY.low(), 'Prowl without a sound. While running: slide. In the air: land in a silent roll'], [KEY.up(), 'Jump, run along walls, take hold of beams and leap on from them'], [KEY.run(), 'Run. Goes over what is in the way by itself'], [KEY.use(), 'Take down a guard, climb a pipe, hide in a locker, switch off an alarm'],
+      [KEY.low(), 'Prowl without a sound. While running: slide. In the air: land in a silent roll. On a wall: let go'], [KEY.up(), 'Jump, run along walls, take hold of beams. Leaps off walls, pipes and beams'], [`${KEY.run()} at a wall`, 'Climb it. Forward is up, back is down. Glossy panels are too smooth'], [KEY.run(), 'Run. Goes over what is in the way by itself'], [KEY.use(), 'Take down a guard, climb a pipe, hide in a locker, switch off an alarm'],
       [S.gamepad ? 'D-pad' : '1 to 3', GADGET_ORDER.map((g) => GADGETS[g].name).join(', ')], [KEY.fire(), 'Use the gadget'], [KEY.aim(), 'Aim. A dart puts out lamps and alarms'],
       ['Guard', ''],
       [KEY.fire(), 'Fire'], [KEY.aim(), 'Steady aim'], [KEY.reload(), 'Reload'], [KEY.use(), 'Scanner: shows who moved close by a moment ago, also through walls'],

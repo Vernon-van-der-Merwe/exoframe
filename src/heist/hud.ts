@@ -15,7 +15,7 @@ const make = (html: string) => {
   return t.content.firstElementChild as HTMLElement;
 };
 const root = make(`<div id="heist">
-  <div class="top"><div class="line"><b class="us"></b><span class="clock"></span><b class="them"></b></div><div class="goal"></div><div class="vaults"></div></div>
+  <div class="top"><div class="line"><b class="us"></b><span class="clock"></span><b class="them"></b></div><div class="slow"></div><div class="goal"></div><div class="vaults"></div></div>
   <div class="ring"></div><div class="marks"></div><div class="cross"></div><div class="hitx"></div>
   <div class="say"></div><div class="prompt"></div><div class="alerts"></div>
   <div class="foot"><div class="room"></div><div class="meters"><div class="seen"><label></label><div class="bar"><i></i></div></div><div class="loud"><label></label><div class="bar"><i></i></div></div></div><div class="hp"><i></i></div></div>
@@ -127,7 +127,11 @@ export class Hud {
     text($('.them'), `${r.wins[1 - us]} ${spy ? 'Guards' : 'Spies'}`);
     const left = Math.ceil(r.left);
     text($('.clock'), r.phase === 'ready' ? `Round ${r.n}` : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
-    $('.clock').classList.toggle('late', r.phase === 'play' && r.left < 30);
+    $('.clock').classList.toggle('late', r.phase === 'play' && r.left < 30 && !r.slow);
+    // Why the clock is slow, for both sides
+    const slow = r.phase === 'play' && r.slow;
+    $('.top').classList.toggle('slowed', slow);
+    text($('.slow'), !slow ? '' : r.left > 0 ? 'A vault is being opened: the clock is slowed' : spy ? 'Extra time: do not let go of the vault' : 'Extra time: get the spy off the vault');
     const n = opened(r);
     text($('.goal'), spy
       ? exitsOpen(r) ? 'You have the seeds. Get out by any exit' : `Open ${VAULT.need - n} more ${VAULT.need - n === 1 ? 'vault' : 'vaults'}`
@@ -219,7 +223,7 @@ export class Hud {
     $('.hitx').classList.toggle('on', this.hitT > 0);
     const back = r.seats[mine].back;
     html($('.watch'), r.phase !== 'play' || game.active(mine) ? '' : back !== null
-      ? `<b>A spy took you down</b>You are back in ${Math.max(1, Math.ceil(r.left - back))} s${eyes !== mine ? ` · watching ${safe(seat.name)}` : ''}`
+      ? `<b>A spy took you down</b>You are back in ${Math.max(1, Math.ceil(back))} s${eyes !== mine ? ` · watching ${safe(seat.name)}` : ''}`
       : `<b>You are out until the next round</b>${eyes !== mine ? `Watching ${safe(seat.name)}` : ''}`);
 
     if ((this.sayT -= dt) <= 0) text($('.say'), '');

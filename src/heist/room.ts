@@ -25,7 +25,7 @@ interface Setup {
   together: boolean;
 }
 
-const HOWS: How[] = ['foot', 'climb', 'hang', 'hide', 'hold', 'over'];
+const HOWS: How[] = ['foot', 'climb', 'hang', 'hide', 'hold', 'over', 'wall'];
 const two = (v: number) => +v.toFixed(2);
 /**
  * Where somebody is. The time in it changes every second, so that someone standing still is sent too. The last three are how
@@ -101,7 +101,7 @@ const paths = [0, 1, 2, 3].map((i) => {
 });
 
 /** What counts as news in a round and has to arrive at once and for sure. */
-const gist = (r: Round) => JSON.stringify([r.n, r.phase, r.wins, r.spies, r.vaults.map((v) => v >= 1), r.dark.length, r.traps.map((t) => t.id), r.trips.n, r.grab?.by, r.won, r.seats.map((s) => [s.id, s.name, s.color, s.hp, s.out, s.back, s.gear])]);
+const gist = (r: Round) => JSON.stringify([r.n, r.phase, r.slow, r.wins, r.spies, r.vaults.map((v) => v >= 1), r.dark.length, r.traps.map((t) => t.id), r.trips.n, r.grab?.by, r.won, r.seats.map((s) => [s.id, s.name, s.color, s.hp, s.out, s.back !== null, s.gear])]);
 
 /** Takes over the round as the room has it. */
 function follow() {

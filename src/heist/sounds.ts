@@ -41,6 +41,7 @@ const NEWS: Partial<Record<News, Tone[]>> = {
   alarm: [['spent', 1, 1.4], ['lastRounds', 1, 1.1]],
   opened: [['kill', 1, 1]],
   exits: [['ready', 1, 1]],
+  extra: [['music:riser', 1.2, 1.4], ['spent', 1, 1]],
   hurt: [['hurt:body', 1, 1]],
   last: [['music:riser', 1.4, 1.2], ['ready', 1, 0.7]],
   grabbed: [['hurt:suit', 1, 0.8]],
