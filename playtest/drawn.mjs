@@ -10,6 +10,8 @@ loadMap(map);
 const b = new Build();
 // Leaves out little things, so that what is left without a shadow is flat things: the walls themselves
 b.sparse = true;
+// The leaves of trees let shots through in every arena
+b.crown = () => {};
 current.built.draw(b);
 // Only what is a surface: leaves on cards and little things on walls do not count
 const tris = [...b.parts.solid, ...b.parts.small].filter(Boolean).flatMap(({ pos, idx }) => {
@@ -34,6 +36,21 @@ function rayDrawn(o, d) {
   }
   return best;
 }
+/** Metres from a point to the nearest drawn surface, and to the nearest solid. */
+const tri = new THREE.Triangle(), on = new THREE.Vector3();
+function toDrawn(p) {
+  let best = p.y;
+  for (let i = 0; i < n * 9; i += 9) {
+    let far = 0;
+    for (let k = 0; k < 3; k++) { const c = p.getComponent(k), l = Math.min(T[i + k], T[i + k + 3], T[i + k + 6]), h = Math.max(T[i + k], T[i + k + 3], T[i + k + 6]); far = Math.max(far, l - c, c - h); }
+    if (far >= best) continue;
+    tri.a.fromArray(T, i), tri.b.fromArray(T, i + 3), tri.c.fromArray(T, i + 6);
+    best = Math.min(best, tri.closestPointToPoint(p, on).distanceTo(p));
+  }
+  return best;
+}
+const toSolid = (p) => boxes.reduce((best, q) => Math.min(best, Math.hypot(...['x', 'y', 'z'].map((k) => Math.max(0, q.min[k] - p[k], p[k] - q.max[k])))), p.y);
+const off = { hole: [], ghost: [] };
 let seed = 11;
 const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const eyes = [...current.places, ...current.spawns.map(([x, z, y = 0]) => [x, y, z])].map(([x, y, z]) => new THREE.Vector3(x, y + 1.6, z));
@@ -49,17 +66,22 @@ for (let i = 0; i < Number(count); i++) {
     lost++;
     const box = boxes.find((q) => Math.abs(rayBox(o, d, q.min.x, q.min.y, q.min.z, q.max.x, q.max.y, q.max.z) - solid) < 1e-6);
     const at = o.clone().addScaledVector(d, solid), key = box ? `${box.color.toString(16)} ${box.min.toArray().map((v) => +v.toFixed(1))} to ${box.max.toArray().map((v) => +v.toFixed(1))}` : 'floor';
+    off.hole.push(toDrawn(at));
     const e = holes.get(key) ?? { n: 0, far: 0, at: at.toArray().map((v) => +v.toFixed(1)).join() };
     e.n++, (e.far = Math.max(e.far, Math.min(99, drawn - solid)));
     holes.set(key, e);
   } else if (drawn < solid - 0.25) {
     through++;
-    const at = o.clone().addScaledVector(d, drawn).toArray().map((v) => +v.toFixed(1));
+    const spot = o.clone().addScaledVector(d, drawn);
+    off.ghost.push(toSolid(spot));
+    const at = spot.toArray().map((v) => +v.toFixed(1));
     if (Math.abs(at[0]) < current.half && Math.abs(at[2]) < current.half) near++, ghosts.push(at.map(Math.round).join());
   }
 }
 console.log(`${map}: ${n} triangles, ${hits} rays that hit something. Solid but not drawn: ${((lost / hits) * 100).toFixed(1)}%. Drawn but not solid: ${((through / hits) * 100).toFixed(1)}%, inside the arena ${((near / hits) * 100).toFixed(1)}%`);
 console.log([...holes].sort((p, q) => q[1].n - p[1].n).slice(0, 30).map(([k, e]) => `${String(e.n).padStart(4)}  hole up to ${e.far.toFixed(1)} m  ${k}  e.g. ${e.at}`).join('\n'));
+const cm = (l, q) => Math.round((l.sort((a, b) => a - b)[Math.floor((l.length - 1) * q)] ?? 0) * 100);
+for (const [k, l] of Object.entries(off)) console.log(`${k}s are ${cm(l, 0.5)} cm off as a rule, a tenth more than ${cm(l, 0.9)} cm, at most ${cm(l, 1)}. More than 25 cm: ${((l.filter((c) => c > 0.25).length / hits) * 100).toFixed(2)}% of all rays`);
 const often = {};
 for (const g of ghosts) often[g] = (often[g] ?? 0) + 1;
 console.log('ghosts', Object.entries(often).sort((p, q) => q[1] - p[1]).slice(0, 24).map(([k, c]) => `${c}x ${k}`).join(' | '));

@@ -80,7 +80,7 @@ Game code calls named moments (`play('shot')`, `fx.explosion()`), and `sound.ts`
 - `node playtest/app.mjs [folder]` builds the game and checks it as an installed app
 - `?dev` opens the main menu, `?dev&offline` the solo setup. Leaving a game reloads the page
 - `node playtest/maps.mjs [solo|room]` switches arenas before and during a round, with a guest and a late joiner
-- `node playtest/drawn.mjs [map] [rays]` shoots rays through an arena that draws itself, without a browser: what stops one but is not drawn, and what is drawn but stops nobody
+- `node playtest/drawn.mjs [map] [rays]` shoots rays through an arena that draws itself, without a browser: what stops one but is not drawn, and what is drawn but stops nobody, and by how many centimetres. Leaves of trees let shots through and do not count
 - `node playtest/look.mjs map folder [x,y,z,yaw,pitch ...]` takes pictures of an empty arena from above and at eye height
 - `node playtest/parts.mjs folder [x,y,z,yaw,pitch,fov ...]` shows one of everything in `src/parts/` on a lawn, with its cost
 - `node playtest/weigh.mjs [0-4|p2|p5 ...] [map ...]` measures how heavy the arenas are to draw, side by side; run it with nothing else going on. `node playtest/stage.mjs file.png [map]` takes the main menu with an arena behind it
