@@ -142,7 +142,7 @@ solid(-HALF, -36, 17, HALF, 0, IN); solid(-36, -13, 27, HALF, 0, IN);
 solid(-33, -27, 17, 24, 0, IN); solid(-18, -13, 17, 24, 0, IN);
 p.wall('x', 17.5, -27, -18, 0, IN, [[-20.6, 2.6, 2.8]], ROCK, 0, 1);
 p.wall('x', 23.5, -27, -18, 0, IN, [[-24.8, 2.4, 2.8]], ROCK, 0, 1);
-p.block(-23.4, -22.2, 19, 22, 0, 2.6, DRAWER);
+p.block(-23.4, -22.2, 19, 22, 0, 2.6, NONE);
 p.block(-HALF, -13, 17, 31, IN, T1, PATH);
 p.block(-HALF, -13, 31, HALF, IN, T2, ROCK);
 // One long flight from the meadow to the top, with a landing between: the way down is for sliding
@@ -157,7 +157,7 @@ solid(34, HALF, 15, HALF, 0, IN); solid(13, 34, 27, HALF, 0, IN);
 solid(26, 31, 15, 24, 0, IN); solid(13, 17, 15, 24, 0, IN);
 p.wall('x', 15.5, 17, 26, 0, IN, [[19.4, 2.6, 2.8]], ROCK, 0, 1);
 p.wall('x', 23.5, 17, 26, 0, IN, [[24, 2.4, 2.8]], ROCK, 0, 1);
-p.block(21.4, 22.6, 17.6, 21, 0, 2.6, DRAWER);
+p.block(21.4, 22.6, 17.6, 21, 0, 2.6, NONE);
 p.block(13, HALF, 15, 30, IN, T1, PATH);
 p.block(13, HALF, 30, HALF, IN, T2, ROCK);
 p.steps(HALF, 13.7, '-x', 2.6, 0, T1, STONE);
@@ -249,7 +249,10 @@ const load = (x: number, y: number, z: number, hex = 0xe2703a) => {
   p.add(x, z, 1.44, 2.06, y, 0.54, NONE); p.add(x, z, 1.24, 2.2, y + 0.3, 0.4, NONE); p.add(x, z, 0.9, 1.8, y + 0.7, 0.47, NONE);
   extra.push((b) => { rover(b, x, y, z, 0, hex); b.box('metal', 0x2f353b, x, y + 0.04, z, 1.06, 0.27, 1.9, 0, 0, 'fblr'); });
 };
-load(-10.4, 0, 16.4); load(28.4, 0, 12.8, 0x3f8f8a); load(-31.4, T1, 18.8, 0xe0a63c); load(30.4, T1, 19); load(-24.4, T2, 37.4); load(-37, 0, 5.4);
+load(-10.4, 0, 16.4); load(28.4, 0, 12.8, 0x3f8f8a); load(-31.4, T1, 18.8, 0xe0a63c); load(30.4, T1, 19); load(-37, 0, 5.4);
+// An arm that looks after the beds on the top terrace
+for (const [w, d, h] of [[1.5, 1.1, 0.35], [1.15, 0.9, 0.85], [0.84, 0.84, 1.3]]) p.add(-24.4, 38.4, w, d, T2, h, NONE);
+extra.push((b) => b.arm(-24.4, T2, 38.4, 0.75, 0xf2ede0, 0xe2703a, 0.8));
 const crop = (x: number, z: number, w: number, d: number, y = 0) => { p.add(x, z, w, d, y, 0.4, SOIL); extra.push((b) => b.rows(x, y + 0.38, z, w - 0.4, d - 0.4, CROPS, 0.55)); };
 crop(-41.4, 4.8, 3.6, 2.6); crop(20, 35, 8, 3, T2); crop(20, 40, 8, 3, T2); crop(-22, 41, 6, 3, T2);
 p.block(-26, -20, 33.4, 34.6, T2, T2 + 2.2, HEDGE); p.block(27.4, 28.6, 33, 39, T2, T2 + 2.2, HEDGE);
@@ -274,6 +277,114 @@ for (const [x, y, z] of [[-8.6, 0, 11.6], [-36, T2, 33], [34, T1, 16.4]]) {
 // The vault door stands open beside the way in
 for (const [a, c] of ROUND) { p.block(7.3 - a * 1.75, 7.3 + a * 1.75, 18.7, 19, 2.2 - c * 1.75, 2.2 + c * 1.75, NONE); p.block(7.3 - a * 1.45, 7.3 + a * 1.45, 18.36, 18.7, 2.2 - c * 1.45, 2.2 + c * 1.45, NONE); }
 extra.push((b) => vaultLeaf(b, 5.2, 2.2, 18.7, 0, 2.1, 0xe2703a));
+
+// ---- Inside the slopes. On the walls everything is flat, so that the way through stays as wide as it was
+
+/** On a wall: x runs to the right along it, z out of it. */
+const onWall = (b: Build, x: number, y: number, z: number, turn: number, f: () => void) => b.put(x, y, z, turn, f);
+const [FRONT, BACK, EAST, WEST] = [0, Math.PI, Math.PI / 2, -Math.PI / 2];
+/** Seeds in drawers behind a timber edge, with a board that says what is in them. */
+function store(b: Build, w: number, h: number, hex: number) {
+  b.quad('drawers', hex, [-w / 2, 0.3, 0.03], [w / 2, 0.3, 0.03], [w / 2, h, 0.03], [-w / 2, h, 0.03], [0, 0, Math.round(w / 0.62) * 0.62, Math.round((h - 0.3) / 0.5) * 0.496]);
+  for (const s of [-1, 1]) b.box('wood', 0xb07d48, s * (w / 2 + 0.06), 0, 0.03, 0.14, h + 0.1, 0.08, 0, 0, 'flr');
+  for (const [y, t] of [[0, 0.3], [h, 0.14]]) b.box('wood', 0xa87a4c, 0, y, 0.03, w + 0.26, t, 0.08, 0, 0, 'ftu');
+  b.box('screen', 0x8df0a8, 0, h + 0.24, 0.03, 0.9, 0.3, 0.05, 0, 0, 'flrtu');
+}
+/** Seedlings on shelves under a lamp, the first green of the year. */
+function nursery(b: Build, w: number, h: number) {
+  b.quad('ceramic', 0xe9e2d2, [-w / 2, 0.3, 0.02], [w / 2, 0.3, 0.02], [w / 2, h, 0.02], [-w / 2, h, 0.02], [0, 0, w, h - 0.3]);
+  b.box('metal', 0xe8e2d2, 0, h, 0.08, w + 0.1, 0.12, 0.16, 0, 0, 'flrtu');
+  b.box('glow', 0xffd9a0, 0, h - 0.05, 0.1, w - 0.2, 0.05, 0.08, 0, 0, 'fu');
+  [0.5, 1.2, 1.9].forEach((y, i) => {
+    b.box('wood', 0x9c6f43, 0, y, 0.09, w, 0.14, 0.18, 0, 0, 'flrtu');
+    const set = CROPS[(i + Math.round(w * 10)) % CROPS.length];
+    for (let x = -w / 2 + 0.25; x < w / 2 - 0.1; x += 0.42) b.sprig(i % 2 ? 'spray' : 'rosette', V(x + b.r(-0.05, 0.05), y + 0.12, 0.12), V(b.r(-0.2, 0.2), 0.2, 1), 0.52, b.r(0.3, 0.48), b.pick(set), b.r(0.95, 1.15), 0, true);
+  });
+}
+/** Where the water is led from: dials, screens and two valves. */
+function valves(b: Build, w: number, h: number) {
+  b.box('metal', 0x3f5f66, 0, 0.9, 0.03, w, h - 0.9, 0.08, 0, 0, 'flrtu');
+  for (const s of [-1, 1]) {
+    b.tube('copper', 0xc07c48, [V(s * w * 0.3, 0, 0.12), V(s * w * 0.3, 3.4, 0.12)], 0.08);
+    b.sweep('metal', 0xd9542f, Array.from({ length: 13 }, (_, i) => V(s * w * 0.3 + Math.cos((i / 12) * Math.PI * 2) * 0.24, 1.35 + Math.sin((i / 12) * Math.PI * 2) * 0.24, 0.22)), 0.05, 0.05, { closed: true, side: [0, 0, 1] });
+    b.box('metal', 0xd9542f, s * w * 0.3, 1.32, 0.2, 0.46, 0.05, 0.05);
+  }
+  b.box('screen', 0x8df0a8, 0, 1.55, 0.08, w * 0.34, 0.5, 0.03, 0, 0, 'f');
+  b.box('screen', 0xffb347, 0, 1.1, 0.08, w * 0.34, 0.28, 0.03, 0, 0, 'f');
+}
+/** The sign of the place: a seed with two leaves. */
+function sign(b: Build, x: number, y: number, r: number) {
+  const round = (kind: Kind, hex: number, q: number, z: number) => b.grid(kind, hex, 28, 1, (u, v) => V(x + Math.cos(u * Math.PI * 2) * q * (1 - v), y + Math.sin(u * Math.PI * 2) * q * (1 - v), z), (u, v) => [u * q * 6, v * q], true);
+  round('plaster', 0x3f8f8a, r, 0.02); round('ceramic', 0xf2ece0, r * 0.86, 0.03);
+  b.grid('copper', 0xd08a4c, 14, 1, (u, v) => { const a = u * Math.PI * 2; return V(x + Math.cos(a) * (1 - v) * r * 0.24 * (1 - 0.35 * Math.sin(a)), y - r * 0.2 + Math.sin(a) * (1 - v) * r * 0.36, 0.045); }, (u, v) => [u, v], true);
+  for (const s of [-1, 1]) b.grid('plaster', 0x5f9a4a, 6, 2, (u, v) => { const w = Math.max(0.05, Math.sin(u * Math.PI)) * (s * (v - 0.5)) * r * 0.3; return V(x + s * u * r * 0.5 - w * 0.4 * s, y + r * 0.14 + u * r * 0.34 + w, 0.045); }, (u, v) => [u, v]);
+}
+/** Timber across a tunnel that runs along x: posts on both walls and a beam under the rock. */
+function prop(b: Build, x: number, z0: number, z1: number, y = 0, h = IN) {
+  for (const [z, s] of [[z0, 1], [z1, -1]]) b.box('wood', 0x9c6f43, x, y, z + s * 0.03, 0.34, h, 0.08, 0, 0, s > 0 ? 'flr' : 'blr');
+  b.box('wood', 0xa87a4c, x, y + h - 0.3, (z0 + z1) / 2, 0.34, 0.3, z1 - z0, 0, 0, 'lru');
+}
+/** The same for one that runs along z. */
+function propZ(b: Build, z: number, x0: number, x1: number) {
+  for (const [x, s] of [[x0, 1], [x1, -1]]) b.box('wood', 0x9c6f43, x + s * 0.03, 0, z, 0.08, IN, 0.34, 0, 0, s > 0 ? 'rfb' : 'lfb');
+  b.box('wood', 0xa87a4c, (x0 + x1) / 2, IN - 0.3, z, x1 - x0, 0.3, 0.34, 0, 0, 'fbu');
+}
+/** A machine in a case as big as the block that stops one: 1.2 m by `long`, 2.6 m high, along z. */
+function machine(b: Build, x: number, z: number, long: number, hex: number, pump: boolean) {
+  b.put(x, 0, z, 0, () => {
+    b.box('metal', 0x3b4046, 0, 0, 0, 1.2, 0.3, long, 0, 0, 'fblr');
+    b.box('metal', hex, 0, 0.3, 0, 1.18, 1.9, long - 0.04, 0, 0, 'fblr');
+    b.box('metal', 0xf2ede0, 0, 2.2, 0, 1.2, 0.4, long, 0, 0, 'fblrt');
+    // A plate of another colour where it was mended
+    for (const s of [-1, 1]) b.put(0, 0, 0, s * EAST, () => {
+      b.box('metal', 0xd9a03c, long * 0.3, 0.42, 0.59, long * 0.26, 0.5, 0.03, 0, 0, 'flrt');
+      b.box('grille', 0x59626a, long * 0.3, 1.1, 0.59, long * 0.3, 0.9, 0.03, 0, 0, 'f');
+      b.box('screen', 0x8df0a8, long * 0.3, 2.27, 0.6, 0.6, 0.26, 0.02, 0, 0, 'f');
+      const at = -long * 0.16, y = 1.24, ring = (q: number, c: number, w: number) => b.sweep('metal', c, Array.from({ length: 21 }, (_, i) => V(at + Math.cos((i / 20) * Math.PI * 2) * q, y + Math.sin((i / 20) * Math.PI * 2) * q, 0.63)), 0.06, w, { closed: true, side: [0, 0, 1] });
+      if (pump) {
+        // The flywheel
+        ring(0.78, 0x3b4046, 0.14);
+        for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; b.beam('metal', 0x59626a, [at, y, 0.63], [at + Math.cos(a) * 0.74, y + Math.sin(a) * 0.74, 0.63], 0.05, 0.09); }
+      } else {
+        // A window on the drum that dries the seeds
+        b.grid('pane', 0xffc873, 20, 1, (u, v) => V(at + Math.cos(u * Math.PI * 2) * 0.62 * (1 - v), y + Math.sin(u * Math.PI * 2) * 0.62 * (1 - v), 0.6), (u, v) => [u, v], true);
+        ring(0.68, 0xf2ede0, 0.14);
+      }
+    });
+    for (const s of [-1, 1]) b.tube('copper', 0xc07c48, [V(s * 0.3, 2.6, -long * 0.36), V(s * 0.3, IN, -long * 0.36)], 0.13);
+    b.tube('metal', 0xb9beb8, [V(0, 2.6, long * 0.3), V(0, IN, long * 0.3)], 0.2);
+  });
+}
+extra.push((b) => {
+  machine(b, -22.8, 20.5, 3, 0x3f8f8a, true);
+  machine(b, 22, 19.3, 3.4, 0xd9694a, false);
+  // The two tunnels to the vault. A band of colour says which one it is: the left one is orange, the right one yellow
+  for (const x of [-31.6, -27.6, -22, -17.4, -13]) prop(b, x, 24, 27);
+  for (const x of [13, 17.4, 21.6, 26.4, 30.4]) prop(b, x, 24, 27);
+  for (const [a, c, hex] of [[-36, -8, 0xe2703a], [8, 34, 0xe0a63c]]) b.box('plaster', hex, (a + c) / 2, 2.98, 26.99, c - a, 0.22, 0.03, 0, 0, 'b');
+  const back = (x: number, f: () => void) => onWall(b, x, 0, 27, BACK, f);
+  back(-33.8, () => valves(b, 2.2, 2.5));
+  back(-29.6, () => nursery(b, 3.2, 2.6)); back(-24.8, () => store(b, 4.3, 2.6, 0xe2703a)); back(-19.7, () => nursery(b, 3.4, 2.6)); back(-15.2, () => store(b, 3.1, 2.6, 0xe2703a)); back(-10.4, () => valves(b, 2.4, 2.5));
+  back(10.4, () => valves(b, 2.4, 2.5)); back(15.2, () => nursery(b, 3.2, 2.6)); back(19.5, () => store(b, 3.1, 2.6, 0xe0a63c)); back(24, () => nursery(b, 3.6, 2.6)); back(28.4, () => store(b, 3.1, 2.6, 0xe0a63c)); back(32.4, () => valves(b, 2, 2.5));
+  // Pipes and cables on the other side, high enough to be out of the way
+  for (const [a, c] of [[-33, -26.2], [-23.4, -8], [8, 22.6], [25.4, 31]]) lines(b, [a, 3.6, 24], [c, 3.6, 24], [0, 0, 1]);
+  // The ways in from the meadow
+  for (const z of [17.4, 21.4]) propZ(b, z, -36, -33);
+  for (const z of [15.4, 19.4, 23.4]) propZ(b, z, 31, 34);
+  onWall(b, -33, 0, 19.4, WEST, () => store(b, 3.1, 2.6, 0xe2703a)); onWall(b, -36, 0, 24, EAST, () => nursery(b, 3.6, 2.6));
+  onWall(b, 34, 0, 21.4, WEST, () => nursery(b, 3.2, 2.6)); onWall(b, 31, 0, 17.4, EAST, () => store(b, 3.1, 2.6, 0xe0a63c));
+  // The cellars
+  onWall(b, -27, 0, 20.4, EAST, () => store(b, 3.7, 3, 0x3f8f8a)); onWall(b, -18, 0, 20.4, WEST, () => valves(b, 3, 2.6));
+  onWall(b, 26, 0, 19.4, WEST, () => store(b, 4.3, 3, 0x3f8f8a)); onWall(b, 17, 0, 19.8, EAST, () => nursery(b, 3.4, 2.6));
+  // The vault: more drawers, and the sign where the stairs go up
+  for (const s of [-1, 1]) onWall(b, s * 8, 0, 22.2, s > 0 ? WEST : EAST, () => store(b, 2.5, 3.2, 0xe2703a));
+  for (const s of [-1, 1]) onWall(b, s * 5.2, 0, 20.4, FRONT, () => nursery(b, 3.8, 2.6));
+  onWall(b, 0, 0, 28.5, BACK, () => { sign(b, -5, 2.2, 1.5); b.box('screen', 0x8df0a8, -5, 0.24, 0.03, 1.8, 0.3, 0.04, 0, 0, 'f'); });
+  // The gallery above it, where seeds are looked at before they are stored
+  for (const s of [-1, 1]) { onWall(b, s * 5.6, T1, 22, FRONT, () => nursery(b, 3.6, 2.6)); onWall(b, s * 10.8, T1, 22, FRONT, () => store(b, 3.1, 2.8, 0x3f8f8a)); }
+  onWall(b, -8, T1, 28.6, EAST, () => valves(b, 3, 2.6)); onWall(b, 9.6, T1, 28.4, WEST, () => store(b, 3.1, 2.8, 0x3f8f8a)); onWall(b, -10.6, T1, 26, BACK, () => nursery(b, 3.6, 2.6));
+  for (const x of [-12.4, -3.6, 3.6, 12.4]) b.box('wood', 0xa87a4c, x, 9.1, 24, 0.34, 0.3, 4, 0, 0, 'lruf');
+});
 
 // ---- Paths, plants and signs of work. Nothing here is solid
 
