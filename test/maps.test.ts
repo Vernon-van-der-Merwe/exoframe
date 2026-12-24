@@ -261,7 +261,9 @@ for (const map of MAPS) test(`${map.name}: shots hit the same thing as when ever
 test('mech bots find the way out of the glazing shed, whose only opening for them is in the roof', () => {
   loadMap('kiln');
   let total = 0;
-  for (const suit of [...CALLABLE, ...CALLABLE]) {
+  // Some need a second try, a Bastion now and then a minute: with fewer rounds the average itself is a matter of luck
+  const rounds = 8;
+  for (const suit of Array.from({ length: rounds }, () => CALLABLE).flat()) {
     const bots = new Bots({
       actors: () => [],
       ray: () => ({ t: 1 }),
@@ -276,8 +278,7 @@ test('mech bots find the way out of the glazing shed, whose only opening for the
       for (let i = 0; i < 60 * 60 && b.pos.y < 6 && b.pos.x < 14 && b.pos.x > -20 && b.pos.z > 52 && b.pos.z < 62; i++, total++) bots.update(1 / 60);
     }
   }
-  // Some need a second try
-  const each = total / 60 / 24;
+  const each = total / 60 / (rounds * CALLABLE.length * 3);
   assert.ok(each < 9, `${each.toFixed(1)} s each`);
 });
 
